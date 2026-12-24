@@ -1,0 +1,12 @@
+# Rust's output directory
+target
+
+# Local settings
+.soroban
+.stellar
+
+# Demo secrets and venv (testnet throwaway keys, never commit)
+.demo/
+.venv-demo/
+
+__pycache__/
