@@ -167,11 +167,11 @@ footer li a:hover{color:var(--gold)}
 </head>
 <body>
 <canvas id="gl" aria-hidden="true"></canvas>
-<div id="fallback" aria-hidden="true"><img src="assets/vavia-emblem-original.png" alt=""></div>
+<div id="fallback" aria-hidden="true"><img src="assets/vavia-emblem-original.svg" alt=""></div>
 <div class="shade" aria-hidden="true"></div>
 
 <nav>
-  <a class="brand" href="#top" aria-label="Vavia home"><img src="assets/vavia-wordmark.png" alt="Vavia"></a>
+  <a class="brand" href="#top" aria-label="Vavia home"><img src="assets/vavia-wordmark.svg" alt="Vavia"></a>
   <div class="navlinks">
     <a href="#journey">Journey</a><a href="#proof">Proof</a><a href="#developers">Developers</a>
   </div>
@@ -295,7 +295,7 @@ footer li a:hover{color:var(--gold)}
 <footer>
   <div class="foot-grid">
     <div class="foot-brand">
-      <img src="assets/vavia-wordmark.png" alt="Vavia">
+      <img src="assets/vavia-wordmark.svg" alt="Vavia">
       <p>The payment promise that keeps itself, even if the other side disappears.</p>
       <p class="testnet">Stellar testnet · No real funds</p>
     </div>
@@ -444,7 +444,7 @@ function initGL(){
   seamGlow.position.set(0, 2.8, -.5); vault.add(seamGlow);
 
   // The user's emblem, whole and un-stretched, above the seam.
-  var emblemTex = new THREE.TextureLoader().load('assets/vavia-emblem-original.png');
+  var emblemTex = new THREE.TextureLoader().load('assets/vavia-emblem-original.svg');
   emblemTex.encoding = THREE.sRGBEncoding;
   var emblem = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 1.13),
     new THREE.MeshBasicMaterial({map:emblemTex, transparent:true, depthWrite:false}));
@@ -481,7 +481,7 @@ function initGL(){
   var faceTex = new THREE.CanvasTexture(face); faceTex.encoding = THREE.sRGBEncoding;
   var markImg = new Image();
   markImg.onload = function(){ fx.drawImage(markImg, 96, 96, 320, 320); faceTex.needsUpdate = true; };
-  markImg.src = 'assets/stellar-mark.png';
+  markImg.src = 'assets/stellar-mark.svg';
   var coinFace = new THREE.MeshStandardMaterial({map:faceTex, metalness:.72, roughness:.3});
   var coin = new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.1,56), [gold, coinFace, coinFace]);
   coin.rotation.x = Math.PI/2;

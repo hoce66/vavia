@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="web/assets/vavia-logo-dark.png">
-    <img src="web/assets/vavia-logo-light.png" alt="Vavia logo: two gold Vs over a road leading into a vault arch with a star" width="420">
+    <source media="(prefers-color-scheme: dark)" srcset="web/assets/vavia-logo-dark.svg">
+    <img src="web/assets/vavia-logo-light.svg" alt="Vavia logo: two gold Vs over a road leading into a vault arch with a star" width="420">
   </picture>
 </p>
 
