@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify waited-out refund + auto-release on Stellar testnet.
+"""Verify Vavia waited-out refund + auto-release on Stellar testnet.
 
 Uses the throwaway demo accounts in .demo/ plus a fresh third-party
 account, so refund/auto-release are proven permissionless (neither
@@ -15,7 +15,7 @@ import demo_server as demo
 from stellar_sdk import Keypair, scval
 
 AMOUNT = 1_000_000  # 0.1 XLM in stroops
-evidence = {"contract_id": demo.CONTRACT_ID, "network": "testnet"}
+evidence = {"product": "Vavia", "contract_id": demo.CONTRACT_ID, "network": "testnet"}
 
 
 def expect_fail(label, signer, fn, args):
@@ -36,10 +36,11 @@ def main():
 
     # --- Refund path: short deadline, no delivery, wait it out. ---
     deadline = int(time.time()) + 30
-    terms = hashlib.sha256(b"orbitescrow refund verification").digest()
+    terms = hashlib.sha256(b"vavia refund verification").digest()
     tx, escrow_id = demo.invoke(demo.CLIENT, "create", [
         scval.to_address(demo.CLIENT.public_key),
         scval.to_address(demo.WORKER.public_key),
+        scval.to_address(demo.ARBITER.public_key),
         scval.to_int128(AMOUNT), scval.to_uint64(deadline),
         scval.to_uint64(60), scval.to_bytes(terms)])
     evidence["refund_escrow_id"] = escrow_id
@@ -58,15 +59,16 @@ def main():
 
     # --- Auto-release path: deliver, short review window, wait it out. ---
     deadline = int(time.time()) + 3600
-    terms = hashlib.sha256(b"orbitescrow auto-release verification").digest()
+    terms = hashlib.sha256(b"vavia auto-release verification").digest()
     tx, escrow_id = demo.invoke(demo.CLIENT, "create", [
         scval.to_address(demo.CLIENT.public_key),
         scval.to_address(demo.WORKER.public_key),
+        scval.to_address(demo.ARBITER.public_key),
         scval.to_int128(AMOUNT), scval.to_uint64(deadline),
         scval.to_uint64(20), scval.to_bytes(terms)])
     evidence["auto_escrow_id"] = escrow_id
     evidence["auto_create_tx"] = tx
-    proof = hashlib.sha256(b"orbitescrow delivery proof").digest()
+    proof = hashlib.sha256(b"vavia delivery proof").digest()
     tx, _ = demo.invoke(demo.WORKER, "deliver",
                         [scval.to_uint64(escrow_id), scval.to_bytes(proof)])
     evidence["auto_deliver_tx"] = tx

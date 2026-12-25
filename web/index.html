@@ -1,68 +1,677 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OrbitEscrow: milestone escrow on Stellar testnet</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vavia — Paid on proof. Safe if they vanish.</title>
+<meta name="description" content="Vavia, the payment promise that keeps itself even if the other side disappears, for human and agent work on Stellar, with ML-DSA approval on the post-quantum path.">
 <style>
-:root{--ink:#17233b;--muted:#5b6b84;--line:#dbe4f0;--accent:#6c4cf1;--accent2:#0ea5a4;--bg:#f6f8fc;--card:#fff}
-*{box-sizing:border-box}body{margin:0;font-family:Inter,ui-sans-system,system-ui,sans-serif;background:linear-gradient(160deg,#eef2ff,#f6f8fc 45%,#ecfdf5);color:var(--ink)}
-main{max-width:1080px;margin:0 auto;padding:36px 20px 56px}
-.eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:12px;color:var(--accent);font-weight:700}
-h1{font-size:44px;line-height:1.05;margin:8px 0 10px;max-width:720px}
-.lede{color:var(--muted);font-size:18px;max-width:680px;line-height:1.55}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px}@media(max-width:820px){.grid{grid-template-columns:1fr}h1{font-size:34px}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 10px 30px rgba(23,35,59,.06)}
-.card h2{margin:0 0 4px;font-size:20px}.hint{color:var(--muted);font-size:14px;line-height:1.5}
-label{display:block;font-size:13px;font-weight:650;margin:14px 0 6px}
-input,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fbfcfe}
-button{margin-top:16px;border:0;border-radius:11px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--accent);color:#fff}
-button.secondary{background:#eef2ff;color:var(--accent)}button.teal{background:var(--accent2)}
-button:disabled{opacity:.45;cursor:not-allowed}
-.mono{font-family:ui-monospace,monospace;font-size:12.5px;word-break:break-all}
-.status{display:inline-block;padding:4px 10px;border-radius:999px;background:#eef2ff;color:var(--accent);font-weight:700;font-size:13px}
-#log{white-space:pre-wrap;background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px;min-height:120px;font-size:13px;line-height:1.6}
-.steps{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.step{padding:7px 12px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:13px;font-weight:650}
-</style></head><body><main>
-<div class="eyebrow">Stellar testnet · no admin · no real funds</div>
-<h1>Lock the payment. Ship the proof. Release on evidence.</h1>
-<p class="lede">OrbitEscrow holds testnet XLM for a freelancer or agent milestone. The worker delivers a SHA-256 proof hash, never the file itself. The client releases, or the funds return after the deadline.</p>
-<div class="steps"><span class="step">1 · Client locks</span><span class="step">2 · Worker delivers hash</span><span class="step">3 · Client releases</span><span class="step">or refund after deadline</span></div>
+:root{
+  --ink:#070b0f; --graphite:#10181f; --porcelain:#f6f4ef;
+  --gold:#e9b44c; --gold-deep:#b97e0e;
+  --muted:color-mix(in oklab,var(--porcelain) 64%,transparent);
+  --faint:color-mix(in oklab,var(--porcelain) 40%,transparent);
+  --line:color-mix(in oklab,var(--porcelain) 15%,transparent);
+  --ok:#57d9a3; --bad:#ff7a5c;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --pad:clamp(20px,4.5vw,56px);
+}
+*{box-sizing:border-box;margin:0}
+html{overflow-x:clip}
+body{background:var(--ink);color:var(--porcelain);
+  font-family:Inter,"SF Pro Display",-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;overflow-x:clip}
+::selection{background:var(--gold);color:var(--ink)}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+#fallback{position:fixed;inset:0;z-index:0;display:none;place-items:center;
+  background:radial-gradient(56% 42% at 68% 34%,color-mix(in oklab,var(--gold) 14%,transparent),transparent 72%)}
+#fallback img{width:min(540px,80vw);height:auto}
+body.no-gl #gl{display:none}
+body.no-gl #fallback{display:grid}
+.shade{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,color-mix(in oklab,var(--ink) 62%,transparent),transparent 52%),
+             linear-gradient(180deg,color-mix(in oklab,var(--ink) 48%,transparent),transparent 22%,transparent 68%,color-mix(in oklab,var(--ink) 58%,transparent))}
+nav{mix-blend-mode:difference;position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:20px;
+  padding:calc(14px + env(safe-area-inset-top)) var(--pad) 12px;
+  background:linear-gradient(180deg,color-mix(in oklab,var(--ink) 76%,transparent),transparent)}
+.brand{display:inline-flex;align-items:center;text-decoration:none;min-height:44px}
+.brand img{height:21px;width:auto;display:block}
+.navlinks{display:flex;gap:4px;font-size:13.5px;letter-spacing:.04em}
+.navlinks a{text-decoration:none;color:var(--muted);padding:10px 14px;border-radius:999px;
+  transition:color .3s var(--ease),background .3s var(--ease)}
+.navlinks a:hover{color:var(--porcelain);background:color-mix(in oklab,var(--porcelain) 8%,transparent)}
+main{position:relative;z-index:2}
+.hero{min-height:100svh;display:flex;flex-direction:column;justify-content:flex-end;
+  padding:112px var(--pad) clamp(30px,5vh,54px)}
+.eyebrow{font-size:11.5px;letter-spacing:.34em;text-transform:uppercase;color:var(--gold);margin-bottom:20px}
+h1{font-size:clamp(44px,6.8vw,96px);line-height:1;letter-spacing:-.032em;font-weight:640;max-width:11ch}
+h1 em{font-style:normal;color:var(--gold)}
+.sub{margin-top:22px;font-size:clamp(16px,1.9vw,20px);color:var(--muted);max-width:40ch;line-height:1.55}
+.hero-row{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:flex-end;justify-content:space-between;margin-top:38px}
+.branches{display:flex;flex-wrap:wrap;gap:9px}
+.branches button{appearance:none;border:1px solid var(--line);
+  background:color-mix(in oklab,var(--graphite) 66%,transparent);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  color:var(--porcelain);padding:0 20px;min-height:46px;border-radius:999px;
+  font:inherit;font-size:14.5px;cursor:pointer;
+  transition:border-color .35s var(--ease),background .35s var(--ease),color .35s var(--ease)}
+.branches button:hover{border-color:color-mix(in oklab,var(--gold) 72%,transparent)}
+.branches button[aria-pressed="true"]{background:var(--gold);color:var(--ink);border-color:var(--gold);font-weight:650}
+#branchCaption{margin-top:15px;font-size:14.5px;color:var(--muted);min-height:1.45em;max-width:46ch}
+#branchCaption b{color:var(--porcelain);font-weight:600}
+.scroll-hint{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:var(--faint);
+  display:flex;align-items:center;gap:12px;padding-bottom:14px}
+.scroll-hint::after{content:"";width:46px;height:1px;background:var(--gold)}
+.journey{position:relative;height:340svh}
+.stage{position:sticky;top:0;height:100svh;overflow:hidden}
+.chapter{position:absolute;left:var(--pad);top:50%;max-width:min(470px,calc(100vw - 40px));
+  opacity:0;visibility:hidden}
+.chapter .num{font-size:11.5px;letter-spacing:.34em;color:var(--gold);margin-bottom:16px}
+.chapter h2{font-size:clamp(36px,4.8vw,60px);line-height:1.02;letter-spacing:-.026em;font-weight:640}
+.chapter p{margin-top:16px;color:var(--muted);font-size:clamp(15px,1.7vw,17.5px);line-height:1.6;max-width:36ch}
+.rail{position:absolute;left:var(--pad);bottom:calc(28px + env(safe-area-inset-bottom));
+  display:flex;gap:10px;align-items:center}
+.rail span{width:34px;height:2px;background:color-mix(in oklab,var(--porcelain) 22%,transparent);display:block}
+.rail span.on{background:var(--gold)}
+body.no-anim .journey{height:auto}
+body.no-anim .stage{position:static;height:auto;display:flex;flex-direction:column;gap:64px;padding:110px var(--pad)}
+body.no-anim .chapter{position:static;opacity:1;visibility:visible}
+body.no-anim .rail{display:none}
+.sheet{position:relative;z-index:2;background:var(--porcelain);color:var(--ink);border-radius:38px 38px 0 0}
+.proof{background:var(--porcelain);color:var(--ink);padding:clamp(58px,9vh,100px) var(--pad) clamp(20px,4vh,40px)}
+.proof .eyebrow,.dev .eyebrow{color:var(--gold-deep)}
+.proof h2{font-size:clamp(34px,5vw,62px);letter-spacing:-.026em;line-height:1.04;max-width:15ch;font-weight:640}
+.timeline{margin-top:58px;display:grid;grid-template-columns:repeat(4,1fr);gap:26px;position:relative}
+.timeline::before{content:"";position:absolute;top:7px;left:0;right:0;height:1px;
+  background:color-mix(in oklab,var(--ink) 16%,transparent)}
+.timeline .step{position:relative;padding-top:32px;min-width:0}
+.timeline .step::before{content:"";position:absolute;top:0;left:0;width:15px;height:15px;border-radius:50%;
+  background:var(--porcelain);border:3px solid var(--gold-deep)}
+.timeline b{display:block;font-size:17px;margin-bottom:7px}
+.timeline span{color:color-mix(in oklab,var(--ink) 62%,transparent);font-size:14.5px;line-height:1.55;display:block;max-width:26ch}
+.numbers{margin-top:74px;display:grid;grid-template-columns:repeat(4,1fr);gap:26px;
+  border-top:1px solid color-mix(in oklab,var(--ink) 12%,transparent);padding-top:42px}
+.numbers>div{min-width:0}
+.numbers .n{font-size:clamp(32px,4.4vw,56px);font-weight:640;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.numbers .l{margin-top:7px;font-size:13px;letter-spacing:.05em;
+  color:color-mix(in oklab,var(--ink) 58%,transparent);line-height:1.45}
+.live{margin-top:60px;display:flex;flex-wrap:wrap;gap:12px 34px;align-items:center;font-size:15px}
+.live .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:9px}
+.live a{color:var(--gold-deep);font-weight:600;text-underline-offset:3px;padding:6px 0}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+.dev{background:var(--porcelain);color:var(--ink);padding:clamp(44px,7vh,76px) var(--pad) clamp(58px,9vh,96px)}
+.dev h2{font-size:clamp(30px,4.2vw,50px);letter-spacing:-.026em;line-height:1.05;font-weight:640;max-width:18ch}
+.dev-rows{margin-top:44px;border-top:1px solid color-mix(in oklab,var(--ink) 14%,transparent)}
+.dev-row{display:grid;grid-template-columns:minmax(170px,.8fr) 1.6fr auto;gap:18px 34px;align-items:center;
+  padding:26px 0;border-bottom:1px solid color-mix(in oklab,var(--ink) 14%,transparent)}
+.dev-row h3{font-size:18px;font-weight:640;letter-spacing:-.01em}
+.dev-row p{color:color-mix(in oklab,var(--ink) 64%,transparent);font-size:15px;line-height:1.6;max-width:52ch}
+.dev-row .mono{display:block;margin-top:8px;color:color-mix(in oklab,var(--ink) 78%,transparent)}
+.dev-row a{color:var(--gold-deep);font-weight:600;text-underline-offset:3px;white-space:nowrap;padding:10px 0}
+details{margin:clamp(20px,4vh,36px) 0 0;border-top:1px solid color-mix(in oklab,var(--ink) 12%,transparent);
+  padding-top:8px;max-width:820px}
+summary{cursor:pointer;font-weight:600;font-size:15.5px;padding:14px 0;min-height:44px}
+details p,details li{color:color-mix(in oklab,var(--ink) 68%,transparent);font-size:14.5px;line-height:1.65;margin-top:10px}
+details ul{padding-left:18px;padding-bottom:8px}
+footer{position:relative;z-index:2;background:linear-gradient(180deg,#0d171f,var(--ink));
+  color:var(--muted);padding:clamp(56px,8vh,84px) var(--pad) calc(34px + env(safe-area-inset-bottom))}
+.foot-grid{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(5,minmax(118px,1fr));gap:38px 30px}
+.foot-brand img{height:26px;width:auto;display:block;margin-bottom:18px}
+.foot-brand p{font-size:14.5px;line-height:1.6;max-width:30ch}
+.foot-brand .testnet{margin-top:16px;font-size:12.5px;letter-spacing:.1em;color:var(--faint);text-transform:uppercase}
+footer h3{font-size:11.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--porcelain);
+  font-weight:640;margin-bottom:16px}
+footer ul{list-style:none;padding:0;display:grid;gap:4px}
+footer li a{display:inline-block;padding:5px 0;font-size:14.5px;text-decoration:none;color:var(--muted);
+  transition:color .3s var(--ease)}
+footer li a:hover{color:var(--gold)}
+.foot-base{margin-top:54px;padding-top:24px;border-top:1px solid var(--line);
+  display:flex;flex-wrap:wrap;gap:10px 34px;justify-content:space-between;font-size:13px;color:var(--faint)}
+.foot-base a{color:var(--muted);text-underline-offset:3px}
+@media (max-width:1080px){
+  .foot-grid{grid-template-columns:repeat(3,1fr)}
+  .foot-brand{grid-column:1/-1}
+}
+@media (max-width:900px){
+  .timeline{grid-template-columns:1fr 1fr;gap:34px 26px}
+  .timeline::before{display:none}
+  .numbers{grid-template-columns:1fr 1fr;gap:34px 26px}
+  .dev-row{grid-template-columns:1fr;gap:8px}
+  .dev-row a{justify-self:start}
+}
+@media (max-width:720px){
+  .navlinks a{padding:10px 9px}
+  .navlinks a[href="#developers"]{display:none}
+  .hero{padding-top:96px}
+  .shade{background:linear-gradient(180deg,color-mix(in oklab,var(--ink) 40%,transparent),transparent 30%,color-mix(in oklab,var(--ink) 72%,transparent) 78%)}
+  .chapter{left:20px;right:20px;top:auto;bottom:calc(64px + env(safe-area-inset-bottom));max-width:none}
+  .rail{left:20px}
+  .branches{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .branches button{padding:0 10px}
+  .hero-row{align-items:flex-start}
+  .scroll-hint{display:none}
+  .foot-grid{grid-template-columns:1fr 1fr}
+}
+@media (max-width:430px){
+  .timeline{grid-template-columns:1fr;gap:26px}
+  .timeline span{max-width:34ch}
+  .numbers .n{font-size:31px}
+  .foot-grid{grid-template-columns:1fr 1fr;gap:32px 22px}
+  h1{font-size:clamp(40px,12.5vw,52px)}
+  .brand img{height:18px}
+}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="fallback" aria-hidden="true"><img src="assets/vavia-emblem-original.png" alt=""></div>
+<div class="shade" aria-hidden="true"></div>
 
-<div class="grid">
-<section class="card"><h2>Client: create escrow</h2><p class="hint">Demo accounts are generated locally by the one-command script and funded by Friendbot.</p>
-<label>Worker address</label><input id="worker" class="mono">
-<label>Amount (XLM testnet)</label><input id="amount" type="number" value="1" min="0.0000001" step="0.1">
-<label>Deadline (minutes from now)</label><input id="minutes" type="number" value="60" min="1">
-<label>Review window (minutes)</label><input id="review" type="number" value="10" min="1">
-<label>Terms of the milestone</label><textarea id="terms" rows="3">Deliver the landing page and share proof of the final build.</textarea>
-<button id="create">Lock funds in escrow</button></section>
+<nav>
+  <a class="brand" href="#top" aria-label="Vavia home"><img src="assets/vavia-wordmark.png" alt="Vavia"></a>
+  <div class="navlinks">
+    <a href="#journey">Journey</a><a href="#proof">Proof</a><a href="#developers">Developers</a>
+  </div>
+</nav>
 
-<section class="card"><h2>Escrow status</h2><p class="hint">Read back from the contract, not from browser memory.</p>
-<p>Contract<br><span class="mono" id="contract">loading…</span></p>
-<p>Client<br><span class="mono" id="client">loading…</span></p>
-<label>Escrow ID</label><input id="escrowId" type="number" min="1" placeholder="Created ID appears here">
-<button class="secondary" id="refresh">Refresh from chain</button>
-<p id="state" style="margin-top:16px"><span class="status">No escrow loaded</span></p>
-<label>Delivery proof text (hashed locally by the demo server)</label>
-<textarea id="proof" rows="3">Final build deployed, screenshot and commit hash attached off-chain.</textarea>
-<div><button class="teal" id="deliver">Worker: deliver proof hash</button>
-<button id="release">Client: release</button></div>
-<div><button class="secondary" id="refund">Refund after deadline</button>
-<button class="secondary" id="auto">Auto-release after review</button></div>
-</section></div>
+<main id="top">
+  <section class="hero">
+    <p class="eyebrow">Stellar · ML-DSA · Agents</p>
+    <h1>Paid on proof. <em>Safe if they vanish.</em></h1>
+    <p class="sub">Money waits in the vault. Proof, time, or dispute decides where it goes. Try an ending.</p>
+    <div class="hero-row">
+      <div>
+        <div class="branches" role="group" aria-label="Choose an ending">
+          <button data-branch="proof" aria-pressed="true">Proof</button>
+          <button data-branch="silence" aria-pressed="false">Silence</button>
+          <button data-branch="nodelivery" aria-pressed="false">No delivery</button>
+          <button data-branch="junk" aria-pressed="false">Junk work</button>
+        </div>
+        <p id="branchCaption" aria-live="polite"><b>Proof arrives.</b> The seam opens, the worker is paid.</p>
+      </div>
+      <p class="scroll-hint">Scroll</p>
+    </div>
+  </section>
 
-<section class="card" style="margin-top:18px"><h2>Transaction log</h2><div id="log">Ready.</div></section>
+  <section class="journey" id="journey" aria-label="How Vavia works">
+    <div class="stage">
+      <article class="chapter" data-chapter>
+        <p class="num">01 — LOCK</p>
+        <h2>Terms first.<br>Money waits.</h2>
+        <p>The client sets the terms. The worker accepts them on-chain, arbiter included, before delivering. Nobody can grab the vault.</p>
+      </article>
+      <article class="chapter" data-chapter>
+        <p class="num">02 — PROVE</p>
+        <h2>Work leaves<br>a fingerprint.</h2>
+        <p>Delivery is a hash on-chain. No hash, no release. Wrong hash, no release.</p>
+      </article>
+      <article class="chapter" data-chapter>
+        <p class="num">03 — VANISH</p>
+        <h2>Silence cannot<br>steal the work.</h2>
+        <p>If the payer disappears, time releases the pay. If the worker does, the refund returns.</p>
+      </article>
+      <div class="rail" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+  </section>
+
+  <div class="sheet">
+    <section class="proof" id="proof">
+      <p class="eyebrow">Live on Stellar testnet</p>
+      <h2>Every ending, already walked.</h2>
+      <div class="timeline">
+        <div class="step"><b>Lock</b><span>Funds enter the vault under agreed terms.</span></div>
+        <div class="step"><b>Deliver</b><span>Proof hash lands on-chain.</span></div>
+        <div class="step"><b>Release</b><span>Proof, silence, or arbiter opens the seam.</span></div>
+        <div class="step"><b>Settle</b><span>Worker paid, payer refunded, or the arbiter splits it.</span></div>
+      </div>
+      <div class="numbers">
+        <div><p class="n" data-count="33">0</p><p class="l">testnet transactions</p></div>
+        <div><p class="n" data-count="20">0</p><p class="l">contract tests passing</p></div>
+        <div><p class="n" data-count="9">0</p><p class="l">MCP tools for agents</p></div>
+        <div><p class="n">ML-DSA</p><p class="l">post-quantum release keys</p></div>
+      </div>
+      <div class="live" id="live">
+        <span><span class="dot" aria-hidden="true"></span><span id="liveStatus">Checking escrow #11…</span></span>
+        <a href="https://stellar.expert/explorer/testnet/contract/CADDY3T6FWIMCXCLOC6YUCJS6R2ALRV4MJDJ7LIFZYASCRNQUL7O35U6" target="_blank" rel="noopener">View contract</a>
+        <span class="mono">./scripts/demo.sh</span>
+      </div>
+    </section>
+
+    <section class="dev" id="developers">
+      <p class="eyebrow">Developers and agents</p>
+      <h2>Run it. Call it. Read it.</h2>
+      <div class="dev-rows">
+        <div class="dev-row">
+          <h3>One-command demo</h3>
+          <p>Throwaway testnet accounts, the live page, and the escrow API. No wallet, no real funds.
+            <span class="mono">./scripts/demo.sh</span></p>
+          <a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#how-to-run" target="_blank" rel="noopener">How to run</a>
+        </div>
+        <div class="dev-row">
+          <h3>MCP for agents</h3>
+          <p>Nine tools, from status and accept to resolve. Role keys stay in the server environment, never in a prompt.
+            <span class="mono">vavia_status … vavia_resolve</span></p>
+          <a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#how-to-run" target="_blank" rel="noopener">MCP server</a>
+        </div>
+        <div class="dev-row">
+          <h3>Contract and ML-DSA</h3>
+          <p>Soroban escrow with dispute, arbiter split, and post-quantum release authorisation.
+            <span class="mono">CADDY3T6F…CRNQUL7O35U6</span></p>
+          <a href="https://stellar.expert/explorer/testnet/contract/CADDY3T6FWIMCXCLOC6YUCJS6R2ALRV4MJDJ7LIFZYASCRNQUL7O35U6" target="_blank" rel="noopener">View contract</a>
+        </div>
+      </div>
+
+    <section class="dev" id="faq">
+      <p class="eyebrow">Questions</p>
+      <h2>Asked, answered straight.</h2>
+      <div class="dev-rows">
+        <div class="dev-row"><h3>Who chooses the arbiter?</h3>
+          <p>The client names it. The worker binds that exact arbiter on-chain in accept, before delivery is possible. No acceptance, no delivery, nothing for a sybil arbiter to resolve.</p></div>
+        <div class="dev-row"><h3>Can both sides be paid?</h3>
+          <p>Yes, in a dispute split. Release pays the worker in full. Refund pays the payer in full.</p></div>
+        <div class="dev-row"><h3>Where does ML-DSA apply?</h3>
+          <p>On the post-quantum path. Classic escrows, the CLI, and MCP use classic signatures. Post-quantum-ready, not quantum-proof end to end.</p></div>
+        <div class="dev-row"><h3>Is this real money?</h3>
+          <p>No. Stellar testnet only, throwaway accounts, no real funds. Terms and privacy are in the footer.</p></div>
+      </div>
+    </section>
+
+    <details id="honest-limits">
+      <summary>Honest limits</summary>
+      <p>ML-DSA protects the release authorisation. Classic Stellar account keys are still Ed25519, so this is post-quantum-ready, not quantum-proof end to end.</p>
+      <ul>
+        <li>Arbiter has no bond yet. Trusted token assumption stands.</li>
+        <li>Nonce proof-of-possession replay is a known open risk.</li>
+        <li>MCP speaks to the classic path; roles are not a security boundary.</li>
+      </ul>
+    </details>
+    </section>
+  </div>
 </main>
+
+<footer>
+  <div class="foot-grid">
+    <div class="foot-brand">
+      <img src="assets/vavia-wordmark.png" alt="Vavia">
+      <p>The payment promise that keeps itself, even if the other side disappears.</p>
+      <p class="testnet">Stellar testnet · No real funds</p>
+    </div>
+    <div>
+      <h3>Product</h3>
+      <ul>
+        <li><a href="#journey">Journey</a></li>
+        <li><a href="#proof">Proof</a></li>
+        <li><a href="#developers">Developers</a></li>
+        <li><a href="#faq">FAQ</a></li>
+        <li><a href="#honest-limits">Honest limits</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Docs</h3>
+      <ul>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md" target="_blank" rel="noopener">README</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#how-to-run" target="_blank" rel="noopener">How to run</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#proof-on-testnet-25-dec-2026" target="_blank" rel="noopener">Proof ledger</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#honest-limits" target="_blank" rel="noopener">Limits in full</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/docs/faq.md" target="_blank" rel="noopener">FAQ in full</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Developers</h3>
+      <ul>
+        <li><a href="https://github.com/hoce66/orbit-escrow" target="_blank" rel="noopener">GitHub repo</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#how-to-run" target="_blank" rel="noopener">MCP server</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/scripts/demo_server.py" target="_blank" rel="noopener">Demo server</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#proof-on-testnet-25-dec-2026" target="_blank" rel="noopener">ML-DSA helpers</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Proof</h3>
+      <ul>
+        <li><a href="https://stellar.expert/explorer/testnet/contract/CADDY3T6FWIMCXCLOC6YUCJS6R2ALRV4MJDJ7LIFZYASCRNQUL7O35U6" target="_blank" rel="noopener">Contract on Stellar Expert</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#tests" target="_blank" rel="noopener">Contract tests</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/README.md#proof-on-testnet-25-dec-2026" target="_blank" rel="noopener">Proof run</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Legal</h3>
+      <ul>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/docs/terms.md" target="_blank" rel="noopener">Terms of Use</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/docs/privacy.md" target="_blank" rel="noopener">Privacy</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>Project</h3>
+      <ul>
+        <li><a href="https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail" target="_blank" rel="noopener">Stellar Hacks: Full Orbit</a></li>
+        <li><a href="https://stellar.org/brand-resources" target="_blank" rel="noopener">Stellar brand resources</a></li>
+        <li><a href="https://github.com/hoce66/orbit-escrow/blob/main/LICENSE" target="_blank" rel="noopener">MIT license</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot-base">
+    <span>© 2026 Vavia. Built for Stellar Hacks: Full Orbit.</span>
+    <span>Stellar mark: <a href="https://stellar.org/brand-resources" target="_blank" rel="noopener">SDF brand resources</a>, unaltered.</span>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" integrity="sha512-7eHRwcbYkK4d9g/6tD/mhkf++eoTHwpNM9woBxtPUBWm67zeAfFC+HrdoE2GanKeocly/VxeLvIqwvCdk7qScg==" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" integrity="sha512-onMTRKJBKz8M1TnqqDuGBlowlH0ohFzMXYRNebz+yOcc5TQr/zAKsthzhuv0hiyUKEiQEQXEynnXCvNTOk50dg==" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollToPlugin.min.js" integrity="sha512-1PKqXBz2ju2JcAerHKL0ldg0PT/1vr3LghYAtc59+9xy8e19QEtaNUyt1gprouyWnpOPqNJjL4gXMRMEpHYyLQ==" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ==" crossorigin="anonymous"></script>
 <script>
-const $=id=>document.getElementById(id), log=m=>{$('log').textContent+=`\n${m}`};
-async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
-async function boot(){const s=await api('/api/state');$('contract').textContent=s.contract_id;$('client').textContent=s.client;$('worker').value=s.worker;log(`Demo ready. Client ${s.client}`)}
-async function refresh(){const id=$('escrowId').value;if(!id)return;const e=await api('/api/escrow?id='+id);
- $('state').innerHTML=`<span class="status">${e.status}</span> <b>${e.amount_xlm} XLM</b><br><span class="hint">Worker ${e.worker}<br>Deadline ${new Date(e.deadline*1000).toLocaleString()} · review ${e.review_secs}s<br>Terms hash ${e.terms_hash}<br>Delivery hash ${e.delivery_hash||'—'}</span>`}
-async function act(name,path,body){try{log(`${name}…`);const r=await api(path,body);log(`${name} tx ${r.tx}`);if(r.id)$('escrowId').value=r.id;await refresh()}catch(e){log(`${name} failed: ${e.message}`)}}
-$('create').onclick=()=>act('Create','/api/create',{worker:$('worker').value,amount_xlm:$('amount').value,minutes:+$('minutes').value,review_minutes:+$('review').value,terms:$('terms').value});
-$('deliver').onclick=()=>act('Deliver','/api/deliver',{id:+$('escrowId').value,proof:$('proof').value});
-$('release').onclick=()=>act('Release','/api/release',{id:+$('escrowId').value});
-$('refund').onclick=()=>act('Refund','/api/refund',{id:+$('escrowId').value});
-$('auto').onclick=()=>act('Auto-release','/api/auto_release',{id:+$('escrowId').value});
-$('refresh').onclick=()=>refresh().catch(e=>log('Refresh failed: '+e.message));
-boot().catch(e=>log('Boot failed: '+e.message));
-</script></body></html>
+(function(){
+'use strict';
+var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+var caption = document.getElementById('branchCaption');
+var captions = {
+  proof:'<b>Proof arrives.</b> The seam opens, the worker is paid.',
+  silence:'<b>Payer goes silent.</b> Time opens the seam instead.',
+  nodelivery:'<b>Nothing delivered.</b> The money walks back home.',
+  junk:'<b>Junk work.</b> The seam freezes. An arbiter splits it.'
+};
+var sceneApi = null;
+
+function initGL(){
+  var THREE = window.THREE;
+  var canvas = document.getElementById('gl');
+  var renderer = new THREE.WebGLRenderer({canvas:canvas, antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 720 ? 1.5 : 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x070b0f);
+  scene.fog = new THREE.Fog(0x070b0f, 18, 38);
+  var camera = new THREE.PerspectiveCamera(42, 1, .1, 100);
+  camera.position.set(0, 2.6, 12.5);
+
+  var graphite = new THREE.MeshStandardMaterial({color:0x111a22, metalness:.38, roughness:.52});
+  var graphiteDark = new THREE.MeshStandardMaterial({color:0x0b1219, metalness:.32, roughness:.6});
+  var gold = new THREE.MeshStandardMaterial({color:0xe9b44c, metalness:.95, roughness:.26});
+  var goldEdge = new THREE.MeshStandardMaterial({color:0xc98a12, metalness:.9, roughness:.34,
+    emissive:0x6b4a08, emissiveIntensity:.35});
+
+  scene.add(new THREE.AmbientLight(0xf6f4ef, .3));
+  var key = new THREE.DirectionalLight(0xfff2d8, 1.0); key.position.set(6,9,7); scene.add(key);
+  var rim = new THREE.DirectionalLight(0xbfd4de, .55); rim.position.set(-8,4,-5); scene.add(rim);
+  var seamLight = new THREE.PointLight(0xe9b44c, 1.6, 18); scene.add(seamLight);
+  var coinLight = new THREE.PointLight(0xffd98a, .9, 8); scene.add(coinLight);
+
+  var world = new THREE.Group(); scene.add(world);
+
+  // Studio floor, matte with a soft reflection of the seam light.
+  var floor = new THREE.Mesh(new THREE.PlaneGeometry(70, 46),
+    new THREE.MeshStandardMaterial({color:0x080e14, metalness:.4, roughness:.62}));
+  floor.rotation.x = -Math.PI/2; floor.position.set(0, 0, -4); world.add(floor);
+
+  // Two V structures: the two sides of the promise, as spatial architecture.
+  function makeV(x, mat){
+    var g = new THREE.Group();
+    [-1,1].forEach(function(side){
+      var leg = new THREE.Mesh(new THREE.BoxGeometry(.27, 4.35, .46), mat);
+      leg.position.set(side*1.02, 2.05, 0);
+      leg.rotation.z = side*-.46;
+      g.add(leg);
+      var edge = new THREE.Mesh(new THREE.BoxGeometry(.045, 4.6, .52), goldEdge);
+      edge.position.set(side*1.02 + side*.19, 2.05, 0);
+      edge.rotation.z = side*-.46;
+      g.add(edge);
+    });
+    g.position.set(x, 0, -3.6);
+    world.add(g);
+    return g;
+  }
+  var vLeft = makeV(-3.55, graphite);
+  var vRight = makeV(3.55, graphite);
+
+  // The vault: two matte slabs with a seam of light between them.
+  var vault = new THREE.Group(); vault.position.set(0, 0, -5.4); world.add(vault);
+  function slab(side){
+    var m = new THREE.Mesh(new THREE.BoxGeometry(1.18, 5.3, .58), graphiteDark);
+    m.position.set(side*.66, 2.65, 0); vault.add(m); return m;
+  }
+  var slabL = slab(-1), slabR = slab(1);
+  var seamMat = new THREE.MeshBasicMaterial({color:0xffd98a, transparent:true, opacity:.55});
+  var seam = new THREE.Mesh(new THREE.BoxGeometry(.07, 5.2, .1), seamMat);
+  seam.position.set(0, 2.75, .34); vault.add(seam);
+  var seamGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.6),
+    new THREE.MeshBasicMaterial({color:0xe9b44c, transparent:true, opacity:0, depthWrite:false}));
+  seamGlow.position.set(0, 2.8, -.5); vault.add(seamGlow);
+
+  // The user's emblem, whole and un-stretched, above the seam.
+  var emblemTex = new THREE.TextureLoader().load('assets/vavia-emblem-original.png');
+  emblemTex.encoding = THREE.sRGBEncoding;
+  var emblem = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 1.13),
+    new THREE.MeshBasicMaterial({map:emblemTex, transparent:true, depthWrite:false}));
+  emblem.position.set(0, 6.35, -5.1); world.add(emblem);
+
+  // Precision value line with ledger ticks, payer to worker through the seam.
+  var lineY = 1.62;
+  var rail = new THREE.Mesh(new THREE.BoxGeometry(8.6, .022, .022),
+    new THREE.MeshBasicMaterial({color:0xe9b44c, transparent:true, opacity:.5}));
+  rail.position.set(0, lineY, -2.4); world.add(rail);
+  var ticks = [];
+  for(var i=0;i<25;i++){
+    var tickMesh = new THREE.Mesh(new THREE.BoxGeometry(.018, i%6===0?.3:.17, .018),
+      new THREE.MeshStandardMaterial({color:0x8fa3ad, metalness:.8, roughness:.4,
+        emissive:0xc98a12, emissiveIntensity:0}));
+    tickMesh.position.set(-4.2 + i*.35, lineY - .22, -2.4);
+    world.add(tickMesh); ticks.push(tickMesh);
+  }
+  function node(x, mat){
+    var n = new THREE.Mesh(new THREE.SphereGeometry(.15, 28, 20), mat);
+    n.position.set(x, lineY, -2.4); world.add(n); return n;
+  }
+  var payer = node(-4.3, new THREE.MeshStandardMaterial({color:0xd7e2e8, metalness:1, roughness:.16}));
+  var worker = node(4.3, gold);
+
+  // Coin with the official Stellar mark on both faces, no text.
+  var face = document.createElement('canvas'); face.width = face.height = 512;
+  var fx = face.getContext('2d');
+  var grad = fx.createRadialGradient(190,170,40,256,256,300);
+  grad.addColorStop(0,'#f7d488'); grad.addColorStop(.65,'#e9b44c'); grad.addColorStop(1,'#b97e0e');
+  fx.fillStyle = grad; fx.fillRect(0,0,512,512);
+  fx.strokeStyle = 'rgba(120,78,6,.55)'; fx.lineWidth = 10;
+  fx.beginPath(); fx.arc(256,256,228,0,Math.PI*2); fx.stroke();
+  var faceTex = new THREE.CanvasTexture(face); faceTex.encoding = THREE.sRGBEncoding;
+  var markImg = new Image();
+  markImg.onload = function(){ fx.drawImage(markImg, 96, 96, 320, 320); faceTex.needsUpdate = true; };
+  markImg.src = 'assets/stellar-mark.png';
+  var coinFace = new THREE.MeshStandardMaterial({map:faceTex, metalness:.72, roughness:.3});
+  var coin = new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.1,56), [gold, coinFace, coinFace]);
+  coin.rotation.x = Math.PI/2;
+  world.add(coin);
+
+  var scroll = {camZ:12.5, camY:2.6, open:0, glow:0, vanish:0, ticks:0};
+  var branch = {coinT:.5, open:0, glow:0, frozen:0};
+  var pointer = {mx:0, my:0};
+  addEventListener('pointermove', function(e){
+    pointer.mx = (e.clientX/innerWidth-.5)*2;
+    pointer.my = (e.clientY/innerHeight-.5)*2;
+  }, {passive:true});
+
+  function resize(){
+    var w = innerWidth, h = innerHeight;
+    if(w > 980){ world.position.set(2.55,-1.3,0); world.scale.setScalar(.9); }
+    else if(w > 720){ world.position.set(0,.95,0); world.scale.setScalar(.76); }
+    else { world.position.set(0,3.15,0); world.scale.setScalar(.54); }
+    renderer.setSize(w, h);
+    camera.aspect = w/h; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize); resize();
+
+  var clock = new THREE.Clock();
+  function tick(){
+    var t = clock.getElapsedTime();
+    var open = Math.max(scroll.open, branch.open);
+    var glow = Math.max(scroll.glow, branch.glow);
+    camera.position.x += ((pointer.mx*.85) - camera.position.x)*.04;
+    camera.position.y += ((scroll.camY - pointer.my*.42) - camera.position.y)*.04;
+    camera.position.z += (scroll.camZ - camera.position.z)*.055;
+    camera.lookAt(world.position.x*.5, 2.7, -4);
+    slabL.position.x = -.66 - open*.5;
+    slabR.position.x = .66 + open*.5;
+    seamMat.opacity = .45 + glow*.55;
+    seam.scale.x = 1 + open*2.6;
+    seamGlow.material.opacity = glow*.34;
+    seamLight.position.set(world.position.x, 3 + world.position.y, -4.6);
+    seamLight.intensity = 1.4 + glow*5.5;
+    vLeft.position.y = reduced ? 0 : Math.sin(t*.55)*.035;
+    vRight.position.y = reduced ? 0 : Math.cos(t*.5)*.035;
+    var fade = 1 - scroll.vanish*.55;
+    vLeft.scale.setScalar(fade);
+    emblem.position.y = 6.35 + (reduced ? 0 : Math.sin(t*.65)*.06);
+    var coinT = Math.min(1, Math.max(0, branch.coinT));
+    coin.position.set(-4.3 + coinT*8.6, lineY + .52 + (reduced?0:Math.sin(t*1.15)*.035), -2.4);
+    coin.rotation.y += reduced ? 0 : .013*(1-branch.frozen*.94);
+    coinLight.position.set(coin.position.x + world.position.x,
+      coin.position.y + world.position.y + .65, -1.8);
+    ticks.forEach(function(tickMesh, i){
+      var lit = scroll.ticks > 0 && (i/24) <= scroll.ticks;
+      tickMesh.material.emissiveIntensity += ((lit ? .9 : 0) - tickMesh.material.emissiveIntensity)*.08;
+    });
+    var proofEl = document.getElementById('proof');
+    var sceneVisible = !document.hidden &&
+      (!proofEl || scrollY < proofEl.getBoundingClientRect().top + scrollY + innerHeight);
+    if(sceneVisible) renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+  }
+  tick();
+  sceneApi = {scroll:scroll, branch:branch};
+  return sceneApi;
+}
+
+function branchAnim(name){
+  caption.innerHTML = captions[name];
+  document.querySelectorAll('[data-branch]').forEach(function(b){
+    b.setAttribute('aria-pressed', String(b.dataset.branch===name)); });
+  if(!sceneApi || !window.gsap) return;
+  var b = sceneApi.branch;
+  gsap.killTweensOf(b);
+  var tl = gsap.timeline({defaults:{ease:'power3.inOut'}});
+  tl.to(b,{open:0,glow:0,frozen:0,coinT:.04,duration:.6},0);
+  if(name==='proof'){
+    tl.to(b,{coinT:.5,duration:1.5},.5)
+      .to(b,{open:1,glow:1,duration:.9},1.55)
+      .to(b,{coinT:1,duration:1.2},2.1);
+  }else if(name==='silence'){
+    tl.to(b,{coinT:.34,duration:1.5,ease:'power2.inOut'},.5)
+      .to({},{duration:.9})
+      .to(b,{coinT:.5,duration:1.1},2.9)
+      .to(b,{open:1,glow:.8,duration:1.2},3.5)
+      .to(b,{coinT:1,duration:1.3},4.3);
+  }else if(name==='nodelivery'){
+    tl.to(b,{coinT:.42,duration:1.3},.5)
+      .to(b,{coinT:.0,duration:1.5},2.0);
+  }else{
+    tl.to(b,{coinT:.5,duration:1.4},.5)
+      .to(b,{frozen:1,glow:.14,duration:.6},1.9);
+  }
+}
+document.querySelectorAll('[data-branch]').forEach(function(b){
+  b.addEventListener('click', function(){ branchAnim(b.dataset.branch); }); });
+
+// Anchors: explicit, no global smooth-scroll fighting the sticky stage.
+document.querySelectorAll('a[href^="#"]').forEach(function(a){
+  a.addEventListener('click', function(e){
+    var id = a.getAttribute('href');
+    var el = document.querySelector(id);
+    if(!el) return;
+    e.preventDefault();
+    var top = id === '#top' ? 0
+      : el.getBoundingClientRect().top + scrollY - (id === '#live' ? 90 : 0);
+    if(!reduced && window.gsap && window.ScrollToPlugin){
+      gsap.registerPlugin(ScrollToPlugin);
+      gsap.killTweensOf(window);
+      var fromY = scrollY;
+      gsap.to(window,{scrollTo:{y:top, autoKill:true},duration:.95,ease:'power3.inOut'});
+      setTimeout(function(){
+        if(Math.abs(scrollY - fromY) < 4 && Math.abs(top - fromY) > 40){
+          gsap.killTweensOf(window);
+          scrollTo({top:top, behavior:'smooth'});
+        }
+      }, 450);
+    } else {
+      scrollTo({top:top, behavior: reduced ? 'auto' : 'smooth'});
+    }
+    history.replaceState(null, '', id);
+  });
+});
+
+function boot(){
+  try{
+    if(!window.THREE) throw new Error('three missing');
+    initGL();
+  }catch(e){ document.body.classList.add('no-gl'); }
+
+  if(reduced || !window.gsap || !window.ScrollTrigger){
+    document.body.classList.add('no-anim');
+    if(sceneApi){ sceneApi.branch.open = 1; sceneApi.branch.glow = .8; sceneApi.branch.coinT = .5; }
+    document.querySelectorAll('[data-count]').forEach(function(el){ el.textContent = el.dataset.count; });
+    return;
+  }
+  gsap.registerPlugin(ScrollTrigger);
+  ScrollTrigger.config({ignoreMobileResize:true});
+  gsap.from('.hero .eyebrow, .hero h1, .hero .sub, .hero-row',
+    {y:38, opacity:0, duration:1.1, stagger:.13, ease:'power3.out', delay:.15});
+
+  if(sceneApi){
+    var s = sceneApi.scroll;
+    var chapters = gsap.utils.toArray('[data-chapter]');
+    var railDots = gsap.utils.toArray('.rail span');
+    var placeChapters = function(){
+      gsap.set(chapters, {yPercent: innerWidth > 720 ? -50 : 0}); };
+    placeChapters();
+    addEventListener('resize', placeChapters);
+    var tl = gsap.timeline({
+      scrollTrigger:{trigger:'#journey', start:'top top', end:'bottom bottom', scrub:1,
+        onUpdate:function(self){
+          var idx = Math.min(2, Math.floor(self.progress*3));
+          railDots.forEach(function(d,i){ d.classList.toggle('on', i===idx); });
+        }}
+    });
+    tl.to(s,{camZ:10.2,camY:3,duration:1,ease:'none'},0)
+      .fromTo(chapters[0],{autoAlpha:0,y:54},{autoAlpha:1,y:0,duration:.32,ease:'power2.out'},0)
+      .to(chapters[0],{autoAlpha:0,y:-44,duration:.28,ease:'power2.in'},.74)
+      .to(s,{camZ:8.8,camY:3.3,ticks:1,duration:1,ease:'none'},.82)
+      .fromTo(chapters[1],{autoAlpha:0,y:54},{autoAlpha:1,y:0,duration:.32,ease:'power2.out'},.95)
+      .to(chapters[1],{autoAlpha:0,y:-44,duration:.28,ease:'power2.in'},1.7)
+      .to(s,{camZ:7.8,camY:3.5,open:1,glow:1,vanish:1,duration:1,ease:'none'},1.78)
+      .fromTo(chapters[2],{autoAlpha:0,y:54},{autoAlpha:1,y:0,duration:.32,ease:'power2.out'},1.92)
+      .to(chapters[2],{autoAlpha:0,y:-36,duration:.26,ease:'power2.in'},2.7)
+      .to(s,{camZ:10.6,camY:2.7,open:.2,glow:.25,vanish:0,duration:.4,ease:'none'},2.78);
+  } else {
+    document.body.classList.add('no-anim');
+  }
+  gsap.utils.toArray('.proof h2, .timeline .step, .numbers > div, .live, .dev-row').forEach(function(el){
+    gsap.from(el,{y:32,opacity:0,duration:.9,ease:'power3.out',
+      scrollTrigger:{trigger:el,start:'top 92%',once:true}});
+  });
+  document.querySelectorAll('[data-count]').forEach(function(el){
+    var end = +el.dataset.count, obj = {v:0};
+    gsap.to(obj,{v:end,duration:1.4,ease:'power2.out',
+      scrollTrigger:{trigger:el,start:'top 94%',once:true},
+      onUpdate:function(){ el.textContent = Math.round(obj.v); }});
+  });
+  addEventListener('load', function(){ ScrollTrigger.refresh(); });
+  var resizeTimer;
+  addEventListener('resize', function(){ clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){ ScrollTrigger.refresh(); }, 220); });
+}
+boot();
+
+// Live escrow status, quiet failure offline
+fetch('/api/escrow?id=11').then(function(r){ return r.ok ? r.json() : Promise.reject(); })
+  .then(function(d){ document.getElementById('liveStatus').textContent =
+    'Escrow #11 · ' + (d.status || d.state || 'Released'); })
+  .catch(function(){ document.getElementById('liveStatus').textContent =
+    'Escrow #11 · Released (run the demo to query live)'; });
+})();
+</script>
+</body>
+</html>

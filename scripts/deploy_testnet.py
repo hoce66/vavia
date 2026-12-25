@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy OrbitEscrow to Stellar testnet via RPC (proxy-friendly).
+"""Deploy the Vavia escrow contract (crate orbit-escrow) to Stellar testnet via RPC (proxy-friendly).
 Reads the deployer seed phrase from the Stellar CLI identity file;
 never prints it. Usage: deploy_testnet.py <wasm> <identity.toml>"""
 import hashlib, os, re, sys
@@ -10,10 +10,17 @@ from stellar_sdk.xdr import (HostFunction, HostFunctionType, CreateContractArgsV
     ContractExecutable, ContractExecutableType, Hash, Uint256)
 
 RPC = "https://soroban-testnet.stellar.org"
-TOKEN = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"  # native XLM SAC, testnet
+TOKEN = os.environ.get("VAVIA_TOKEN", "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC")  # native XLM SAC, testnet
 
 def load_keypair(path):
-    text = open(path).read()
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        st = os.fstat(fd)
+        if st.st_mode & 0o077 or st.st_uid != os.getuid():
+            raise SystemExit("identity file must be mode 0600 and owned by you")
+        text = os.read(fd, 1_000_000).decode()
+    finally:
+        os.close(fd)
     m = re.search(r'seed_phrase\s*=\s*"([^"]+)"', text)
     if m: return Keypair.from_mnemonic_phrase(m.group(1))
     m = re.search(r'secret_key\s*=\s*"(S[A-Z2-7]+)"', text)
@@ -25,6 +32,8 @@ def submit(server, kp, host_fn):
     tx = (TransactionBuilder(account, Network.TESTNET_NETWORK_PASSPHRASE, base_fee=100)
           .append_operation(InvokeHostFunction(host_fn)).set_timeout(300).build())
     tx = server.prepare_transaction(tx)
+    if tx.transaction.fee > int(os.environ.get("VAVIA_MAX_FEE_STROOPS", "100000000")):
+        raise SystemExit("prepared fee exceeds cap")
     tx.sign(kp)
     resp = server.send_transaction(tx)
     print("sent", resp.hash, resp.status)

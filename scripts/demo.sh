@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# OrbitEscrow one-command demo: ./scripts/demo.sh
+# Vavia one-command demo: ./scripts/demo.sh
 # Creates a local venv, installs the official stellar-sdk, generates and
-# Friendbot-funds two throwaway testnet accounts, and serves the demo.
+# Friendbot-funds three throwaway testnet accounts (client, worker, arbiter), and serves the demo.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ ! -x .venv-demo/bin/python ]; then

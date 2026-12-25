@@ -1,3 +1,5 @@
+> HISTORICAL NOTE, superseded. This Day 2 log from 22 Dec 2026 records an early OrbitEscrow deployment and test counts. It is kept as history only and does not describe the current Vavia v2 contract, proof, or demo. See README.md for the current state.
+
 # OrbitEscrow Day 2 evidence (22 Dec 2026, Stellar testnet only)
 
 - Auth negative controls added with per-party MockAuth: worker/third

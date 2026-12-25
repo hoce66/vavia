@@ -10,3 +10,11 @@ target
 .venv-demo/
 
 __pycache__/
+
+# Role key files from README examples (audit W-2)
+client.json
+worker.json
+arbiter.json
+.env
+*.pem
+*.key

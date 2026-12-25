@@ -47,10 +47,31 @@ stellar contract invoke \
   --id <alias> \
   --network testnet \
   --source-account <identity> \
-  -- hello --to world
+  -- get_escrow --escrow_id 1
 ```
 
-The sample `hello_world` contract exposes `hello(to: String) -> Vec<String>`. Replace that with your own functions; `stellar contract invoke --id <id> -- -h` prints the generated CLI for the deployed contract.
+The product is Vavia: the payment promise that keeps itself even if
+the other side disappears, for human and agent work on Stellar,
+with ML-DSA approval on the post-quantum path. Via plus Va (vault), the road to the vault, two
+Vs for the two sides. The contract crate in this repo keeps the
+technical name `orbit-escrow` (contract type `OrbitEscrow`); renaming
+the crate, folder, or contract type is not a product rename and would
+break deployment references and proof history.
+
+The agent surface is `scripts/vavia.py` (JSON CLI and MCP stdio
+server, tools `vavia_*`, env `VAVIA_*`). ML-DSA helpers live in
+`scripts/vavia_pq.py`. The context strings `keptly-pop-v2`,
+`keptly-release-v2`, and `keptly-dispute-v2` in the contract and in
+`vavia_pq.py` are legacy working-name bytes inside the signed ML-DSA
+message of the deployed contract: do not rename them without a
+redeploy and fresh proof.
+
+Its functions are `create`, `create_pq`, `accept`, `deliver`, `release`,
+`release_pq`, `dispute`, `dispute_pq`, `escalate_silence`,
+`resolve_dispute`, `claim_dispute_timeout`, `auto_release`, `refund`,
+`get_escrow`, and `token`. `stellar contract invoke --id <id> -- -h`
+prints the generated CLI for the deployed contract. See `README.md`
+for the current testnet deployment and proof hashes.
 
 ## Further reading
 

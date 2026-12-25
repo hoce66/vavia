@@ -1,3 +1,5 @@
+> HISTORICAL NOTE, superseded. This Day 3 log from 22 Dec 2026 records an early OrbitEscrow deployment and test counts. It is kept as history only and does not describe the current Vavia v2 contract, proof, or demo. See README.md for the current state.
+
 # OrbitEscrow Day 3 evidence (22 Dec 2026, Stellar testnet only)
 
 Waited-out refund and auto-release, both signed by a fresh third-party
