@@ -212,6 +212,54 @@ details p,details li{color:var(--muted);font-size:14.5px;line-height:1.7;margin-
 details ul{padding-left:18px}
 @media (max-width:900px){.agent-grid{grid-template-columns:1fr;gap:36px}.agent-col p{max-width:56ch}}
 
+
+/* ---- faq ---- */
+.faq{position:relative;z-index:3;background:var(--ink);padding:clamp(72px,11vh,120px) var(--pad) clamp(84px,12vh,132px);scroll-margin-top:64px;border-top:1px solid var(--line)}
+.faq-inner{display:grid;grid-template-columns:minmax(260px,.82fr) minmax(0,1.35fr);gap:clamp(44px,7vw,112px);align-items:start;max-width:1440px;margin:0 auto}
+.faq-head{position:sticky;top:112px}
+.faq .kicker{color:var(--gold)}
+.faq h2{font-family:var(--serif);font-weight:500;font-size:clamp(38px,4.8vw,64px);line-height:1.02;letter-spacing:-.018em;max-width:9ch}
+.faq h2 em{font-style:italic;color:var(--gold)}
+.faq-intro{margin-top:22px;color:var(--muted);font-size:15.5px;line-height:1.65;max-width:34ch}
+.faq-full{display:inline-flex;align-items:center;gap:10px;min-height:44px;margin-top:26px;color:var(--gold);font-size:14px;font-weight:600;text-decoration:none;border-bottom:1px solid color-mix(in oklab,var(--gold) 48%,transparent)}
+.faq-full::after{content:"↗";font-size:15px;line-height:1}
+.faq-full:hover{border-bottom-color:var(--gold)}
+.faq-list{border-top:1px solid var(--line)}
+.faq details{margin:0;border-top:0;border-bottom:1px solid var(--line);padding:0;max-width:none;scroll-margin-top:84px}
+.faq summary{display:grid;grid-template-columns:42px minmax(0,1fr) 36px;gap:16px;align-items:center;min-height:78px;padding:18px 4px;cursor:pointer;font-family:var(--serif);font-size:clamp(20px,2vw,25px);font-weight:500;line-height:1.22;list-style:none;transition:color .3s var(--ease),background .3s var(--ease)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary:hover{color:var(--gold);background:color-mix(in oklab,var(--porcelain) 3%,transparent)}
+.faq .faq-num{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--gold);align-self:start;padding-top:7px}
+.faq .faq-mark{width:34px;height:34px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;color:var(--gold);font-family:var(--sans);font-size:20px;font-weight:300;line-height:1;transition:transform .4s var(--ease),border-color .3s var(--ease),background .3s var(--ease)}
+.faq summary::after,.faq details[open] summary::after{content:none}
+.faq details[open] .faq-mark{transform:rotate(45deg);border-color:color-mix(in oklab,var(--gold) 58%,transparent);background:color-mix(in oklab,var(--gold) 9%,transparent)}
+.faq .faq-answer{padding:0 58px 30px 58px;max-width:72ch}
+.faq .faq-answer p{margin:0;color:var(--muted);font-size:15px;line-height:1.72;max-width:64ch}
+.faq .faq-answer p+p{margin-top:12px}
+.faq .faq-answer code{font-family:var(--mono);font-size:.9em;color:var(--porcelain)}
+@media (max-width:900px){
+  .faq-inner{grid-template-columns:1fr;gap:42px}
+  .faq-head{position:static}
+  .faq h2{max-width:12ch}
+  .faq-intro{max-width:52ch}
+}
+@media (max-width:560px){
+  .faq{padding-top:64px;padding-bottom:76px}
+  .faq h2{font-size:clamp(36px,11vw,46px)}
+  .faq summary{grid-template-columns:32px minmax(0,1fr) 32px;gap:10px;min-height:70px;padding:16px 0;font-size:20px}
+  .faq .faq-num{padding-top:5px}
+  .faq .faq-mark{width:30px;height:30px;font-size:18px}
+  .faq .faq-answer{padding:0 42px 26px 42px}
+  .faq .faq-answer p{font-size:14.5px;line-height:1.68}
+}
+@media (max-width:360px){
+  .faq summary{grid-template-columns:28px minmax(0,1fr) 30px;gap:8px;font-size:19px}
+  .faq .faq-answer{padding-left:36px;padding-right:0}
+}
+@media (prefers-reduced-motion:reduce){
+  .faq summary,.faq .faq-mark{transition:none}
+}
+
 /* ---- footer ---- */
 footer{position:relative;z-index:3;background:var(--porcelain);color:var(--ink);
   padding:clamp(56px,9vh,88px) var(--pad) calc(36px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
@@ -431,13 +479,42 @@ footer{position:relative;z-index:3;background:var(--porcelain);color:var(--ink);
       </ul>
     </details>
   </section>
-    <details id="faq">
-      <summary>FAQ</summary>
-      <p><b>What stays private?</b> The work and detailed terms stay off-chain. Vavia records their hashes, while Stellar still shows addresses, token, amount, status, and time.</p>
-      <p><b>Can an agent deliver safely?</b> The worker first accepts the exact terms hash, arbiter, review window, and amount on-chain. A mismatch is rejected before delivery.</p>
-      <p><b>Is this mainnet ready?</b> Vavia is proven on Stellar testnet. Mainnet still needs the honest limits above closed and an external audit.</p>
-      <p><a href="https://github.com/hoce66/vavia/blob/main/docs/faq.md" target="_blank" rel="noopener">Read the full FAQ</a></p>
-    </details>
+  <section class="faq" id="faq" aria-labelledby="faq-title">
+    <div class="faq-inner">
+      <div class="faq-head">
+        <p class="kicker">FAQ</p>
+        <h2 id="faq-title">Questions, <em>answered plainly.</em></h2>
+        <p class="faq-intro">The short version of how Vavia holds a promise, what stays private, and where the honest limits still stand.</p>
+        <a class="faq-full" href="https://github.com/hoce66/vavia/blob/main/docs/faq.md" target="_blank" rel="noopener">Read the full FAQ</a>
+      </div>
+      <div class="faq-list">
+        <details open>
+          <summary><span class="faq-num">01</span><span>What happens if the other side disappears?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
+          <div class="faq-answer"><p>If the worker stays silent past the deadline, anyone can refund the client. If the client stays silent after delivery, anyone can auto-release payment to the worker after the review window. Silence does not get to keep the money.</p></div>
+        </details>
+        <details>
+          <summary><span class="faq-num">02</span><span>Who chooses the rules?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
+          <div class="faq-answer"><p>The client proposes the terms hash, arbiter, review window, and amount. The worker accepts those exact values on-chain before delivery is possible. Any mismatch is rejected, so a client-named arbiter cannot settle an escrow the worker never agreed to.</p></div>
+        </details>
+        <details>
+          <summary><span class="faq-num">03</span><span>What stays private?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
+          <div class="faq-answer"><p>The work and detailed terms stay off-chain; Vavia records their hashes. Stellar still shows the addresses, token, amount, status, and timing, so Vavia is private about the work, not anonymous about the payment.</p></div>
+        </details>
+        <details>
+          <summary><span class="faq-num">04</span><span>Can an agent deliver safely?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
+          <div class="faq-answer"><p>Yes. The worker, human or agent, first accepts the exact terms, arbiter, review window, and amount on-chain. Agents can call the full lifecycle through nine MCP tools, while role keys stay in the server environment and never enter tool arguments.</p></div>
+        </details>
+        <details>
+          <summary><span class="faq-num">05</span><span>Where does ML-DSA apply?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
+          <div class="faq-answer"><p>On the post-quantum path. Release and dispute approval can require an ML-DSA-65 signature verified on-chain through CAP-87. Classic escrows, the CLI, and MCP remain classic-signature paths, so Vavia is post-quantum-ready at the contract layer, not quantum-proof end to end.</p></div>
+        </details>
+        <details>
+          <summary><span class="faq-num">06</span><span>Is this mainnet ready?</span><span class="faq-mark" aria-hidden="true">+</span></summary>
+          <div class="faq-answer"><p>Not yet. Vavia is proven on Stellar testnet, with no real funds and no external audit. Mainnet still needs the open limits closed first, including the trusted-token assumption, arbiter bond, TTL keeper, and mutual cancel.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
 </main>
 
 <!-- 5 · Everything, findable. -->
