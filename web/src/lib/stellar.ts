@@ -1,0 +1,112 @@
+import { isConnected, requestAccess, getNetworkDetails, signTransaction } from '@stellar/freighter-api';
+import {
+  Address, BASE_FEE, Contract, Networks, TransactionBuilder,
+  nativeToScVal, scValToNative, rpc, xdr,
+} from '@stellar/stellar-sdk';
+
+export const CONTRACT_ID = 'CBOCI2GLXU7HOAK4JBYYBSKCGDQBQEG4Z7L4NZM2HUMUVFG3QK756C2A';
+export const RPC_URL = 'https://soroban-testnet.stellar.org';
+export const PASSPHRASE = Networks.TESTNET;
+const server = new rpc.Server(RPC_URL);
+
+export type WalletState = { address: string; network: string } | null;
+
+export async function connectWallet(): Promise<WalletState> {
+  const conn = await isConnected();
+  if (!conn.isConnected) throw new Error('Freighter is not installed in this browser.');
+  const access = await requestAccess();
+  if (access.error) throw new Error(access.error.message || 'Wallet access was declined.');
+  const details = await getNetworkDetails();
+  if (details.error) throw new Error(details.error.message || 'Could not read the wallet network.');
+  if (details.networkPassphrase !== PASSPHRASE) {
+    throw new Error('Switch Freighter to Stellar Testnet, then connect again. Vavia never signs on another network here.');
+  }
+  return { address: access.address, network: details.network };
+}
+
+async function assertTestnet() {
+  const details = await getNetworkDetails();
+  if (details.error || details.networkPassphrase !== PASSPHRASE) {
+    throw new Error('Freighter is not on Stellar Testnet. Nothing was signed.');
+  }
+}
+
+export type LiveAction =
+  | 'contribute' | 'claim_refund' | 'release_production' | 'confirm_received'
+  | 'cancel_contribution' | 'dispute' | 'release_final' | 'finalize_failed';
+
+function argsFor(action: LiveAction, address: string, campaignId: number, variantId: number, qty: number) {
+  const who = new Address(address).toScVal();
+  const id = nativeToScVal(BigInt(campaignId), { type: 'u64' });
+  switch (action) {
+    case 'contribute':
+      return [who, id, nativeToScVal(variantId, { type: 'u32' }), nativeToScVal(qty, { type: 'u32' })];
+    case 'release_final':
+    case 'finalize_failed':
+      return [id];
+    default:
+      return [who, id];
+  }
+}
+
+/** Simulate first, show the wallet only a prepared testnet transaction, then submit and poll. */
+export async function invokeLive(
+  action: LiveAction, address: string, campaignId: number, variantId = 0, qty = 1,
+): Promise<{ hash: string; result: unknown }> {
+  await assertTestnet();
+  const account = await server.getAccount(address);
+  const contract = new Contract(CONTRACT_ID);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(contract.call(action, ...argsFor(action, address, campaignId, variantId, qty)))
+    .setTimeout(120)
+    .build();
+  const prepared = await server.prepareTransaction(tx); // simulation gate: rejects before signing
+  const MAX_FEE_STROOPS = 10_000_000; // 1 XLM hard cap, shown to the user before signing
+  if (Number(prepared.fee) > MAX_FEE_STROOPS) {
+    throw new Error(`Prepared network fee ${prepared.fee} stroops exceeds the 1 XLM cap. Nothing was signed.`);
+  }
+  const signed = await signTransaction(prepared.toXDR(), { networkPassphrase: PASSPHRASE, address });
+  if (signed.error) throw new Error(signed.error.message || 'Signing was declined. Nothing was submitted.');
+  const sent = await server.sendTransaction(
+    TransactionBuilder.fromXDR(signed.signedTxXdr, PASSPHRASE),
+  );
+  if (sent.status === 'ERROR') throw new Error('The network rejected the transaction. Nothing was settled.');
+  for (let i = 0; i < 30; i += 1) {
+    const got = await server.getTransaction(sent.hash);
+    if (got.status === 'SUCCESS') {
+      return { hash: sent.hash, result: got.returnValue ? scValToNative(got.returnValue) : null };
+    }
+    if (got.status === 'FAILED') throw new Error('The transaction failed on testnet. Check the hash on the explorer.');
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error(`Submitted but not confirmed yet. Hash: ${sent.hash}`);
+}
+
+export async function readCampaign(campaignId: number, source: string): Promise<Record<string, unknown>> {
+  const account = await server.getAccount(source);
+  const contract = new Contract(CONTRACT_ID);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(contract.call('get_campaign', nativeToScVal(BigInt(campaignId), { type: 'u64' })))
+    .setTimeout(60)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+  if (!sim.result) throw new Error('No result from simulation.');
+  return scValToNative(sim.result.retval) as Record<string, unknown>;
+}
+
+/** Contract instance TTL from ledger entries: owner health, read-only. */
+export async function contractHealth(): Promise<{ liveUntilLedger: number; latestLedger: number }> {
+  const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+    contract: new Address(CONTRACT_ID).toScAddress(),
+    key: xdr.ScVal.scvLedgerKeyContractInstance(),
+    durability: xdr.ContractDataDurability.persistent(),
+  }));
+  const res = await server.getLedgerEntries(key);
+  const entry = res.entries[0];
+  return { liveUntilLedger: entry?.liveUntilLedgerSeq ?? 0, latestLedger: res.latestLedger };
+}
+
+export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
+export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
+export const explorerContract = `https://stellar.expert/explorer/testnet/contract/${CONTRACT_ID}`;

@@ -18,3 +18,13 @@ arbiter.json
 .env
 *.pem
 *.key
+web/node_modules/
+web/dist/
+test_snapshots/
+*.muse-github-snapshot-sync.json
+seller.json
+buyer.json
+any.json
+survey.json
+tracking.json
+web/tsconfig.tsbuildinfo

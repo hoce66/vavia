@@ -50,28 +50,11 @@ stellar contract invoke \
   -- get_escrow --escrow_id 1
 ```
 
-The product is Vavia: the payment promise that keeps itself even if
-the other side disappears, for human and agent work on Stellar,
-with ML-DSA approval on the post-quantum path. Via plus Va (vault), the road to the vault, two
-Vs for the two sides. The contract crate in this repo keeps the
-technical name `orbit-escrow` (contract type `OrbitEscrow`); renaming
-the crate, folder, or contract type is not a product rename and would
-break deployment references and proof history.
+The product is Vavia: group preorder escrow on Stellar for real products. Creators, communities, small brands, indie authors, bands, classes, and co-ops set a minimum target, maximum cap, price, and deadline. Buyer funds lock in the `vavia-preorder` Soroban contract, refund in full if the target fails, and release in stages for production and delivery if it succeeds. Vavia charges 2.5 percent of successful campaigns, paid by the seller; failed campaigns have zero fee. It is not freelance escrow, not streamer-only, and not a token presale.
 
-The agent surface is `scripts/vavia.py` (JSON CLI and MCP stdio
-server, tools `vavia_*`, env `VAVIA_*`). ML-DSA helpers live in
-`scripts/vavia_pq.py`. The context strings `keptly-pop-v2`,
-`keptly-release-v2`, and `keptly-dispute-v2` in the contract and in
-`vavia_pq.py` are legacy working-name bytes inside the signed ML-DSA
-message of the deployed contract: do not rename them without a
-redeploy and fresh proof.
+The current contract crate is `contracts/vavia-preorder`. Testnet proof contract: `CBOCI2GLXU7HOAK4JBYYBSKCGDQBQEG4Z7L4NZM2HUMUVFG3QK756C2A`. The CLI and MCP surface is `scripts/preorder.py`, with `scripts/preorder_mcp.py` as the MCP entry point and `scripts/preorder_demo.py` for the throwaway-account testnet proof. Old freelance escrow code was removed so the repo tells one product story.
 
-Its functions are `create`, `create_pq`, `accept`, `deliver`, `release`,
-`release_pq`, `dispute`, `dispute_pq`, `escalate_silence`,
-`resolve_dispute`, `claim_dispute_timeout`, `auto_release`, `refund`,
-`get_escrow`, and `token`. `stellar contract invoke --id <id> -- -h`
-prints the generated CLI for the deployed contract. See `README.md`
-for the current testnet deployment and proof hashes.
+The website is a React + Vite + TypeScript app in `web/` (pages in `web/src/pages`, Stellar/Freighter in `web/src/lib/stellar.ts`). Demo data is labeled; live signing is Freighter on Stellar Testnet only, simulated before signing. Personal data never goes on-chain, into MCP, analytics, owner console, or public CSV. Security is the first gate: a critical finding stops a push.
 
 ## Further reading
 

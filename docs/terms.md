@@ -1,26 +1,21 @@
-# Vavia Terms of Use (testnet)
+# Vavia Terms (testnet)
 
-Vavia is a Stellar hackathon project running on Stellar testnet only.
-It is not a financial, legal, or escrow service, it holds no real
-funds, and it must not be used with real money.
+Vavia is a group preorder escrow tool on Stellar testnet. It is not a
+marketplace, not a token presale, and not a guarantee of product
+quality, production, or shipping.
 
-By running the demo, the CLI, or the MCP server you agree that:
-
-1. Every account, token, and transaction is testnet. Testnet assets
-   have no monetary value and can be reset by the network.
-2. The client chooses the terms hash, arbiter, review window, and
-   amount at creation. The worker accepts those exact values
-   on-chain before delivery is possible. Read the full escrow record
-   and pin the contract ID and token before accepting.
-3. The arbiter named in the record can split a disputed escrow,
-   including paying both sides. The arbiter has no bond or appeal
-   process in this version. Only accept an arbiter you trust.
-4. ML-DSA protects the approval on the post-quantum path only.
-   Classic escrows, the CLI, and the MCP server use classic Stellar
-   account signatures.
-5. The software is provided as-is under the MIT license, without
-   warranty. Known limits are listed in the README honest-limits
-   section and are part of these terms.
-6. Do not expose the demo server or the MCP server to callers you do
-   not trust with every configured role key. Role keys are one
-   operator's convenience, not a security boundary.
+1. A seller sets price, variants, soft cap, hard cap, deadline,
+   production share, supplier, and arbiter. The fee recipient is the official Vavia address locked at contract deployment and cannot be changed by the seller. Terms lock
+   at the first contribution and cannot be edited.
+2. If the soft cap fails, buyers claim back 100% of principal and
+   Vavia charges no fee. Each buyer signs their own claim and pays
+   its small network fee.
+3. If the soft cap succeeds, Vavia charges 2.5% of the campaign,
+   paid by the seller side. Production funds release first; the
+   remainder releases after buyer confirmation or review expiry.
+4. Delivery cost is outside the contract or included in the seller
+   price. Tracking is a fulfillment status; the seller enters any
+   carrier and tracking number, shown privately to that buyer.
+5. A dispute freezes funds still locked. The named arbiter splits
+   the remainder. Released production funds cannot be clawed back.
+6. Testnet assets have no monetary value. Do not use real money.
