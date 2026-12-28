@@ -331,3 +331,26 @@ html,body{overflow-x:clip}
 .path-card:nth-child(odd) .step-n,.step:nth-child(odd) .step-n{transform:rotate(-4deg)}
 .path-card:nth-child(even) .step-n,.step:nth-child(even) .step-n{transform:rotate(3deg);background:var(--accent2);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.step-n{transform:none}}
+
+/* Dashboard shell: sidebar on desktop, floating menu on mobile. */
+.dashboard-shell{display:grid;grid-template-columns:248px 1fr;align-items:start}
+.sidebar{position:sticky;top:0;height:100vh;padding:24px 18px;background:#efe3cf;display:flex;flex-direction:column;gap:18px}
+.sidebar .brand img{height:30px}
+.side-wallet{display:grid;gap:2px;background:#fffaf0;border-radius:14px;padding:12px 14px;font-weight:900;margin:0}
+.side-wallet span{color:var(--muted);font-size:.82rem;font-weight:700}
+.side-nav{display:grid;gap:6px;flex:1}
+.side-nav a{color:var(--ink);text-decoration:none;font-weight:800;padding:11px 13px;border-radius:12px}
+.side-nav a.active,.side-nav a:hover{background:#fffaf0}
+.btn-disconnect{background:#fffaf0;color:var(--ink)}
+.dashboard-main{min-width:0}
+.fab,.fab-menu{display:none}
+@media (max-width:820px){
+ .dashboard-shell{grid-template-columns:1fr}
+ .sidebar{display:none}
+ .fab{display:block;position:fixed;right:16px;bottom:16px;z-index:60;border:2px solid var(--ink);background:var(--accent);color:#fff;font:inherit;font-weight:900;border-radius:999px;padding:14px 20px;box-shadow:4px 4px 0 var(--ink);cursor:pointer}
+ .fab-menu{display:grid;gap:6px;position:fixed;right:16px;bottom:76px;z-index:60;background:#fffaf0;border-radius:18px;padding:14px;box-shadow:0 22px 48px rgba(60,40,15,.25);min-width:210px}
+ .fab-menu a{color:var(--ink);text-decoration:none;font-weight:800;padding:10px 12px;border-radius:10px;background:var(--soft)}
+ .fab-menu a.active{background:#f7ddc8}
+ .peek-mascot{display:none}
+ .hero-visual{padding-right:0}
+}

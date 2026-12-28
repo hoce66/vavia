@@ -60,3 +60,5 @@ The website is a React + Vite + TypeScript app in `web/` (pages in `web/src/page
 
 - https://developers.stellar.org/docs/build/smart-contracts/overview
 - https://github.com/stellar/soroban-examples
+
+Build roles and phase order live in `docs/roles.md`: designer, creative, builder, QA validator, then independent security gate with veto before push.

@@ -6,7 +6,7 @@ import type { LiveAction, WalletState } from '../lib/stellar';
 
 export const routes = [
   ['/', 'Home'], ['/campaign', 'Campaign'], ['/create', 'Create'], ['/seller', 'Seller'],
-  ['/buyer', 'Buyer'], ['/how', 'How it works'], ['/agent', 'Agent'], ['/owner', 'Owner'], ['/overlay', 'Overlay'],
+  ['/buyer', 'Buyer'], ['/how', 'How it works'], ['/agent', 'Agent'], ['/owner', 'Owner'], ['/overlay', 'Overlay'], ['/support', 'Support'],
 ] as const;
 
 export function useRoute() {
@@ -43,7 +43,7 @@ export function WalletButton() {
     <button className="btn btn-wallet" disabled={busy} onClick={async () => {
       if (wallet) { say(`Connected on testnet: ${wallet.address}`); return; }
       setBusy(true);
-      try { const { connectWallet } = await import('../lib/stellar'); const w = await connectWallet(); setWalletGlobal(w); say('Freighter connected on Stellar Testnet.'); }
+      try { const { connectWallet } = await import('../lib/stellar'); const w = await connectWallet(); setWalletGlobal(w); say('Freighter connected on Stellar Testnet.'); go('/seller'); }
       catch (e) { say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
@@ -52,6 +52,10 @@ export function WalletButton() {
   );
 }
 export const currentWallet = () => walletCache;
+export function DisconnectButton() {
+  const { say } = useStore();
+  return <button className="btn btn-disconnect" onClick={() => { setWalletGlobal(null); say('Disconnected. Back to the public homepage.'); go('/'); }}>Disconnect</button>;
+}
 
 export function Guard({ title, children }: { title: string; children: ReactNode }) {
   const wallet = useWallet();
@@ -72,16 +76,46 @@ export function Guard({ title, children }: { title: string; children: ReactNode 
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
   const { toast } = useStore();
+  const wallet = useWallet();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const dashboard = Boolean(wallet) && route !== '/' && route !== '/how';
+  if (dashboard) {
+    return (
+      <div className="shell dashboard-shell">
+        <aside className="sidebar" aria-label="Dashboard">
+          <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
+          <p className="side-wallet">{wallet ? shortAddress(wallet.address) : ''}<span>Stellar Testnet</span></p>
+          <nav className="side-nav">
+            {routes.filter(([r]) => r !== '/').map(([r, label]) => (
+              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
+            ))}
+          </nav>
+          <DisconnectButton />
+        </aside>
+        <div className="dashboard-main"><main>{children}</main></div>
+        <button className="fab" aria-expanded={menuOpen} aria-label="Dashboard menu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
+        {menuOpen && (
+          <nav className="fab-menu" aria-label="Dashboard menu">
+            {routes.filter(([r]) => r !== '/').map(([r, label]) => (
+              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} onClick={() => setMenuOpen(false)}>{label}</a>
+            ))}
+            <DisconnectButton />
+          </nav>
+        )}
+        {toast && <div className="toast" role="status">{toast}</div>}
+      </div>
+    );
+  }
   return (
     <div className="shell">
       <header className="topbar">
         <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
         <nav className="nav" aria-label="Main">
-          {routes.map(([r, label]) => (
+          {[['/', 'Home'], ['/campaign', 'Campaign'], ['/how', 'How it works']].map(([r, label]) => (
             <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
           ))}
         </nav>
-        <WalletButton />
+        {wallet ? <><button className="btn" onClick={() => go('/seller')}>Dashboard</button><DisconnectButton /></> : <WalletButton />}
       </header>
       <main>{children}</main>
       <footer className="footer">

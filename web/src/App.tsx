@@ -8,6 +8,7 @@ import How from './pages/How';
 import Agent from './pages/Agent';
 import Owner from './pages/Owner';
 import Overlay from './pages/Overlay';
+import Support from './pages/Support';
 
 export default function App() {
   const route = useRoute();
@@ -21,6 +22,7 @@ export default function App() {
     : route === '/agent' ? <Guard title="Agent console"><Agent /></Guard>
     : route === '/owner' ? <Guard title="Owner console"><Owner /></Guard>
     : route === '/overlay' ? <Guard title="Stream overlay"><Overlay /></Guard>
+    : route === '/support' ? <Guard title="Support"><Support /></Guard>
     : <Home />;
   return <Layout route={route}><div key={route} className="page-in">{page}</div></Layout>;
 }
