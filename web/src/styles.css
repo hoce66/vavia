@@ -233,3 +233,28 @@ html,body{overflow-x:clip}
 .path-card{box-shadow:none;background:#fffaf0}
 .privacy-chips span{background:var(--soft);color:var(--ink)}
 .hero{padding-bottom:56px}
+/* Hero: editorial Vavia, asymmetric, mascot and card are the stars. */
+.hero{grid-template-columns:1.02fr .98fr;gap:28px;padding:64px 0 70px;align-items:end}
+.hero-copy{padding-bottom:26px}
+.hero h1{font-size:clamp(2.9rem,6.4vw,5.1rem);line-height:.98;letter-spacing:-.035em}
+.hero h1 em{font-size:1.06em}
+.hero .eyebrow{display:flex;align-items:center;gap:12px}
+.hero .eyebrow::after{content:"";height:2px;width:54px;background:var(--accent);border-radius:2px}
+.hero .lede{font-size:1.22rem;max-width:26rem}
+.proof-row span{background:transparent;padding:0;border-radius:0}
+.proof-row{gap:18px}
+.proof-row span+span{border-left:2px solid var(--soft2);padding-left:18px}
+.breakout-zone{min-height:460px;border-radius:36px 36px 36px 120px}
+.hero-card{left:7%;top:12%;border-radius:18px 18px 18px 44px}
+@media (max-width:820px){
+ .hero{padding:34px 0 48px;align-items:start}
+ .hero-copy{padding-bottom:0}
+ .breakout-zone{min-height:350px;border-radius:28px 28px 28px 84px}
+}
+.stat{border-radius:10px;box-shadow:5px 5px 0 rgba(35,32,27,.14)}
+.stat:nth-child(odd){transform:rotate(-1.1deg)}
+.stat:nth-child(even){transform:rotate(.9deg) translateY(3px)}
+.stat:hover{transform:rotate(0) translateY(-2px)}
+.money-row:nth-child(odd){transform:rotate(-.5deg)}
+.money-row:nth-child(even){transform:rotate(.5deg)}
+@media (prefers-reduced-motion:reduce){.stat,.money-row{transform:none}}
