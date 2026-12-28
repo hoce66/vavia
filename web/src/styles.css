@@ -322,3 +322,12 @@ html,body{overflow-x:clip}
 .final-cta .muted{color:var(--muted)}
 .final-cta .btn{background:var(--soft);color:var(--ink)}
 .final-cta .btn-primary{background:var(--accent);color:#fff}
+
+/* 03 rejoins the Studio rhythm; QnA/step numbers get a slight brutal tilt. */
+.band-path{background:#f3e8d5}
+.band-path::before{height:3px;background:linear-gradient(90deg,transparent,rgba(228,87,46,.55) 25%,rgba(242,160,61,.75) 50%,rgba(228,87,46,.55) 75%,transparent)}
+.path-card{background:#fffaf0}
+.step-n{border:2px solid var(--ink);border-radius:9px;box-shadow:3px 3px 0 var(--ink)}
+.path-card:nth-child(odd) .step-n,.step:nth-child(odd) .step-n{transform:rotate(-4deg)}
+.path-card:nth-child(even) .step-n,.step:nth-child(even) .step-n{transform:rotate(3deg);background:var(--accent2);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.step-n{transform:none}}
