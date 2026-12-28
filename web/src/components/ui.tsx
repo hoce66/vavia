@@ -90,7 +90,7 @@ export function Guard({ title, children }: { title: string; children: ReactNode 
 }
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { toast, backendStatus } = useStore();
+  const { toast } = useStore();
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const dashboard = Boolean(wallet) && route !== '/' && route !== '/how';
@@ -126,17 +126,25 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <header className="topbar">
         <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
         <nav className="nav" aria-label="Main">
-          {[['/', 'Home'], ['/campaign', 'Campaign'], ['/how', 'How it works']].map(([r, label]) => (
+          {[['/', 'Home'], ['/campaign', 'Campaign'], ['/how', 'How it works'], ['/buyer', 'Buyers'], ['/seller', 'Sellers'], ['/agent', 'Agent'], ['/overlay', 'Overlay']].map(([r, label]) => (
             <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
           ))}
         </nav>
-        {wallet ? <><button className="btn" onClick={() => go('/seller')}>Dashboard</button><DisconnectButton /></> : <WalletButton />}
+        {wallet ? <><button className="btn" onClick={() => go('/seller')}>Dashboard</button><DisconnectButton /></> : <><WalletButton /><button className="btn btn-black nav-create" onClick={() => go('/create')}>Create a preorder</button></>}
       </header>
       <main>{children}</main>
       <footer className="footer">
-        <img src={wordmark} alt="Vavia" className="footer-mark" />
-        <p>Group preorder escrow on Stellar testnet. Sellers bring their own buyers. Not a marketplace, not a token presale.</p>
-        <p className="muted">{backendStatus === 'ready' ? 'Campaign and private order data come from the backend database. Addresses are encrypted in the buyer browser for the seller only.' : 'Backend database is not hosted for this static page yet. Campaign data, surveys, tracking, and tickets are not stored in your browser.'} Live actions sign only on Stellar Testnet with Freighter.</p>
+        <div className="footer-grid">
+          <div>
+            <img src={wordmark} alt="Vavia" className="footer-mark" />
+            <p>Group preorder escrow on Stellar. Miss the minimum for a full refund; hit it and funds release in stages until delivery.</p>
+          </div>
+          <nav aria-label="Product"><strong>Product</strong><a href="#/campaign">Example campaign</a><a href="#/how">Money flow</a><a href="#/create">Create a preorder</a></nav>
+          <nav aria-label="Roles"><strong>Roles</strong><a href="#/buyer">My order</a><a href="#/seller">Seller dashboard</a><a href="#/agent">Agent / MCP</a><a href="#/overlay">Overlay</a><a href="#/owner">Owner dashboard</a></nav>
+          <nav aria-label="Rules"><strong>Rules</strong><span>Refund 100%</span><span>60 / 40 release</span><span>2.5% success fee</span></nav>
+        </div>
+        <p className="footer-disclaimer"><strong>Campaigns on Vavia are created and run by independent creators, not by Vavia.</strong> Vavia does not verify, endorse, or guarantee any creator, product, or delivery, and is not responsible for campaigns created on the platform. Only join a preorder from a creator you know and trust outside Vavia, or who has a clear, good public track record.</p>
+        <div className="footer-bar"><span>Vavia · demo Stellar testnet</span><span>No real funds move on this page.</span></div>
       </footer>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
@@ -162,7 +170,7 @@ export function BackendRequired({ title = 'Backend database required' }: { title
   );
 }
 
-export function Progress({ campaign }: { campaign?: Campaign }) {
+export function Progress({ campaign, deadlineLabel }: { campaign?: Campaign; deadlineLabel?: string }) {
   const { c } = useStore();
   const data = campaign || c;
   if (!data) return null;
@@ -179,19 +187,45 @@ export function Progress({ campaign }: { campaign?: Campaign }) {
         <span className="rail-marker" style={{ left: `${marker}%` }} aria-hidden="true" />
       </div>
       <div className="progress-sub">
-        <span>{data.buyers} buyers</span><span>{fmt(data.raised)} XLM locked</span><span>cap {data.hardUnits}</span><span>{data.deadlineDays} days left</span>
+        <span>{data.buyers} buyers</span><span>{fmt(data.raised)} XLM locked</span><span>cap {data.hardUnits}</span><span>{deadlineLabel || `${data.deadlineDays} days left`}</span>
       </div>
     </div>
   );
 }
 
-export function HoodieCard({ compact = false, peek = false }: { compact?: boolean; peek?: boolean }) {
-  const { c, backendStatus } = useStore();
+const exampleCampaign: Campaign = {
+  id: 0,
+  title: 'Orbit Hoodie, Batch 01',
+  seller: 'example',
+  supplier: 'example',
+  arbiter: 'example',
+  description: 'A community hoodie, produced only if the group target is reached.',
+  variants: [{ name: 'Midnight Navy', price: 42, quota: 180, claimed: 96 }],
+  softUnits: 120,
+  softFunds: 5040,
+  hardUnits: 180,
+  hardFunds: 7560,
+  raised: 4032,
+  units: 96,
+  buyers: 81,
+  phase: 'open',
+  feePaid: 0,
+  productionPaid: 0,
+  finalPaid: 0,
+  refunded: 0,
+  shipsBy: 'Example',
+  deadlineDays: 2,
+  reviewDays: 7,
+};
+
+export function HoodieCard({ compact = false, peek = false, example = false }: { compact?: boolean; peek?: boolean; example?: boolean }) {
+  const { c: liveCampaign, backendStatus } = useStore();
+  const c = example ? exampleCampaign : liveCampaign;
   const [tilt, setTilt] = useState('');
   const [colour, setColour] = useState(0);
   const colours = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
   return (
-    <article className={`hoodie-card ${compact ? 'compact' : ''}`}
+    <article className={`hoodie-card ${compact ? 'compact' : ''} ${example ? 'example-card' : ''}`}
       onMouseMove={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
         const x = ((e.clientX - r.left) / r.width - 0.5) * 8;
@@ -201,11 +235,11 @@ export function HoodieCard({ compact = false, peek = false }: { compact?: boolea
       onMouseLeave={() => setTilt('')}>
       <div className="hoodie-visual" style={{ transform: tilt }}>
         <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
-        <span className="chip chip-live">{c ? 'Backend database' : 'Backend not hosted'}</span>
+        <span className="chip chip-live">{example ? 'Example · demo' : c ? 'Live campaign' : 'Backend not hosted'}</span>
         {c && (
           <div className="hoodie-overlay">
             <div className="hoodie-overlay-top"><strong>{c.title}</strong><span>{c.variants[0]?.price ?? 0} XLM</span></div>
-            <Progress campaign={c} />
+            <Progress campaign={c} deadlineLabel={example ? '2 days 14h left' : undefined} />
             <div className="colour-row"><span>{colours[colour][0]}</span>
               <span className="colour-dots">{colours.map(([name, hex], i) => (
                 <button key={name} aria-label={name} aria-pressed={colour === i} className={colour === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColour(i)} />
@@ -215,9 +249,9 @@ export function HoodieCard({ compact = false, peek = false }: { compact?: boolea
         )}
       </div>
       {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
-      <div className="hoodie-body">
+      {!example && <div className="hoodie-body">
         {c ? (<>
-          <p className="eyebrow">Creator wallet {shortAddress(c.seller)}</p>
+          <p className="eyebrow">{example ? 'Example only · not a live campaign' : `Creator wallet ${shortAddress(c.seller)}`}</p>
           <h3>{c.title}</h3>
           <p className="muted">{c.description || 'Produced only if the group target is reached.'}</p>
           <div className="card-facts">
@@ -228,7 +262,7 @@ export function HoodieCard({ compact = false, peek = false }: { compact?: boolea
           <h3>{backendStatus === 'ready' ? 'No campaign in the database yet' : 'Backend database not hosted yet'}</h3>
           <p className="muted">Volume, buyers, and locked funds appear here only when the backend database returns them. This page does not invent or store campaign data in your browser.</p>
         </>)}
-      </div>
+      </div>}
     </article>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { BackendRequired, HoodieCard, WalletButton, go, useWallet } from '../components/ui';
-import { feeOf, fmt, productionOf, useStore } from '../lib/state';
+import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
+import { feeOf, fmt, productionOf } from '../lib/state';
 import { mascot, mascotHoodie, mascotParcel } from '../assets/images';
 
 function Simulator() {
@@ -90,46 +90,50 @@ const journey = [
 
 const rules = [
   ['1', 'Fee only on success', '2.5%, paid by the seller. Miss the minimum and Vavia takes zero, so buyers get 100% back.', '2.5% · seller pays', 'rule-mint'],
-  ['2', 'Your address stays private', 'Encrypted in your browser for the seller only. The server stores ciphertext. Owner and support cannot read it. It is deleted after receipt and the dispute window.', 'Ciphertext only', 'rule-periwinkle'],
-  ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. Not even Vavia owner can move them or change locked terms.', 'Held by the contract', 'rule-lavender'],
-  ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record.', 'Your judgement call', 'rule-sand'],
+  ['2', 'Your address stays private', 'Encrypted, visible only to your campaign’s seller. Never on-chain, never in analytics, never to the owner.', 'Encrypted · seller only', 'rule-periwinkle'],
+  ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. Not even Vavia’s owner can move them or change locked terms.', 'Held by the contract', 'rule-lavender'],
+  ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Every campaign is created and run by its creator, and Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record on social media and in their community.', 'Your judgement call', 'rule-sand'],
+] as const;
+
+const testimonials = [
+  ['Maya, community organizer', 5, 'The minimum rule is the whole point. Nobody is left funding a batch that cannot be made.'],
+  ['Jonas, indie label', 5, 'Staged release feels fair. Production gets moving, buyers still hold the final part.'],
+  ['Priya, class coordinator', 4, 'The address privacy story is clear, and the pickup code helps our local group.'],
+  ['Leo, small brand owner', 5, 'It reads like a preorder tool, not a marketplace pretending to bring buyers.'],
 ] as const;
 
 const qna = [
-  ['What is Vavia?', 'Group-preorder escrow on Stellar. Buyers lock money together, and the seller makes the product only if the minimum hits.'],
-  ['How does the refund work?', 'If the minimum misses, each buyer claims 100% of principal back. Vavia fee is zero.'],
-  ['What does Vavia charge?', '2.5% of a successful campaign, paid by the seller. Nothing on a failed campaign.'],
-  ['Is my shipping address private?', 'Yes. Your browser encrypts it for the seller only, or you choose a pickup code instead. The backend stores ciphertext, owner and support cannot read it, and it is deleted after receipt plus the dispute window.'],
-  ['Do I need a wallet?', 'Yes, Freighter on Stellar Testnet for this build. Connecting signs a login challenge for the backend when it is hosted.'],
-  ['Is Vavia a marketplace?', 'No. Sellers bring their own buyers through their own campaign link.'],
-  ['Does Vavia guarantee the creator?', 'No. Campaigns are created and run by independent creators. Only join a creator you trust, know outside Vavia, or can verify through a solid public track record.'],
+  ['What is Vavia?', 'Group-preorder escrow on Stellar: buyers lock money together, the seller makes it only if the minimum hits.'],
+  ['How does the refund work?', 'Minimum missed: 100% back from the contract. No seller approval, no fee taken.'],
+  ['What does Vavia charge?', '2.5%, seller pays, only on success. Buyers pay no added fee; failure is free.'],
+  ['Is my shipping address private?', 'Yes. Encrypted, only your campaign’s seller sees it. Never on-chain or in analytics.'],
+  ['Do I need a wallet?', 'Homepage is public. Joining or running a campaign needs Freighter; keys stay there, Vavia reads your public address.'],
+  ['Is Vavia a marketplace?', 'No catalogue, no search. Sellers share their own link; Vavia is the escrow behind it.'],
+  ['Does Vavia guarantee the creator?', 'No. Campaigns belong to their creators, and Vavia is not responsible for what they make or ship. Only lock money in for a creator you know and trust outside Vavia, or who has a good, visible reputation on social media. If you don’t know them, don’t join.'],
 ] as const;
 
 export default function Home() {
   const wallet = useWallet();
-  const { c, backendStatus } = useStore();
   return (<div className="home-parity">
     <section className="hero-band">
       <div className="wrap hero-grid">
         <div className="hero-copy">
           <p className="pill-eyebrow"><i />Group preorder escrow · Stellar</p>
           <h1>Preorder <em>together.</em><br />Or get<br /><span className="hero-highlight">100% back.</span></h1>
-          <p className="hero-lede">Your group money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
+          <p className="hero-lede">Your group's money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
           <div className="btn-row hero-ctas">
             {wallet
               ? <button className="btn btn-black" onClick={() => go('/seller')}>Open your dashboard</button>
               : <WalletButton />}
-            <button className="btn btn-white" onClick={() => go('/campaign')}>See the campaign →</button>
+            <button className="btn btn-white" onClick={() => go('/campaign')}>See the example campaign →</button>
           </div>
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
             <div className="sticker-stat s-refund"><strong>100%</strong><span>refunded if the minimum fails, zero fee</span></div>
             <div className="sticker-stat s-split"><strong>60 / 40</strong><span>released for production, then on delivery</span></div>
             <div className="sticker-stat s-fee"><strong>2.5%</strong><span>success fee, paid by the seller</span></div>
           </div>
-          {backendStatus !== 'ready' && <p className="backend-strip">Backend database not hosted yet. No campaign volume is invented, and no private data is stored in your browser.</p>}
-          {backendStatus === 'ready' && !c && <p className="backend-strip">Backend connected. No campaign record exists yet.</p>}
         </div>
-        <div className="hero-visual"><HoodieCard compact peek /></div>
+        <div className="hero-visual"><HoodieCard compact peek example /></div>
       </div>
     </section>
 
@@ -193,7 +197,31 @@ export default function Home() {
             </details>
           ))}
         </div>
-        {backendStatus !== 'ready' && <BackendRequired title="Campaign data waits for the backend" />}
+      </div>
+    </section>
+
+    <section className="home-section voices-section" aria-label="Example testimonials">
+      <div className="wrap">
+        <div className="section-head voices-head">
+          <div><p className="pill-eyebrow">05 · What people say</p><h2>Example voices, clearly labelled.</h2></div>
+          <p>These are example testimonials for layout only, not real user reviews yet.</p>
+        </div>
+      </div>
+      <div className="voices-marquee">
+        <div className="voices-track">
+          {[0, 1].map((copy) => (
+            <div className="voices-set" key={copy} aria-hidden={copy === 1}>
+              {testimonials.map(([name, rating, quote]) => (
+                <article className="voice-card" key={`${copy}-${name}`}>
+                  <span className="voice-example">Example</span>
+                  <p className="voice-stars" aria-label={`${rating} out of 5 stars`}>{'★'.repeat(rating)}{'☆'.repeat(5 - rating)}</p>
+                  <blockquote>{quote}</blockquote>
+                  <strong>{name}</strong>
+                </article>
+              ))}
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   </div>);
