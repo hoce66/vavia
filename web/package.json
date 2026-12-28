@@ -1,1 +1,27 @@
-{"name":"vavia-web","private":true,"version":"1.0.0","type":"module","scripts":{"dev":"vite","build":"tsc -b && vite build","typecheck":"tsc -b --noEmit","preview":"vite preview"},"dependencies":{"@stellar/freighter-api":"^6.0.1","@stellar/stellar-sdk":"^14.6.1","qrcode":"^1.5.4","react":"^19.2.0","react-dom":"^19.2.0"},"devDependencies":{"@types/qrcode":"^1.5.5","@types/react":"^19.2.0","@types/react-dom":"^19.2.0","@vitejs/plugin-react":"^5.1.0","typescript":"^5.9.3","vite":"^7.2.0"}}
+{
+  "name": "vavia-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "cp index.src.html index.html && vite",
+    "build": "cp index.src.html index.html && tsc -b && vite build && cp dist/index.html index.html && rm -rf assets && cp -r dist/assets assets",
+    "typecheck": "tsc -b --noEmit",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@stellar/freighter-api": "^6.0.1",
+    "@stellar/stellar-sdk": "^14.6.1",
+    "qrcode": "^1.5.4",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.0"
+  }
+}
