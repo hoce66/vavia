@@ -5,9 +5,9 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Manrope Variable",Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55}
 a{color:var(--accent);font-weight:700}
-h1,h2,h3{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.08;margin:0 0 14px;letter-spacing:-.02em}
+h1,h2,h3{font-family:"Sora Variable",Sora,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.08;margin:0 0 14px;letter-spacing:-.02em}
 h1{font-size:clamp(2.4rem,7vw,4.6rem);font-weight:900}
 h1 em{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:600;color:var(--accent)}
 h2{font-size:clamp(1.7rem,4vw,2.6rem);font-weight:800}
@@ -397,7 +397,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .sticker-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:40px;max-width:560px}
 .sticker-stat{border:2px solid #16191f;border-radius:16px;padding:16px 16px 14px;box-shadow:6px 6px 0 #16191f;min-width:0;transition:transform .18s ease,box-shadow .18s ease}
 .sticker-stat:hover{transform:rotate(0) translateY(-3px);box-shadow:8px 9px 0 #16191f}
-.sticker-stat strong{font-family:Sora,system-ui,sans-serif;font-size:1.7rem}
+.sticker-stat strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:1.7rem}
 .sticker-stat span{font-size:.83rem;font-weight:700;line-height:1.35}
 .s-refund{background:#f04e23;color:#fff;transform:rotate(-2deg)}
 .s-split{background:#fff;color:#16191f;transform:rotate(1.4deg) translateY(4px)}
@@ -414,7 +414,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .chip-live{top:16px;left:16px;background:#16191f;color:#fff;font-family:ui-monospace,Menlo,monospace;text-transform:uppercase;letter-spacing:.08em}
 .hoodie-overlay{position:absolute;left:0;right:0;bottom:0;padding:78px 20px 18px;color:#fff;background:linear-gradient(to top,rgba(9,20,46,.92),rgba(9,20,46,.58) 52%,transparent)}
 .hoodie-overlay-top{display:flex;justify-content:space-between;gap:16px;align-items:baseline}
-.hoodie-overlay-top strong{font-family:Sora,system-ui,sans-serif;font-size:1.12rem}
+.hoodie-overlay-top strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:1.12rem}
 .hoodie-overlay-top span{font-family:ui-monospace,Menlo,monospace;color:#ffab7a;font-weight:800}
 .hoodie-overlay .progress-meta strong{font-size:1rem}
 .hoodie-overlay .progress-meta span{color:#fff}
@@ -463,7 +463,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .sim-panel{background:#f5f7fa;color:#101a2a;border-radius:26px;padding:clamp(22px,3.4vw,36px);box-shadow:0 34px 74px rgba(0,0,0,.38)}
 .sim-panel-head{display:flex;justify-content:space-between;gap:18px;align-items:start}
 .sim-panel-head span{display:block;font-family:ui-monospace,Menlo,monospace;font-size:.75rem;letter-spacing:.12em;text-transform:uppercase;color:#64748c}
-.sim-panel-head strong{font-family:Sora,system-ui,sans-serif;font-size:1.18rem}
+.sim-panel-head strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:1.18rem}
 .unit-chip{background:#e3eaf2;color:#24405e!important;border-radius:10px;padding:8px 11px;font-weight:800}
 .preset-row{display:grid;grid-template-columns:repeat(3,1fr);gap:0;background:#e3eaf2;padding:6px;border-radius:16px;margin-top:24px}
 .preset-row button{border:0;background:transparent;border-radius:11px;min-height:56px;font:inherit;font-weight:800;color:#3c4f68;cursor:pointer;padding:8px}
@@ -471,7 +471,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .preset-row button.selected{background:#101a2a;color:#fff}
 .sim-readout{display:flex;justify-content:space-between;align-items:end;margin-top:28px}
 .sim-readout>div{display:flex;align-items:end;gap:14px}
-.sim-readout>div>strong{font-family:Sora,system-ui,sans-serif;font-size:clamp(3.4rem,6vw,4.6rem);line-height:.92}
+.sim-readout>div>strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:clamp(3.4rem,6vw,4.6rem);line-height:.92}
 .sim-readout span{color:#64748c;font-weight:800;line-height:1.25}
 .sim-readout p{text-align:right;color:#64748c;font-family:ui-monospace,Menlo,monospace;font-size:.84rem}
 .sim-slider-label{margin-top:22px;font-family:ui-monospace,Menlo,monospace;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:#64748c}
@@ -503,7 +503,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .why-copy>p:last-child{color:#55606e;max-width:40ch;font-size:1.05rem}
 .rule-list{list-style:none;padding:0;margin:0;display:grid;gap:14px}
 .rule-card{display:grid;grid-template-columns:58px 1fr auto;gap:20px;padding:28px;border-radius:22px;align-items:start}
-.rule-number{font-family:Sora,system-ui,sans-serif;font-size:2.7rem;line-height:.95}
+.rule-number{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:2.7rem;line-height:.95}
 .rule-card h3{font-size:1.32rem}
 .rule-card p{color:#46536a;line-height:1.6;max-width:52ch;margin:0}
 .rule-tag{background:rgba(255,255,255,.78);border-radius:999px;padding:8px 13px;font-family:ui-monospace,Menlo,monospace;font-size:.78rem;white-space:nowrap;margin-top:5px}
@@ -515,7 +515,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .qna-head{align-items:end}
 .qna-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
 .qna-item{background:#fff;border-radius:18px;padding:0 20px;box-shadow:0 8px 24px rgba(22,25,31,.06)}
-.qna-item summary{min-height:66px;padding:15px 0;display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none;font-family:Sora,system-ui,sans-serif;font-weight:800;font-size:1.02rem}
+.qna-item summary{min-height:66px;padding:15px 0;display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none;font-family:"Sora Variable",Sora,system-ui,sans-serif;font-weight:800;font-size:1.02rem}
 .qna-item summary::-webkit-details-marker{display:none}
 .qna-number{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border:2px solid #16191f;border-radius:10px;background:#ffe9dd;color:#c2410c;font-family:ui-monospace,Menlo,monospace;font-size:.8rem;box-shadow:3px 3px 0 #16191f;transform:rotate(-4deg)}
 .qna-item:nth-child(even) .qna-number{transform:rotate(3deg)}

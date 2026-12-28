@@ -188,7 +188,7 @@ export function Progress({ campaign }: { campaign?: Campaign }) {
 export function HoodieCard({ compact = false, peek = false }: { compact?: boolean; peek?: boolean }) {
   const { c, backendStatus } = useStore();
   const [tilt, setTilt] = useState('');
-  const [colour, setColour] = useState(1);
+  const [colour, setColour] = useState(0);
   const colours = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
   return (
     <article className={`hoodie-card ${compact ? 'compact' : ''}`}

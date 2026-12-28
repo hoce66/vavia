@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "5.2.8",
+    "@fontsource-variable/sora": "5.2.8",
     "@noble/curves": "1.9.8",
     "@noble/hashes": "1.8.2",
     "@stellar/freighter-api": "^6.0.1",
