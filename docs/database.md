@@ -23,6 +23,10 @@ Off-chain data lives in Postgres (`db/schema.sql`):
 - Agent and MCP: public data and prepare-only actions by default. No private
   rows, no private keys in tool arguments.
 
-Hosted deployment still needs the API service, KMS, row-level-security
-policies, backups, and a privacy review before mainnet. The GitHub Pages
-site is static and stores demo data only in the browser tab.
+A local API service lives in `server/app.py` with wallet challenge login,
+role checks, AES-GCM encrypted survey and tracking, notifications, support
+tickets, and audit logging. Run it with `VAVIA_DATA_KEY` set to 32 bytes hex
+and point the web app at it with `VITE_VAVIA_API_URL`. Hosted deployment
+still needs KMS, Postgres row-level-security policies, backups, HTTPS, and a
+privacy review before mainnet. The GitHub Pages site is static; without an
+API URL it stores demo data only in the browser tab.
