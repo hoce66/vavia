@@ -115,13 +115,18 @@ export default function Home() {
           <button className="btn magnetic" onClick={() => go('/create')}>Start your preorder</button>
         </div>
       </div>
-      <nav className="inside-links" aria-label="Inside Vavia">
-        <p className="eyebrow">Step inside</p>
-        {[['/campaign','Campaign','Variants, progress, receipt'],['/create','Create','Terms locked before payment'],['/seller','Seller','Orders, updates, tracking'],['/buyer','Buyer','Receipt, refund, confirm'],['/owner','Owner','Public data, read-only']].map(([r,t,d]) => (
-          <button key={r} onClick={() => go(r)}><strong>{t}</strong><span>{d}</span></button>
-        ))}
-        <p className="muted small">Dashboards open after Freighter connects on testnet.</p>
-      </nav>
+      <div className="final-cta">
+        <p className="eyebrow">Ready when your group is</p>
+        <h3>Connect once. Set the target. Share one link.</h3>
+        <p className="muted">Your buyers lock funds in the contract. You make the product only when the target is real.</p>
+        <div className="btn-row">
+          {wallet
+            ? <button className="btn btn-primary magnetic" onClick={() => go('/seller')}>Open your dashboard</button>
+            : <WalletButton />}
+          <button className="btn magnetic" onClick={() => go('/create')}>Create a campaign</button>
+        </div>
+        <p className="muted small">Testnet first. Nothing is signed by connecting.</p>
+      </div>
     </section>
     </div>
   </>);
