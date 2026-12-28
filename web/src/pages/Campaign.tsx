@@ -15,6 +15,7 @@ export default function Campaign() {
       <div className="panel">
         <h3>{c.title}</h3>
         <p className="muted">Preview only. Variants, contribution, and live signing open after Freighter connects on Stellar Testnet.</p>
+        <p className="muted"><strong>Before you join:</strong> Vavia provides the contract and tools, not the product. It is not responsible for the creator, product quality, production, shipping, or promises made elsewhere. Only join a creator you trust, know outside Vavia, or can verify through a solid public track record. Production funds already released cannot be pulled back.</p>
         <div className="stats">
           <Stat label="Soft cap" value={`${fmt(c.softFunds)} XLM · ${c.softUnits} units`} />
           <Stat label="Hard cap" value={`${fmt(c.hardFunds)} XLM · ${c.hardUnits} units`} />
@@ -43,6 +44,7 @@ export default function Campaign() {
           <label>Quantity<input type="number" min={1} max={10} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value)))} /></label>
           <label>Total<input readOnly value={`${fmt(v.price * qty)} XLM`} /></label>
         </div>
+        <p className="muted"><strong>Know your creator first.</strong> Vavia does not run this campaign or guarantee the product, quality, production, shipping, or promises made outside Vavia. Join only if you trust the creator, know them beyond this page, or have checked their public track record. Once production money is released, it cannot be pulled back.</p>
         <button className="btn btn-primary btn-wide" onClick={() => contribute(variant, qty)}>Preorder {qty} × {v.name}</button>
         {c.receipt && <p className="receipt">{c.receipt}</p>}
         <p className="muted">If the soft cap is missed, claim back 100% of principal. Vavia fee is zero on failure.</p>

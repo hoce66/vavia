@@ -107,6 +107,7 @@ export default function Home() {
         <p className="eyebrow"><span className="section-no">04</span> For creators and communities</p>
         <h2>One link. One target. Your buyers, your campaign.</h2>
         <p className="muted">Sellers share their own campaign link with their own community. Vavia is the escrow rail and campaign tool, not a marketplace.</p>
+        <p className="muted"><strong>Know your creator first.</strong> Vavia provides the contract and tools. It does not run campaigns or vouch for creators, products, quality, production, shipping, or promises made outside Vavia. Join only if you trust the creator, know them beyond this page, or have checked a real track record on their social channels. Once production money is released, the contract cannot pull it back.</p>
         <div className="privacy-chips">
           <span>Address off-chain</span><span>Tracking buyer-only</span><span>Owner sees public data only</span><span>Agents read-only by default</span>
         </div>

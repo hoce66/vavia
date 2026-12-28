@@ -113,7 +113,7 @@ proof contract. The Stellar SDK loads lazily, only for wallet actions.
 ## Honest limits
 
 - Stellar testnet only. Not externally audited and not mainnet-ready.
-- Vavia cannot guarantee product quality, production, or shipping.
+- Vavia provides the contract and tools. It does not run campaigns and is not responsible for creators, products, quality, production, shipping, or promises made outside Vavia. Buyers should join only creators they trust, know outside the platform, or can verify through a solid public track record, including social channels.
 - Production funds already released cannot be clawed back by the contract. Staged release limits, but does not remove, seller risk.
 - The arbiter is trusted to split remaining locked funds honestly.
 - Buyer addresses and campaign amounts are public on Stellar. Shipping addresses and product terms stay off-chain, represented by hashes.

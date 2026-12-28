@@ -10,6 +10,15 @@ refunded in full. If it succeeds, the seller is paid in stages.
 No. There is no public catalog, search, ranking, or cross-seller cart.
 Sellers bring their own buyers through their own campaign link.
 
+**Does Vavia vouch for creators?**
+No. Vavia provides the contract and tools. Creators run their own
+campaigns and remain responsible for the product, quality,
+production, shipping, and anything they promise outside Vavia. Join
+only if you trust the creator, know them beyond the campaign page,
+or have checked a solid public track record on their social
+channels. Once production money is released, the contract cannot
+pull it back.
+
 **What does it cost?**
 2.5% of a successful campaign, paid by the seller side. Failed
 campaigns have zero fee and full principal refunds.
