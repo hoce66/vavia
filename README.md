@@ -96,8 +96,7 @@ Then open the printed local URL. The homepage and How it works are public, with 
 page components carry the full product: Campaign (variants, contribution,
 receipt, both endings, and a live Freighter panel), Create, Seller
 dashboard, Buyer order, How it works, Agent/MCP, a read-only Owner
-console, and Overlay. Demo state is shared across pages in the tab and
-labeled as demo. Live actions connect Freighter, pin the Stellar
+console, and Overlay. Campaign and order data come from the backend database. There is no local demo dataset or browser-storage fallback; if the backend is not hosted, the site says so and does not save private data in the browser. Live actions connect Freighter, pin the Stellar
 Testnet passphrase, show the live campaign summary for explicit confirmation, simulate before signing, cap the prepared network fee at 1 XLM, and submit contribute,
 refund, production release, and confirmation transactions to the
 proof contract. The Stellar SDK loads lazily, only for wallet actions.
@@ -117,7 +116,7 @@ proof contract. The Stellar SDK loads lazily, only for wallet actions.
 - Production funds already released cannot be clawed back by the contract. Staged release limits, but does not remove, seller risk.
 - The arbiter is trusted to split remaining locked funds honestly.
 - Buyer addresses and campaign amounts are public on Stellar. Shipping addresses and product terms stay off-chain, represented by hashes.
-- Website campaign examples are local demo data. Live signing is testnet-only and needs Freighter; the page never sees a private key.
+- Campaign volume comes from the backend database, not local demo data. If the backend is not hosted, volume is not invented and private data is not stored in the browser. Live signing is testnet-only and needs Freighter; the page never sees a private key.
 - Refunds are pull claims: each buyer signs a claim transaction and pays its small Stellar network fee, so principal returns in full minus that network fee.
 - Buyers who already confirmed receipt still share a later dispute pool pro rata.
 - Dispute pro-rata division can leave sub-stroop dust locked.

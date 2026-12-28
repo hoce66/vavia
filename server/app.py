@@ -13,6 +13,7 @@ from stellar_sdk import Keypair
 ROLES = {'buyer','seller','supplier','arbiter','owner','support','agent'}
 DB = os.environ.get('VAVIA_DB', 'vavia.db')
 MASTER = bytes.fromhex(os.environ.get('VAVIA_DATA_KEY', '00'*32))
+CORS_ORIGINS = {x.strip() for x in os.environ.get('VAVIA_CORS_ORIGINS', 'https://hoce66.github.io,http://127.0.0.1:5173,http://localhost:5173').split(',') if x.strip()}
 if len(MASTER) != 32: raise SystemExit('VAVIA_DATA_KEY must be 32 bytes hex')
 
 def db():
@@ -33,7 +34,52 @@ def init():
         create table if not exists tickets(id text primary key, opener text, campaign_id int, order_id text, subject text, status text, assigned text, created_at int);
         create table if not exists ticket_messages(id text primary key, ticket_id text, author text, role text, body text, created_at int);
         create table if not exists audit(id integer primary key autoincrement, actor text, role text, action text, campaign_id int, order_id text, created_at int);
+        create table if not exists disputes(order_id text primary key, campaign_id int, opened_by text, status text, opened_at int, resolved_at int, resolution_hash text);
+        create table if not exists aggregate_proofs(campaign_id int primary key, buyers int, units int, volume_stroops int, tx_hashes_json text, completed_at int, aggregate_hash text);
         ''')
+        cols={r[1] for r in c.execute('pragma table_info(campaigns)')}
+        extra={
+          'soft_units':'int','soft_funds_stroops':'int','hard_units':'int','hard_funds_stroops':'int',
+          'deadline':'int','ships_by':'text','phase':'text','variants_json':'text',
+          'fee_paid_stroops':'int','production_paid_stroops':'int','final_paid_stroops':'int','refunded_stroops':'int','review_days':'int'
+        }
+        for name,typ in extra.items():
+            if name not in cols: c.execute(f'alter table campaigns add column {name} {typ}')
+        for table,extra_cols in {
+          'users':{'encryption_public_key':'text','encryption_fingerprint':'text'},
+          'orders':{'received_at':'int','dispute_deadline':'int'},
+          'surveys':{'mode':'text','pickup_hash':'text','seller_key_fingerprint':'text','ephemeral_public_key':'text'}
+        }.items():
+            have={r[1] for r in c.execute(f'pragma table_info({table})')}
+            for name,typ in extra_cols.items():
+                if name not in have: c.execute(f'alter table {table} add column {name} {typ}')
+
+def purge_expired_private(c, now=None):
+    now = int(time.time()) if now is None else now
+    # Delete only after receipt and the dispute window, or after dispute resolution.
+    rows=c.execute('''select o.id from orders o left join disputes d on d.order_id=o.id
+      where o.received_at is not null and o.dispute_deadline is not null and o.dispute_deadline<=?
+      and (d.order_id is null or d.status='resolved')''',(now,)).fetchall()
+    for r in rows:
+        c.execute('delete from surveys where order_id=?',(r['id'],))
+        c.execute('delete from tracking where order_id=?',(r['id'],))
+    c.execute("delete from surveys where delete_after is not null and delete_after<=? and order_id not in (select order_id from disputes where status='open')",(now,))
+    return len(rows)
+
+def campaign_public(c,row):
+    agg=c.execute('select coalesce(sum(qty),0) units,count(distinct buyer) buyers,coalesce(sum(amount_stroops),0) raised from orders where campaign_id=?',(row['campaign_id'],)).fetchone()
+    try: variants=json.loads(row['variants_json'] or '[]')
+    except Exception: variants=[]
+    return {
+      'campaign_id':row['campaign_id'],'seller':row['seller'],'supplier':row['supplier'],'arbiter':row['arbiter'],
+      'title':row['title'],'description':row['description'],'image_url':row['image_url'],'terms_hash':row['terms_hash'],
+      'soft_units':row['soft_units'],'soft_funds_stroops':row['soft_funds_stroops'],'hard_units':row['hard_units'],
+      'hard_funds_stroops':row['hard_funds_stroops'],'deadline':row['deadline'],'ships_by':row['ships_by'],
+      'phase':row['phase'] or 'open','variants':variants,'units':agg['units'],'buyers':agg['buyers'],
+      'raised_stroops':agg['raised'],'fee_paid_stroops':row['fee_paid_stroops'] or 0,
+      'production_paid_stroops':row['production_paid_stroops'] or 0,'final_paid_stroops':row['final_paid_stroops'] or 0,
+      'refunded_stroops':row['refunded_stroops'] or 0,'source':'backend-database'
+    }
 
 def enc(plain: bytes):
     key = secrets.token_bytes(32); nonce = secrets.token_bytes(12)
@@ -48,8 +94,17 @@ def dec(ct, nonce, wrapped, wn):
 
 class Api(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+    def cors(self):
+        origin=self.headers.get('Origin','')
+        if origin in CORS_ORIGINS:
+            self.send_header('Access-Control-Allow-Origin',origin)
+            self.send_header('Vary','Origin')
+            self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type')
+            self.send_header('Access-Control-Allow-Methods','GET, POST, OPTIONS')
+    def do_OPTIONS(self):
+        self.send_response(204); self.cors(); self.send_header('Content-Length','0'); self.end_headers()
     def send_json(self, code, obj):
-        b = json.dumps(obj).encode(); self.send_response(code)
+        b = json.dumps(obj).encode(); self.send_response(code); self.cors()
         self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
     def body(self):
         return json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))) or b'{}')
@@ -71,31 +126,77 @@ class Api(BaseHTTPRequestHandler):
         with db() as c: c.execute('insert into notifications values(?,?,?,?,?,?,null,?)',(secrets.token_hex(8),address,campaign_id,kind,title,body,int(time.time())))
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query); me = self.user()
-        if u.path == '/health': return self.send_json(200, {'ok':True,'funds':'stellar-contract','private_data':'off-chain-encrypted'})
+        with db() as _c: purge_expired_private(_c)
+        if u.path == '/health': return self.send_json(200, {'ok':True,'funds':'stellar-contract','private_data':'off-chain-encrypted','data_source':'backend-database'})
+        if u.path == '/public/featured':
+            with db() as c:
+                row=c.execute('select * from campaigns order by campaign_id desc limit 1').fetchone()
+                return self.send_json(200, {'campaign':campaign_public(c,row) if row else None,'data_source':'backend-database'})
+        if u.path == '/public/campaigns':
+            with db() as c:
+                rows=[campaign_public(c,r) for r in c.execute('select * from campaigns order by campaign_id')]
+                return self.send_json(200, {'campaigns':rows,'data_source':'backend-database'})
+        if u.path.startswith('/public/campaigns/') and u.path.endswith('/seller-key'):
+            try: cid=int(u.path.split('/')[3])
+            except Exception: return self.send_json(400, {'error':'invalid campaign id'})
+            with db() as c:
+                camp=c.execute('select seller from campaigns where campaign_id=?',(cid,)).fetchone()
+                if not camp: return self.send_json(404, {'error':'campaign not found'})
+                seller=c.execute('select encryption_public_key,encryption_fingerprint from users where address=?',(camp['seller'],)).fetchone()
+                if not seller or not seller['encryption_public_key']:
+                    return self.send_json(409, {'error':'seller has not registered an encryption key yet'})
+                return self.send_json(200, {'seller':camp['seller'],'public_key':seller['encryption_public_key'],'fingerprint':seller['encryption_fingerprint'],'algorithm':'x25519-hkdf-sha256-aes-256-gcm'})
+        if u.path.startswith('/public/aggregate/'):
+            try: cid=int(u.path.split('/')[3])
+            except Exception: return self.send_json(400, {'error':'invalid campaign id'})
+            with db() as c:
+                r=c.execute('select * from aggregate_proofs where campaign_id=?',(cid,)).fetchone()
+                if not r: return self.send_json(404, {'error':'aggregate proof not found'})
+                return self.send_json(200, {'campaign_id':r['campaign_id'],'buyers':r['buyers'],'units':r['units'],'volume_stroops':r['volume_stroops'],'tx_hashes':json.loads(r['tx_hashes_json']),'completed_at':r['completed_at'],'aggregate_hash':r['aggregate_hash'],'personal_data_included':False})
         if not me: return self.send_json(401, {'error':'login required'})
         with db() as c:
             if u.path == '/campaigns':
-                rows=[dict(r) for r in c.execute('select * from campaigns order by campaign_id')]
-                return self.send_json(200, {'campaigns':rows})
+                rows=[campaign_public(c,r) for r in c.execute('select * from campaigns order by campaign_id')]
+                return self.send_json(200, {'campaigns':rows,'data_source':'backend-database'})
+            if u.path == '/me/orders':
+                rows=[dict(r) for r in c.execute('select o.*,c.title from orders o join campaigns c on c.campaign_id=o.campaign_id where o.buyer=? order by o.rowid desc',(me,))]
+                return self.send_json(200, {'orders':rows,'data_source':'backend-database'})
+            if u.path == '/me/roles':
+                rows=[dict(r) for r in c.execute('select role,campaign_id from memberships where address=? order by role,campaign_id',(me,))]
+                return self.send_json(200, {'address':me,'roles':rows})
+            if u.path == '/owner/campaigns':
+                if not self.has_role(me,'owner'): return self.send_json(403, {'error':'owner role required'})
+                rows=[campaign_public(c,r) for r in c.execute('select * from campaigns order by campaign_id')]
+                return self.send_json(200, {'campaigns':rows,'private_data_included':False})
             if u.path == '/notifications':
                 rows=[dict(r) for r in c.execute('select * from notifications where address=? order by created_at desc',(me,))]
                 return self.send_json(200, {'notifications':rows})
             if u.path == '/owner/summary':
                 if not self.has_role(me,'owner'): return self.send_json(403, {'error':'owner role required'})
                 return self.send_json(200, {'campaigns':c.execute('select count(*) n from campaigns').fetchone()['n'],'orders':c.execute('select count(*) n from orders').fetchone()['n'],'tickets_open':c.execute("select count(*) n from tickets where status='open'").fetchone()['n']})
-            if u.path in ('/survey','/tracking'):
+            if u.path == '/survey':
                 oid=q.get('order_id',[''])[0]
                 order=c.execute('select * from orders where id=?',(oid,)).fetchone()
                 if not order: return self.send_json(404, {'error':'order not found'})
                 camp=c.execute('select * from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
-                allowed = me in (order['buyer'], camp['seller'], camp['supplier'])
-                if not allowed: return self.send_json(403, {'error':'private order data is buyer/seller/supplier only'})
-                table='surveys' if u.path=='/survey' else 'tracking'
-                r=c.execute(f'select * from {table} where order_id=?',(oid,)).fetchone()
-                if not r: return self.send_json(404, {'error':'not found'})
+                if me != camp['seller']:
+                    return self.send_json(403, {'error':'encrypted survey is seller-only; owner, support, supplier, arbiter, agent, and buyer cannot read it from the server'})
+                r=c.execute('select * from surveys where order_id=?',(oid,)).fetchone()
+                if not r: return self.send_json(404, {'error':'not found or already deleted'})
+                self.audit(me,'seller','survey_ciphertext_read',order['campaign_id'],oid)
+                return self.send_json(200, {'order_id':oid,'encrypted':json.loads(r['ciphertext'].decode()),'mode':r['mode'],'server_can_decrypt':False})
+            if u.path == '/tracking':
+                oid=q.get('order_id',[''])[0]
+                order=c.execute('select * from orders where id=?',(oid,)).fetchone()
+                if not order: return self.send_json(404, {'error':'order not found'})
+                camp=c.execute('select * from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
+                if me not in (order['buyer'], camp['seller']):
+                    return self.send_json(403, {'error':'tracking is buyer and seller only'})
+                r=c.execute('select * from tracking where order_id=?',(oid,)).fetchone()
+                if not r: return self.send_json(404, {'error':'not found or already deleted'})
                 plain=dec(r['ciphertext'],r['nonce'],r['wrapped_key'],r['wrap_nonce']).decode()
-                self.audit(me,'reader',u.path[1:]+'_read',order['campaign_id'],oid)
-                return self.send_json(200, {'order_id':oid,'data':json.loads(plain) if u.path=='/survey' else plain,'carrier':r['carrier'] if u.path=='/tracking' else None})
+                self.audit(me,'reader','tracking_read',order['campaign_id'],oid)
+                return self.send_json(200, {'order_id':oid,'data':plain,'carrier':r['carrier'],'tracking_url':r['tracking_url']})
             if u.path == '/tickets':
                 if self.has_role(me,'support'):
                     rows=[dict(r) for r in c.execute('select * from tickets order by created_at desc')]
@@ -105,17 +206,20 @@ class Api(BaseHTTPRequestHandler):
         return self.send_json(404, {'error':'not found'})
     def do_POST(self):
         u=urlparse(self.path); data=self.body()
+        with db() as _c: purge_expired_private(_c)
         if u.path == '/auth/challenge':
             address=data.get('address','')
             try: Keypair.from_public_key(address)
             except Exception: return self.send_json(400, {'error':'invalid Stellar address'})
             nonce=secrets.token_hex(16)
             with db() as c:
-                c.execute('insert or ignore into users values(?,?)',(address,int(time.time())))
+                c.execute('insert or ignore into users(address,created_at) values(?,?)',(address,int(time.time())))
                 c.execute('insert or replace into challenges values(?,?,?)',(address,nonce,int(time.time())+300))
             return self.send_json(200, {'message':f'Vavia login {nonce}'})
         if u.path == '/auth/login':
-            address=data.get('address',''); sig=base64.b64decode(data.get('signature',''))
+            address=data.get('address',''); raw_sig=str(data.get('signature',''))
+            try: sig=bytes.fromhex(raw_sig.removeprefix('0x')) if len(raw_sig.removeprefix('0x'))==128 else base64.b64decode(raw_sig)
+            except Exception: return self.send_json(401, {'error':'bad signature encoding'})
             with db() as c: ch=c.execute('select * from challenges where address=? and expires>?',(address,int(time.time()))).fetchone()
             if not ch: return self.send_json(401, {'error':'challenge expired'})
             try: Keypair.from_public_key(address).verify(f"Vavia login {ch['nonce']}".encode(), sig)
@@ -126,35 +230,134 @@ class Api(BaseHTTPRequestHandler):
                 c.execute('insert into sessions values(?,?,?)',(token,address,int(time.time())+86400))
             return self.send_json(200, {'token':token,'address':address})
         me=self.user()
+        if u.path.startswith('/public/campaigns/') and u.path.endswith('/seller-key'):
+            try: cid=int(u.path.split('/')[3])
+            except Exception: return self.send_json(400, {'error':'invalid campaign id'})
+            with db() as c:
+                camp=c.execute('select seller from campaigns where campaign_id=?',(cid,)).fetchone()
+                if not camp: return self.send_json(404, {'error':'campaign not found'})
+                seller=c.execute('select encryption_public_key,encryption_fingerprint from users where address=?',(camp['seller'],)).fetchone()
+                if not seller or not seller['encryption_public_key']:
+                    return self.send_json(409, {'error':'seller has not registered an encryption key yet'})
+                return self.send_json(200, {'seller':camp['seller'],'public_key':seller['encryption_public_key'],'fingerprint':seller['encryption_fingerprint'],'algorithm':'x25519-hkdf-sha256-aes-256-gcm'})
         if not me: return self.send_json(401, {'error':'login required'})
         with db() as c:
+            if u.path == '/me/encryption-key':
+                pub=data.get('public_key',''); fp=data.get('fingerprint','')
+                try:
+                    if len(base64.b64decode(pub)) != 32 or len(fp) != 32: raise ValueError()
+                except Exception: return self.send_json(400, {'error':'invalid X25519 public key'})
+                c.execute('insert or ignore into users(address,created_at) values(?,?)',(me,int(time.time())))
+                c.execute('update users set encryption_public_key=?,encryption_fingerprint=? where address=?',(pub,fp,me))
+                return self.send_json(201, {'registered':True,'fingerprint':fp,'private_key_stored':False})
             if u.path == '/campaigns':
-                if not self.has_role(me,'seller',data['campaign_id']): return self.send_json(403, {'error':'seller role required for this campaign'})
-                c.execute('insert or replace into campaigns values(?,?,?,?,?,?,?,?)',(data['campaign_id'],me,data.get('supplier'),data['arbiter'],data['title'],data.get('description',''),data.get('image_url'),data['terms_hash']))
-                return self.send_json(201, {'campaign_id':data['campaign_id']})
+                existing=c.execute('select seller from campaigns where campaign_id=?',(data['campaign_id'],)).fetchone()
+                if existing and existing['seller']!=me: return self.send_json(403, {'error':'campaign belongs to another seller'})
+                for addr in [data.get('supplier'),data['arbiter']]:
+                    if addr:
+                        try: Keypair.from_public_key(addr)
+                        except Exception: return self.send_json(400, {'error':'invalid Stellar address'})
+                c.execute('''insert or replace into campaigns(campaign_id,seller,supplier,arbiter,title,description,image_url,terms_hash,soft_units,soft_funds_stroops,hard_units,hard_funds_stroops,deadline,ships_by,phase,variants_json,fee_paid_stroops,production_paid_stroops,final_paid_stroops,refunded_stroops,review_days) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                  (data['campaign_id'],me,data.get('supplier'),data['arbiter'],data['title'],data.get('description',''),data.get('image_url'),data['terms_hash'],data.get('soft_units'),data.get('soft_funds_stroops'),data.get('hard_units'),data.get('hard_funds_stroops'),data.get('deadline'),data.get('ships_by'),data.get('phase','open'),json.dumps(data.get('variants',[])),data.get('fee_paid_stroops',0),data.get('production_paid_stroops',0),data.get('final_paid_stroops',0),data.get('refunded_stroops',0),data.get('review_days',7)))
+                for addr,role in [(me,'seller'),(data.get('supplier'),'supplier'),(data['arbiter'],'arbiter')]:
+                    if addr: c.execute('insert or ignore into memberships values(?,?,?)',(addr,role,data['campaign_id']))
+                return self.send_json(201, {'campaign_id':data['campaign_id'],'source':'backend-database'})
             if u.path == '/orders':
-                if not self.has_role(me,'buyer',data['campaign_id']): return self.send_json(403, {'error':'buyer role required'})
+                if not c.execute('select 1 from campaigns where campaign_id=?',(data['campaign_id'],)).fetchone(): return self.send_json(404, {'error':'campaign not found'})
+                c.execute('insert or ignore into memberships values(?,?,?)',(me,'buyer',data['campaign_id']))
                 oid=secrets.token_hex(8); receipt='VV-'+secrets.token_hex(4).upper()
-                c.execute('insert into orders values(?,?,?,?,?,?,?)',(oid,data['campaign_id'],me,data['variant_id'],data['qty'],data['amount_stroops'],receipt))
+                c.execute('insert into orders(id,campaign_id,buyer,variant_id,qty,amount_stroops,receipt) values(?,?,?,?,?,?,?)',(oid,data['campaign_id'],me,data['variant_id'],data['qty'],data['amount_stroops'],receipt))
                 camp=c.execute('select seller from campaigns where campaign_id=?',(data['campaign_id'],)).fetchone()
                 if camp: c.execute('insert into notifications values(?,?,?,?,?,?,null,?)',(secrets.token_hex(8),camp['seller'],data['campaign_id'],'campaign_funded','New order',receipt,int(time.time())))
                 return self.send_json(201, {'order_id':oid,'receipt':receipt})
             if u.path == '/survey':
                 order=c.execute('select * from orders where id=?',(data['order_id'],)).fetchone()
                 if not order or order['buyer']!=me: return self.send_json(403, {'error':'only the buyer can submit this survey'})
-                plain=json.dumps(data['survey'],sort_keys=True).encode(); ct,n,wk,wn=enc(plain)
-                c.execute('insert or replace into surveys values(?,?,?,?,?,?,?)',(data['order_id'],ct,n,wk,wn,hashlib.sha256(plain).hexdigest(),int(time.time())+90*86400))
-                return self.send_json(201, {'stored':'encrypted'})
+                encrypted=data.get('encrypted')
+                if not isinstance(encrypted,dict) or 'survey' in data:
+                    return self.send_json(400, {'error':'plaintext survey rejected; encrypt in the buyer browser for the seller first'})
+                required={'version','algorithm','ephemeral_public_key','nonce','ciphertext','seller_key_fingerprint','mode'}
+                if not required.issubset(encrypted) or encrypted.get('algorithm')!='x25519-hkdf-sha256-aes-256-gcm':
+                    return self.send_json(400, {'error':'invalid encrypted survey envelope'})
+                if encrypted.get('mode') not in ('delivery','pickup'):
+                    return self.send_json(400, {'error':'mode must be delivery or pickup'})
+                if encrypted.get('mode')=='pickup' and not encrypted.get('pickup_hash'):
+                    return self.send_json(400, {'error':'pickup_hash required'})
+                camp=c.execute('select seller from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
+                seller=c.execute('select encryption_fingerprint from users where address=?',(camp['seller'],)).fetchone()
+                if not seller or seller['encryption_fingerprint'] != encrypted['seller_key_fingerprint']:
+                    return self.send_json(409, {'error':'survey was not encrypted for the current seller key'})
+                blob=json.dumps(encrypted,sort_keys=True).encode()
+                c.execute('insert or replace into surveys(order_id,ciphertext,nonce,wrapped_key,wrap_nonce,survey_hash,delete_after,mode,pickup_hash,seller_key_fingerprint,ephemeral_public_key) values(?,?,?,?,?,?,?,?,?,?,?)',
+                  (data['order_id'],blob,b'',b'',b'',hashlib.sha256(blob).hexdigest(),int(time.time())+180*86400,encrypted['mode'],encrypted.get('pickup_hash'),encrypted['seller_key_fingerprint'],encrypted['ephemeral_public_key']))
+                return self.send_json(201, {'stored':'ciphertext-only','server_can_decrypt':False,'readable_by':'seller-browser-only'})
+            if u.path == '/pickup/verify':
+                order=c.execute('select * from orders where id=?',(data['order_id'],)).fetchone()
+                if not order: return self.send_json(404, {'error':'order not found'})
+                camp=c.execute('select seller from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
+                if me != camp['seller']: return self.send_json(403, {'error':'seller only'})
+                r=c.execute('select pickup_hash,mode from surveys where order_id=?',(data['order_id'],)).fetchone()
+                if not r or r['mode']!='pickup': return self.send_json(404, {'error':'pickup survey not found'})
+                context=f"vavia-order:{data['order_id']}:campaign:{order['campaign_id']}"
+                digest=hashlib.sha256(f"{context}:{data.get('pickup_code','')}".encode()).hexdigest()
+                if not hmac.compare_digest(digest,r['pickup_hash'] or ''): return self.send_json(403, {'error':'pickup code does not match'})
+                camp2=c.execute('select review_days from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
+                now=int(time.time()); deadline=now+int(camp2['review_days'] or 7)*86400
+                c.execute('update orders set received_at=?,dispute_deadline=? where id=?',(now,deadline,data['order_id']))
+                c.execute('update surveys set delete_after=? where order_id=?',(deadline,data['order_id']))
+                return self.send_json(200, {'pickup_verified':True,'private_data_deleted':False,'delete_after_dispute_deadline':deadline})
+            if u.path == '/orders/received':
+                order=c.execute('select * from orders where id=?',(data['order_id'],)).fetchone()
+                if not order: return self.send_json(404, {'error':'order not found'})
+                camp=c.execute('select seller from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
+                if me not in (order['buyer'],camp['seller']): return self.send_json(403, {'error':'buyer or seller only'})
+                camp2=c.execute('select review_days from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
+                now=int(time.time()); deadline=now+int(camp2['review_days'] or 7)*86400
+                c.execute('update orders set received_at=?,dispute_deadline=? where id=?',(now,deadline,data['order_id']))
+                c.execute('update surveys set delete_after=? where order_id=?',(deadline,data['order_id']))
+                return self.send_json(200, {'received':True,'private_data_deleted':False,'delete_after_dispute_deadline':deadline})
             if u.path == '/tracking':
                 order=c.execute('select * from orders where id=?',(data['order_id'],)).fetchone()
                 camp=c.execute('select * from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone() if order else None
-                if not order or me not in (camp['seller'],camp['supplier']): return self.send_json(403, {'error':'seller or supplier only'})
+                if not order or me != camp['seller']: return self.send_json(403, {'error':'seller only'})
                 if data.get('tracking_url') and not data['tracking_url'].startswith('https://'): return self.send_json(400, {'error':'tracking_url must be https'})
                 ct,n,wk,wn=enc(data['tracking_number'].encode())
                 salt=secrets.token_hex(16); shipment_hash=hashlib.sha256(f"{salt}:{data['carrier']}:{data['tracking_number']}".encode()).hexdigest()
                 c.execute('insert or replace into tracking values(?,?,?,?,?,?,?,?)',(data['order_id'],data['carrier'],ct,n,wk,wn,data.get('tracking_url'),shipment_hash))
                 c.execute('insert into notifications values(?,?,?,?,?,?,null,?)',(secrets.token_hex(8),order['buyer'],order['campaign_id'],'shipped','Your order shipped',data['carrier'],int(time.time())))
                 return self.send_json(201, {'shipment_hash':shipment_hash})
+            if u.path == '/disputes':
+                order=c.execute('select * from orders where id=?',(data['order_id'],)).fetchone()
+                if not order: return self.send_json(404, {'error':'order not found'})
+                camp=c.execute('select seller from campaigns where campaign_id=?',(order['campaign_id'],)).fetchone()
+                if me not in (order['buyer'],camp['seller']): return self.send_json(403, {'error':'buyer or seller only'})
+                if order['dispute_deadline'] and int(time.time())>order['dispute_deadline']:
+                    return self.send_json(409, {'error':'dispute window has ended'})
+                c.execute('insert or replace into disputes values(?,?,?,?,?,null,null)',(data['order_id'],order['campaign_id'],me,'open',int(time.time())))
+                return self.send_json(201, {'dispute':'open','private_data_retained_until_resolution':True})
+            if u.path == '/disputes/resolve':
+                d=c.execute('select * from disputes where order_id=?',(data['order_id'],)).fetchone()
+                if not d: return self.send_json(404, {'error':'dispute not found'})
+                if not self.has_role(me,'arbiter',d['campaign_id']): return self.send_json(403, {'error':'arbiter only'})
+                c.execute("update disputes set status='resolved',resolved_at=?,resolution_hash=? where order_id=?",(int(time.time()),data.get('tx_hash'),data['order_id']))
+                c.execute('delete from surveys where order_id=?',(data['order_id'],))
+                c.execute('delete from tracking where order_id=?',(data['order_id'],))
+                return self.send_json(200, {'dispute':'resolved','private_data_deleted':True})
+            if u.path == '/campaigns/complete':
+                camp=c.execute('select * from campaigns where campaign_id=?',(data['campaign_id'],)).fetchone()
+                if not camp: return self.send_json(404, {'error':'campaign not found'})
+                if me != camp['seller'] and not self.has_role(me,'owner'): return self.send_json(403, {'error':'seller or owner only'})
+                hashes=data.get('tx_hashes',[])
+                if not isinstance(hashes,list) or any(not isinstance(h,str) or len(h)!=64 or any(ch not in '0123456789abcdefABCDEF' for ch in h) for h in hashes):
+                    return self.send_json(400, {'error':'tx_hashes must be 64 character hex hashes'})
+                agg=c.execute('select count(distinct buyer) buyers,coalesce(sum(qty),0) units,coalesce(sum(amount_stroops),0) volume from orders where campaign_id=?',(data['campaign_id'],)).fetchone()
+                now=int(time.time())
+                payload={'campaign_id':data['campaign_id'],'buyers':agg['buyers'],'units':agg['units'],'volume_stroops':agg['volume'],'tx_hashes':hashes,'completed_at':now}
+                digest=hashlib.sha256(json.dumps(payload,sort_keys=True).encode()).hexdigest()
+                c.execute('insert or replace into aggregate_proofs values(?,?,?,?,?,?,?)',(data['campaign_id'],agg['buyers'],agg['units'],agg['volume'],json.dumps(hashes),now,digest))
+                c.execute("update campaigns set phase='completed' where campaign_id=?",(data['campaign_id'],))
+                purged=purge_expired_private(c,now)
+                return self.send_json(201, {**payload,'aggregate_hash':digest,'personal_data_included':False,'expired_private_rows_purged':purged})
             if u.path == '/tickets':
                 tid=secrets.token_hex(8)
                 c.execute('insert into tickets values(?,?,?,?,?,?,null,?)',(tid,me,data.get('campaign_id'),data.get('order_id'),data['subject'],'open',int(time.time())))

@@ -4,31 +4,38 @@ Money and rules are public on Stellar. Personal data is not.
 
 ## Public on-chain
 Campaign terms hash, variants, prices, targets, raised amounts, buyer
-wallet addresses, fees, releases, refunds, dispute status, and
-fingerprints (hashes) of the address survey, production updates, and
-shipment. Anyone can read these on the Stellar ledger.
+wallet addresses, fees, releases, refunds, dispute status, and fingerprints
+of survey, production updates, and shipment.
 
 ## Private off-chain
-Names, postal addresses, phone numbers, survey contents, and tracking
-numbers never go on-chain. They are not in analytics, MCP responses,
-the owner console, public logs, or public CSV exports.
+Names, postal addresses, phone numbers, pickup codes, survey contents, and
+tracking numbers never go on-chain. They are not in analytics, MCP
+responses, the owner console, public logs, or public CSV exports.
+
+The delivery address is encrypted in the buyer browser for the seller only
+using ephemeral X25519, HKDF-SHA256, and AES-256-GCM. The seller private
+encryption key is derived in memory from a Freighter signature and is never
+stored in browser storage or sent to the server. The backend stores
+ciphertext only and cannot decrypt it.
 
 Access boundaries:
-- Seller: only the surveys needed to fulfill their own campaign.
-- Buyer: only their own receipt and tracking.
-- Owner console: public aggregates only, read-only. The owner cannot
-  move funds, edit campaigns, or read personal data.
+
+- Seller: decrypts surveys for their own campaign in the seller browser.
+- Buyer: own orders and tracking. The buyer cannot read the encrypted survey
+  back from the server.
+- Supplier, arbiter, owner, support, and agent: no survey access.
+- Owner console: public and anonymous aggregates only, read-only.
+- Support: tickets and order status only, no address access.
 - Agent/MCP: public status and unsigned transaction preparation only.
 
-## Production requirements
-A production deployment must encrypt personal data in transit (TLS)
-and at rest, restrict access per seller and buyer, log access without
-logging contents, retain survey and tracking data only until
-fulfillment plus a short dispute window, then delete it. Only the
-fingerprint stays on-chain.
+Pickup code is available instead of a home address. The code is encrypted
+for the seller and the server stores only a context-bound verification hash.
 
-## This demo
-The website demo keeps survey input in the browser tab only. It sends
-nothing, stores nothing on a server, and is labeled as a demo. Live
-wallet actions sign Stellar testnet transactions with Freighter; the
-page never sees a private key.
+Private rows delete automatically after receipt and the dispute window, or
+after dispute resolution. Completed campaign proof retains only anonymous
+aggregate data: buyer count, units, volume, transaction hashes, and
+timestamp. No address, name, phone, pickup code, or tracking remains in that
+proof.
+
+There is no local demo storage. If the backend database is not hosted, the
+website displays that status and does not save private data in the browser.

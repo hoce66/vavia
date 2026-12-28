@@ -32,7 +32,7 @@ to profile buyers.
 - Frontend: React escaping, no raw HTML injection, strict CSP,
   system fonts (no third-party font requests), no analytics,
   https-only tracking links, CSV quoting with formula-injection
-  guard, personal data never leaves the tab in the demo. Homepage
+  guard, buyer address is encrypted in the buyer browser for the seller only, the server stores ciphertext, and owner/support cannot read it. Pickup code avoids a home address. Private rows delete after receipt plus dispute window or dispute resolution, leaving anonymous aggregate proof only. Homepage
   and How are public; dashboards and actions require a connected
   Freighter wallet.
 - MCP/CLI: read-only and prepare tools never open key files and need

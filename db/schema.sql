@@ -10,6 +10,8 @@ create table users (
   id uuid primary key default gen_random_uuid(),
   stellar_address text unique not null check (stellar_address ~ '^G[A-Z2-7]{55}$'),
   display_name text,
+  encryption_public_key bytea check (encryption_public_key is null or octet_length(encryption_public_key) = 32),
+  encryption_fingerprint text,
   created_at timestamptz not null default now()
 );
 
@@ -32,6 +34,15 @@ create table campaign_metadata (
   description text not null default '',
   image_url text,
   terms_hash bytea not null check (octet_length(terms_hash) = 32),
+  soft_units int,
+  soft_funds_stroops bigint,
+  hard_units int,
+  hard_funds_stroops bigint,
+  deadline timestamptz,
+  ships_by text,
+  phase text not null default 'open',
+  variants_json jsonb not null default '[]'::jsonb,
+  review_days int not null default 7,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -44,21 +55,49 @@ create table orders (
   qty int not null check (qty > 0),
   amount_stroops bigint not null check (amount_stroops > 0),
   receipt_code text unique not null,
+  received_at timestamptz,
+  dispute_deadline timestamptz,
   created_at timestamptz not null default now(),
   unique (campaign_id, buyer_id, variant_id)
 );
 
--- Address survey: ciphertext only. The API encrypts with a per-order data key
--- wrapped by KMS; plaintext never reaches logs, analytics, MCP, or owner views.
+-- Address survey: end-to-end ciphertext only. Buyer browser encrypts with
+-- ephemeral X25519 + HKDF-SHA256 + AES-256-GCM for the seller public key.
+-- Server, owner, support, supplier, arbiter, and agent cannot decrypt it.
+-- Pickup mode stores an encrypted pickup code plus a context-bound hash.
 create table encrypted_surveys (
   order_id uuid primary key references orders(id) on delete cascade,
   ciphertext bytea not null,
   nonce bytea not null,
-  wrapped_data_key bytea not null,
-  key_id text not null,
+  ephemeral_public_key bytea not null check (octet_length(ephemeral_public_key) = 32),
+  seller_key_fingerprint text not null,
+  mode text not null check (mode in ('delivery','pickup')),
+  pickup_hash bytea check (pickup_hash is null or octet_length(pickup_hash) = 32),
   survey_hash bytea not null check (octet_length(survey_hash) = 32),
   delete_after timestamptz not null,
   created_at timestamptz not null default now()
+);
+
+create table disputes (
+  order_id uuid primary key references orders(id) on delete cascade,
+  campaign_id bigint not null references campaign_metadata(campaign_id),
+  opened_by uuid not null references users(id),
+  status text not null check (status in ('open','resolved')),
+  opened_at timestamptz not null default now(),
+  resolved_at timestamptz,
+  resolution_tx_hash text
+);
+
+-- Anonymous completed-campaign proof only. No address, name, phone,
+-- pickup code, tracking, or buyer identity columns exist here.
+create table aggregate_proofs (
+  campaign_id bigint primary key references campaign_metadata(campaign_id),
+  buyers int not null,
+  units int not null,
+  volume_stroops bigint not null,
+  tx_hashes text[] not null default '{}',
+  completed_at timestamptz not null default now(),
+  aggregate_hash bytea not null check (octet_length(aggregate_hash) = 32)
 );
 
 create table private_tracking (
@@ -124,13 +163,15 @@ create index audit_campaign on audit_log(campaign_id, created_at desc);
 
 -- Row level security is enabled in the hosted deployment. Policies must grant:
 -- buyer: own orders, survey, tracking, notifications, tickets
--- seller/supplier: campaign orders needed for fulfillment, never other campaigns
+-- seller: decrypt own campaign surveys in seller browser; supplier: no survey or tracking
 -- arbiter: dispute evidence for assigned campaigns only
 -- owner: public aggregates only, no survey or tracking rows
--- support: tickets and order status, survey only with logged buyer consent
+-- support: tickets and order status only, never survey or tracking
 -- agent: public campaign data and prepare-only actions, no private rows
 alter table encrypted_surveys enable row level security;
 alter table private_tracking enable row level security;
 alter table notifications enable row level security;
 alter table support_tickets enable row level security;
 alter table support_messages enable row level security;
+alter table disputes enable row level security;
+alter table aggregate_proofs enable row level security;

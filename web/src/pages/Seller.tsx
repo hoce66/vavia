@@ -1,51 +1,102 @@
 import { useState } from 'react';
-import { Stat } from '../components/ui';
+import { BackendRequired, LivePanel, Stat, useWallet } from '../components/ui';
+import { apiGet, apiPost } from '../lib/api';
+import { decryptSurveyAsSeller, deriveSellerKey } from '../lib/crypto';
 import { feeOf, fmt, productionOf, useStore } from '../lib/state';
 import { safeHttps, toCsv } from '../lib/csv';
+
 export default function Seller() {
-  const { c, releaseProduction, ship, postUpdate, say } = useStore();
-  const [courier, setCourier] = useState('Global Post');
+  const wallet = useWallet();
+  const { c, backendToken, backendStatus, say, refresh } = useStore();
+  const [orderId, setOrderId] = useState('');
+  const [survey, setSurvey] = useState<Record<string, unknown> | null>(null);
+  const [courier, setCourier] = useState('');
   const [tracking, setTracking] = useState('');
   const [url, setUrl] = useState('');
-  const [update, setUpdate] = useState('Production started: materials ordered.');
+  const [pickupCode, setPickupCode] = useState('');
+  const [txHashes, setTxHashes] = useState('');
+  if (backendStatus !== 'ready' || !backendToken || !c) return (
+    <section className="section"><p className="eyebrow">Seller</p><h1 className="page-title">Seller dashboard.</h1><BackendRequired title="Backend campaign required" /></section>
+  );
   const exportCsv = () => {
     const rows = [['variant', 'price_xlm', 'claimed', 'quota'], ...c.variants.map((v) => [v.name, v.price, v.claimed, v.quota])];
     const blob = new Blob([toCsv(rows)], { type: 'text/csv' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vavia-orders.csv'; a.click();
-    URL.revokeObjectURL(a.href); say('Orders exported. No addresses or tracking numbers in the CSV.');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'vavia-orders-aggregate.csv'; a.click();
+    URL.revokeObjectURL(a.href); say('Aggregate exported. No names, addresses, phone numbers, or tracking.');
   };
-  return (<section className="section">
-    <p className="eyebrow">Seller dashboard · demo</p><h1 className="page-title">{c.title}</h1>
-    <div className="stats">
-      <Stat label="Phase" value={c.phase} /><Stat label="Raised" value={`${fmt(c.raised)} XLM`} />
-      <Stat label="Units" value={`${c.units} / ${c.softUnits} soft`} /><Stat label="Buyers" value={String(c.buyers)} />
-      <Stat label="Fee if funded" value={`${fmt(feeOf(c.raised))} XLM`} /><Stat label="Production" value={`${fmt(productionOf(c.raised))} XLM`} />
-      <Stat label="Locked remainder" value={`${fmt(Math.max(0, c.raised - c.feePaid - c.productionPaid - c.finalPaid))} XLM`} />
-      <Stat label="Ships by" value={c.shipsBy} />
-    </div>
-    <div className="split">
-      <div className="panel">
-        <h3>Orders by variant</h3>
-        {c.variants.map((v) => <div className="row" key={v.name}><span>{v.name}</span><span>{v.claimed} / {v.quota}</span><strong>{v.price} XLM</strong></div>)}
-        <div className="btn-row">
-          <button className="btn btn-primary" onClick={releaseProduction}>Release production</button>
-          <button className="btn" onClick={exportCsv}>Export orders CSV</button>
-        </div>
-        <p className="muted">CSV carries variant counts only. Names, addresses, phone numbers, and tracking never enter public exports.</p>
+  return (
+    <section className="section">
+      <p className="eyebrow">Seller dashboard · backend database</p><h1 className="page-title">{c.title}</h1>
+      <div className="stats">
+        <Stat label="Phase" value={c.phase} /><Stat label="Raised" value={`${fmt(c.raised)} XLM`} />
+        <Stat label="Units" value={`${c.units} / ${c.softUnits} minimum`} /><Stat label="Buyers" value={String(c.buyers)} />
+        <Stat label="Fee if funded" value={`${fmt(feeOf(c.raised))} XLM`} /><Stat label="Production" value={`${fmt(productionOf(c.raised))} XLM`} />
+        <Stat label="Locked remainder" value={`${fmt(Math.max(0, c.raised - c.feePaid - c.productionPaid - c.finalPaid))} XLM`} />
+        <Stat label="Ships by" value={c.shipsBy} />
       </div>
-      <div className="panel">
-        <h3>Production update</h3>
-        <label>Update<textarea value={update} onChange={(e) => setUpdate(e.target.value)} rows={2} /></label>
-        <button className="btn" onClick={() => postUpdate(update)}>Post update</button>
-        <h3>Private tracking</h3>
-        <div className="form-grid">
-          <label>Carrier<input value={courier} onChange={(e) => setCourier(e.target.value)} /></label>
-          <label>Tracking number<input value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Any carrier" /></label>
-          <label>Tracking link (optional)<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" /></label>
+      <div className="split">
+        <div className="panel">
+          <h3>Orders by variant</h3>
+          {c.variants.map((v) => <div className="row" key={v.name}><span>{v.name}</span><span>{v.claimed} / {v.quota}</span><strong>{v.price} XLM</strong></div>)}
+          <button className="btn" onClick={exportCsv}>Export aggregate CSV</button>
+          <p className="muted">CSV carries variant counts only. Personal data never enters exports.</p>
+          <h3>Complete campaign proof</h3>
+          <label>Transaction hashes, one per line<textarea value={txHashes} onChange={(e) => setTxHashes(e.target.value)} rows={3} placeholder="64 character hex hash" /></label>
+          <button className="btn btn-primary" onClick={async () => {
+            try {
+              const hashes = txHashes.split(/\s+/).map((x) => x.trim()).filter(Boolean);
+              const r = await apiPost('/campaigns/complete', backendToken, { campaign_id: c.id, tx_hashes: hashes });
+              say(`Anonymous aggregate saved: ${r.buyers} buyers, ${r.units} units. Personal data is not included.`);
+              await refresh();
+            } catch (e) { say(e instanceof Error ? e.message : 'Could not save aggregate proof.'); }
+          }}>Save anonymous aggregate</button>
         </div>
-        <button className="btn btn-primary" onClick={() => { if (url && !safeHttps(url)) { say('Tracking link must start with https://'); return; } ship(courier, tracking || 'TRK-DEMO-1', safeHttps(url)); }}>Mark shipped, send tracking privately</button>
-        <p className="muted">Only the buyer who owns the order sees their tracking. Public record: shipped status and a fingerprint.</p>
+        <div className="panel">
+          <h3>Private fulfillment</h3>
+          <p className="muted">Buyer addresses are ciphertext on the server. Only your browser can decrypt them after Freighter signs the seller key message. Owner and support cannot read them.</p>
+          <label>Order ID<input value={orderId} onChange={(e) => setOrderId(e.target.value)} /></label>
+          <div className="btn-row">
+            <button className="btn btn-primary" disabled={!orderId || !wallet} onClick={async () => {
+              if (!wallet) return;
+              try {
+                const stellar = await import('../lib/stellar');
+                const signed = await stellar.signWalletMessage('Vavia seller survey encryption key v1', wallet.address);
+                const key = deriveSellerKey(signed.bytes, wallet.address);
+                const r = await apiGet(`/survey?order_id=${encodeURIComponent(orderId)}`, backendToken);
+                const plain = await decryptSurveyAsSeller(r.encrypted, key, `vavia-order:${orderId}:campaign:${c.id}`);
+                setSurvey(plain);
+                say('Survey decrypted in your browser only.');
+              } catch (e) { setSurvey(null); say(e instanceof Error ? e.message : 'Could not decrypt survey.'); }
+            }}>Decrypt survey as seller</button>
+          </div>
+          {survey && <div className="receipt">{Object.entries(survey).map(([k, v]) => <div key={k}><strong>{k}:</strong> {String(v)}</div>)}</div>}
+          <h3>Pickup verification</h3>
+          <div className="form-grid">
+            <label>Pickup code<input value={pickupCode} onChange={(e) => setPickupCode(e.target.value)} /></label>
+          </div>
+          <button className="btn" disabled={!orderId || !pickupCode} onClick={async () => {
+            try {
+              const r = await apiPost('/pickup/verify', backendToken, { order_id: orderId, pickup_code: pickupCode });
+              say(`Pickup verified. Private data deletes after dispute window on ${new Date(r.delete_after_dispute_deadline * 1000).toLocaleDateString()}.`);
+              setSurvey(null); setPickupCode('');
+            } catch (e) { say(e instanceof Error ? e.message : 'Pickup code did not match.'); }
+          }}>Verify pickup</button>
+          <h3>Private tracking</h3>
+          <div className="form-grid">
+            <label>Carrier<input value={courier} onChange={(e) => setCourier(e.target.value)} /></label>
+            <label>Tracking number<input value={tracking} onChange={(e) => setTracking(e.target.value)} /></label>
+            <label className="wide">Tracking link, optional<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" /></label>
+          </div>
+          <button className="btn btn-primary" disabled={!orderId || !courier || !tracking} onClick={async () => {
+            if (url && !safeHttps(url)) { say('Tracking link must start with https://'); return; }
+            try {
+              await apiPost('/tracking', backendToken, { order_id: orderId, carrier: courier, tracking_number: tracking, tracking_url: safeHttps(url) || undefined });
+              setTracking(''); say('Tracking saved privately for this buyer and seller only.');
+            } catch (e) { say(e instanceof Error ? e.message : 'Could not save tracking.'); }
+          }}>Save private tracking</button>
+        </div>
       </div>
-    </div>
-  </section>);
+      <LivePanel />
+    </section>
+  );
 }

@@ -1,134 +1,200 @@
 import { useMemo, useState } from 'react';
-import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
-import { feeOf, fmt, productionOf } from '../lib/state';
+import { BackendRequired, HoodieCard, WalletButton, go, useWallet } from '../components/ui';
+import { feeOf, fmt, productionOf, useStore } from '../lib/state';
+import { mascot, mascotHoodie, mascotParcel } from '../assets/images';
 
 function Simulator() {
-  const [buyers, setBuyers] = useState(80);
-  const [price, setPrice] = useState(120);
-  const [target, setTarget] = useState(65);
-  const raised = buyers * price;
-  const reached = buyers >= target;
+  const [units, setUnits] = useState(96);
+  const price = 42;
+  const minimum = 120;
+  const maximum = 180;
+  const raised = units * price;
+  const reached = units >= minimum;
   const fee = reached ? feeOf(raised) : 0;
   const production = reached ? productionOf(raised) : 0;
-  const final = reached ? raised - fee - production : 0;
-  const pct = Math.min(100, Math.round((buyers / target) * 100));
-  const bars = useMemo(() => [
-    { label: 'Locked by buyers', value: raised, cls: 'bar-locked' },
-    { label: reached ? 'Production release' : 'Refunded to buyers', value: reached ? production : raised, cls: 'bar-prod' },
-    { label: 'Final release after delivery', value: final, cls: 'bar-final' },
-    { label: 'Vavia fee 2.5% (seller side)', value: fee, cls: 'bar-fee' },
-  ], [raised, reached, production, final, fee]);
-  const max = Math.max(raised, 1);
+  const delivery = reached ? raised - fee - production : 0;
+  const fill = (units / maximum) * 100;
+  const presets = [
+    ['Misses the minimum', 86],
+    ['Just hits it', 120],
+    ['Sold out', 180],
+  ] as const;
+  const ledger = useMemo(() => reached ? [
+    ['Locked in vault', raised, 'ledger-main'],
+    ['Production release (60%)', production, ''],
+    ['Locked until delivery (40%)', delivery, ''],
+    ['Vavia fee, seller pays', fee, ''],
+  ] : [
+    ['Locked in vault', raised, 'ledger-main'],
+    ['Back to buyers (100%)', raised, ''],
+    ['Vavia fee', 0, ''],
+  ], [reached, raised, production, delivery, fee]);
+
   return (
-    <section className="section">
-      <p className="eyebrow"><span className="section-no">02</span> Try it, no wallet needed</p>
-      <h2>Move the sliders. Watch the money.</h2>
-      <div className="split">
-        <div className="panel sim">
-          <label>Buyers <strong>{buyers}</strong>
-            <input type="range" min={0} max={160} value={buyers} onChange={(e) => setBuyers(Number(e.target.value))} />
-          </label>
-          <label>Price per piece <strong>{price} XLM</strong>
-            <input type="range" min={20} max={300} step={10} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
-          </label>
-          <label>Minimum target <strong>{target} buyers</strong>
-            <input type="range" min={10} max={150} step={5} value={target} onChange={(e) => setTarget(Number(e.target.value))} />
-          </label>
-          <div className="rail" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="rail-fill" style={{ width: `${pct}%` }} />
+    <section className="home-section sim-section">
+      <div className="wrap sim-grid">
+        <div className="sim-copy">
+          <p className="plain-eyebrow"><span>02</span> Try it · No wallet needed</p>
+          <h2>Drag the target.<br />See every ending.</h2>
+          <p>One hoodie is <strong>42 XLM</strong>. The batch needs <strong>120 units</strong> to exist and stops at <strong>180</strong>. Move the count and watch where the money goes.</p>
+          <div className="sim-legend">
+            <span><i className="legend-steel" />Below 120, everyone refunded</span>
+            <span><i className="legend-green" />120 and up, release in stages</span>
           </div>
-          <p className={reached ? 'receipt' : 'warn-box'}>
-            {reached
-              ? `Target reached: ${fmt(raised)} XLM unlocks in stages.`
-              : `Target missed: all ${fmt(raised)} XLM refunds. Fee zero.`}
-          </p>
+          <p className="sim-note">Calculator only. It does not save anything and it is not live campaign data.</p>
         </div>
-        <div className="panel">
-          {bars.map((b) => (
-            <div className="money-row" key={b.label}>
-              <div className="money-meta"><span>{b.label}</span><strong>{fmt(b.value)} XLM</strong></div>
-              <div className="money-rail"><div className={`money-fill ${b.cls}`} style={{ width: `${Math.round((b.value / max) * 100)}%` }} /></div>
-            </div>
-          ))}
-          <p className="muted">Production share shown at 60% of net. Sellers pick 10% to 70% when creating, locked before the first buyer pays.</p>
+        <div className={`sim-panel ${reached ? 'is-hit' : 'is-miss'}`}>
+          <div className="sim-panel-head">
+            <div><span>Outcome simulator</span><strong>Orbit Hoodie, Batch 01</strong></div>
+            <span className="unit-chip">42 XLM / unit</span>
+          </div>
+          <div className="preset-row" role="group" aria-label="Simulator presets">
+            {presets.map(([label, value]) => (
+              <button key={label} aria-pressed={units === value} className={units === value ? 'selected' : ''} onClick={() => setUnits(value)}>
+                {label}<small>{value} units</small>
+              </button>
+            ))}
+          </div>
+          <div className="sim-readout">
+            <div><strong>{units}</strong><span>units<br />preordered</span></div>
+            <p>minimum <strong>120</strong><br />maximum <strong>180</strong></p>
+          </div>
+          <label className="sim-slider-label">Drag to change the count
+            <input type="range" min={0} max={180} step={1} value={units} onChange={(e) => setUnits(Number(e.target.value))} />
+          </label>
+          <div className="sim-scale"><span>0</span><span className="scale-min">120 minimum</span><span>180 max</span></div>
+          <div className="sim-rail" aria-hidden="true">
+            <div style={{ width: `${fill}%` }} />
+            <span className="sim-tick" />
+          </div>
+          <div className="sim-zones"><span className={!reached ? 'active' : ''}>Refund zone</span><span className={reached ? 'active' : ''}>Production zone</span></div>
+          <div className="ledger">
+            {ledger.map(([label, value, cls]) => (
+              <div className={`ledger-row ${cls}`} key={label}><span>{label}</span><strong>{fmt(Number(value))} XLM</strong></div>
+            ))}
+          </div>
+          <p className="sim-verdict"><i />{reached
+            ? `Minimum reached: production can start, the rest stays locked until delivery.`
+            : `Minimum missed by ${minimum - units} units: every buyer is refunded 100%, automatically. Fee: zero.`}</p>
         </div>
       </div>
     </section>
   );
 }
 
+const journey = [
+  ['01', 'Lock together', 'Money waits in the vault. Terms never change.', mascot, 'journey-peach'],
+  ['02', 'Minimum hit? Make it', '60% releases for production.', mascotHoodie, 'journey-blue'],
+  ['03', 'Delivered, or refunded', '40% on delivery. Missed minimum: 100% back.', mascotParcel, 'journey-mint'],
+] as const;
+
+const rules = [
+  ['1', 'Fee only on success', '2.5%, paid by the seller. Miss the minimum and Vavia takes zero, so buyers get 100% back.', '2.5% · seller pays', 'rule-mint'],
+  ['2', 'Your address stays private', 'Encrypted in your browser for the seller only. The server stores ciphertext. Owner and support cannot read it. It is deleted after receipt and the dispute window.', 'Ciphertext only', 'rule-periwinkle'],
+  ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. Not even Vavia owner can move them or change locked terms.', 'Held by the contract', 'rule-lavender'],
+  ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record.', 'Your judgement call', 'rule-sand'],
+] as const;
+
+const qna = [
+  ['What is Vavia?', 'Group-preorder escrow on Stellar. Buyers lock money together, and the seller makes the product only if the minimum hits.'],
+  ['How does the refund work?', 'If the minimum misses, each buyer claims 100% of principal back. Vavia fee is zero.'],
+  ['What does Vavia charge?', '2.5% of a successful campaign, paid by the seller. Nothing on a failed campaign.'],
+  ['Is my shipping address private?', 'Yes. Your browser encrypts it for the seller only, or you choose a pickup code instead. The backend stores ciphertext, owner and support cannot read it, and it is deleted after receipt plus the dispute window.'],
+  ['Do I need a wallet?', 'Yes, Freighter on Stellar Testnet for this build. Connecting signs a login challenge for the backend when it is hosted.'],
+  ['Is Vavia a marketplace?', 'No. Sellers bring their own buyers through their own campaign link.'],
+  ['Does Vavia guarantee the creator?', 'No. Campaigns are created and run by independent creators. Only join a creator you trust, know outside Vavia, or can verify through a solid public track record.'],
+] as const;
 
 export default function Home() {
   const wallet = useWallet();
-  return (<>
-    <section className="hero">
-      <div className="hero-copy">
-        <p className="eyebrow">Group preorder escrow on Stellar</p>
-        <h1>Preorder together.<br /><em>Nobody pays alone.</em></h1>
-        <p className="lede">Fund production together. If the target fails, everyone gets their money back.</p>
-        <div className="btn-row">
-          {wallet
-            ? <button className="btn btn-primary magnetic" onClick={() => go('/seller')}>Open your dashboard</button>
-            : <WalletButton />}
-          <button className="btn magnetic" onClick={() => go('/campaign')}>Preview a campaign</button>
+  const { c, backendStatus } = useStore();
+  return (<div className="home-parity">
+    <section className="hero-band">
+      <div className="wrap hero-grid">
+        <div className="hero-copy">
+          <p className="pill-eyebrow"><i />Group preorder escrow · Stellar</p>
+          <h1>Preorder <em>together.</em><br />Or get<br /><span className="hero-highlight">100% back.</span></h1>
+          <p className="hero-lede">Your group money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
+          <div className="btn-row hero-ctas">
+            {wallet
+              ? <button className="btn btn-black" onClick={() => go('/seller')}>Open your dashboard</button>
+              : <WalletButton />}
+            <button className="btn btn-white" onClick={() => go('/campaign')}>See the campaign →</button>
+          </div>
+          <div className="sticker-stats" aria-label="Vavia terms at a glance">
+            <div className="sticker-stat s-refund"><strong>100%</strong><span>refunded if the minimum fails, zero fee</span></div>
+            <div className="sticker-stat s-split"><strong>60 / 40</strong><span>released for production, then on delivery</span></div>
+            <div className="sticker-stat s-fee"><strong>2.5%</strong><span>success fee, paid by the seller</span></div>
+          </div>
+          {backendStatus !== 'ready' && <p className="backend-strip">Backend database not hosted yet. No campaign volume is invented, and no private data is stored in your browser.</p>}
+          {backendStatus === 'ready' && !c && <p className="backend-strip">Backend connected. No campaign record exists yet.</p>}
         </div>
-        <div className="sticker-stats" aria-label="Vavia terms at a glance">
-          <div className="sticker-stat s-refund"><strong>100%</strong><span>refund if it fails</span></div>
-          <div className="sticker-stat s-split"><strong>60/40</strong><span>production, then delivery</span></div>
-          <div className="sticker-stat s-fee"><strong>2.5%</strong><span>fee, success only</span></div>
-        </div>
-      </div>
-      <div className="hero-visual">
-        <HoodieCard compact peek />
+        <div className="hero-visual"><HoodieCard compact peek /></div>
       </div>
     </section>
-    <div className="band band-sim">
+
+    <div className="ticker" aria-hidden="true"><div className="ticker-track">
+      {[0, 1].map((copy) => <span key={copy}>100% refund if the minimum misses ✦ 60 / 40 staged release ✦ 2.5% fee, seller pays ✦ Your address stays private ✦ Not a marketplace. Your link, your buyers ✦&nbsp;</span>)}
+    </div></div>
+
+    <section className="home-section journey-section">
+      <div className="wrap">
+        <div className="section-head">
+          <div><p className="pill-eyebrow">01 · How it flows</p><h2>Lock. Make. Delivered.</h2></div>
+          <p>Three steps, in order. Nothing moves before its step is due.</p>
+        </div>
+        <div className="journey-grid">
+          {journey.map(([n, title, body, image, cls]) => (
+            <article className={`journey-card ${cls}`} key={n}>
+              <div><span>{n}</span><h3>{title}</h3><p>{body}</p></div>
+              <img src={image} alt="" aria-hidden="true" />
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
     <Simulator />
-    </div>
-    <div className="band band-path">
-    <section className="section">
-      <p className="eyebrow"><span className="section-no">03</span> The path</p>
-      <h2>Four moves. No personal account in the middle.</h2>
-      <div className="path-grid">
-        {[
-          ['1', 'Seller sets terms', 'Price, variants, target, deadline. Locked at first payment.'],
-          ['2', 'Buyers lock funds', 'Money sits in the contract, not with the seller.'],
-          ['3', 'Target decides', 'Reached: production releases. Missed: full refunds.'],
-          ['4', 'Delivery closes it', 'Confirm receipt, or the review window releases the rest.'],
-        ].map(([n, t, d]) => (
-          <article className="path-card" key={n}><span className="step-n">{n}</span><h3>{t}</h3><p className="muted">{d}</p></article>
-        ))}
+
+    <section className="home-section why-section">
+      <div className="wrap why-grid">
+        <div className="why-copy">
+          <p className="plain-eyebrow"><span>03</span> Why it is safe</p>
+          <h2>Safe by contract,<br />not by promise.</h2>
+          <p>The endings you just dragged through are enforced by the Stellar contract itself. Four rules, no exceptions.</p>
+        </div>
+        <ol className="rule-list">
+          {rules.map(([n, title, body, tag, cls]) => (
+            <li className={`rule-card ${cls}`} key={n}>
+              <strong className="rule-number">{n}</strong>
+              <div><h3>{title}</h3><p>{body}</p></div>
+              <span className="rule-tag">{tag}</span>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
-    </div>
-    <div className="band band-creator">
-    <section className="section split">
-      <div>
-        <p className="eyebrow"><span className="section-no">04</span> For creators and communities</p>
-        <h2>One link. One target. Your buyers, your campaign.</h2>
-        <p className="muted">Sellers share their own campaign link with their own community. Vavia is the escrow rail and campaign tool, not a marketplace.</p>
-        <p className="muted"><strong>Know your creator first.</strong> Vavia provides the contract and tools. It does not run campaigns or vouch for creators, products, quality, production, shipping, or promises made outside Vavia. Join only if you trust the creator, know them beyond this page, or have checked a real track record on their social channels. Once production money is released, the contract cannot pull it back.</p>
-        <div className="privacy-chips">
-          <span>Address off-chain</span><span>Tracking buyer-only</span><span>Owner sees public data only</span><span>Agents read-only by default</span>
+
+    <section className="home-section qna-section">
+      <div className="wrap">
+        <div className="section-head qna-head">
+          <div>
+            <p className="pill-eyebrow">04 · Q&amp;A</p>
+            <h2>Quick answers, no fine print.</h2>
+            <button className="btn btn-white" onClick={() => go('/how')}>How it works &amp; fees →</button>
+          </div>
+          <p>Before you lock money in, or open a preorder of your own.</p>
         </div>
-        <div className="btn-row">
-          <button className="btn magnetic" onClick={() => go('/how')}>How it works</button>
-          <button className="btn magnetic" onClick={() => go('/create')}>Start your preorder</button>
+        <div className="qna-grid">
+          {qna.map(([question, answer], i) => (
+            <details className="qna-item" key={question} open={i === 0}>
+              <summary><span className="qna-number">{String(i + 1).padStart(2, '0')}</span><span>{question}</span><i aria-hidden="true">+</i></summary>
+              <p>{answer}</p>
+            </details>
+          ))}
         </div>
-      </div>
-      <div className="final-cta">
-        <p className="eyebrow">Ready when your group is</p>
-        <h3>Connect once. Set the target. Share one link.</h3>
-        <p className="muted">Your buyers lock funds in the contract. You make the product only when the target is real.</p>
-        <div className="btn-row">
-          {wallet
-            ? <button className="btn btn-primary magnetic" onClick={() => go('/seller')}>Open your dashboard</button>
-            : <WalletButton />}
-          <button className="btn magnetic" onClick={() => go('/create')}>Create a campaign</button>
-        </div>
-        <p className="muted small">Testnet first. Nothing is signed by connecting.</p>
+        {backendStatus !== 'ready' && <BackendRequired title="Campaign data waits for the backend" />}
       </div>
     </section>
-    </div>
-  </>);
+  </div>);
 }

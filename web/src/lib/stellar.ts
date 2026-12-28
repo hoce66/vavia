@@ -1,4 +1,4 @@
-import { isConnected, requestAccess, getNetworkDetails, signTransaction } from '@stellar/freighter-api';
+import { isConnected, requestAccess, getNetworkDetails, signMessage, signTransaction } from '@stellar/freighter-api';
 import {
   Address, BASE_FEE, Contract, Networks, TransactionBuilder,
   nativeToScVal, scValToNative, rpc, xdr,
@@ -114,3 +114,26 @@ export async function contractHealth(): Promise<{ liveUntilLedger: number; lates
 export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const explorerContract = `https://stellar.expert/explorer/testnet/contract/${CONTRACT_ID}`;
+
+
+function signatureBytes(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return value;
+  if (typeof value === 'string') {
+    const clean = value.trim();
+    if (/^[0-9a-fA-F]{128}$/.test(clean)) return Uint8Array.from(clean.match(/../g)!.map((x) => parseInt(x, 16)));
+    return Uint8Array.from(atob(clean), (c) => c.charCodeAt(0));
+  }
+  if (value && typeof value === 'object' && 'data' in value && Array.isArray((value as {data:unknown}).data)) {
+    return Uint8Array.from((value as {data:number[]}).data);
+  }
+  throw new Error('Freighter returned an unreadable signature.');
+}
+
+export async function signWalletMessage(message: string, address: string): Promise<{ base64: string; bytes: Uint8Array }> {
+  await assertTestnet();
+  const signed = await signMessage(message, { networkPassphrase: PASSPHRASE, address });
+  if (signed.error || !signed.signedMessage) throw new Error(signed.error?.message || 'Message signing was declined.');
+  if (signed.signerAddress && signed.signerAddress !== address) throw new Error('Freighter signed with a different wallet.');
+  const bytes = signatureBytes(signed.signedMessage);
+  return { bytes, base64: btoa(String.fromCharCode(...bytes)) };
+}

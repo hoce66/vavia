@@ -1,65 +1,64 @@
 import { useEffect, useState } from 'react';
-import { Stat } from '../components/ui';
-import { feeOf, fmt, useStore } from '../lib/state';
+import { BackendRequired, Stat } from '../components/ui';
+import { apiGet } from '../lib/api';
+import { fmt, useStore } from '../lib/state';
 import { CONTRACT_ID, explorerContract } from '../lib/config';
 import { toCsv } from '../lib/csv';
-const rows = [
-  { id: 1, title: 'Proof campaign (failed)', status: 'Failed', raised: 0.3, buyers: 3, units: 3, fee: 0, released: 0, refunded: 0.3 },
-  { id: 2, title: 'Proof campaign (completed)', status: 'Completed', raised: 0.55, buyers: 3, units: 4, fee: 0.01375, released: 0.53625, refunded: 0 },
-  { id: 3, title: 'Proof campaign (disputed)', status: 'Resolved', raised: 0.4, buyers: 2, units: 4, fee: 0.01, released: 0.39, refunded: 0 },
-];
+
+type Row = { campaign_id:number; title:string; phase:string; raised_stroops:number; buyers:number; units:number; fee_paid_stroops:number; production_paid_stroops:number; final_paid_stroops:number; refunded_stroops:number };
 export default function Owner() {
-  const { c, say } = useStore();
+  const { backendToken, backendStatus, say } = useStore();
+  const [rows, setRows] = useState<Row[]>([]);
+  const [summary, setSummary] = useState<{campaigns:number;orders:number;tickets_open:number}|null>(null);
   const [health, setHealth] = useState('Checking contract TTL…');
+  const [error, setError] = useState('');
   useEffect(() => {
-    import('../lib/stellar').then((m) => m.contractHealth()).then((h) => setHealth(`Instance live until ledger ${fmt(h.liveUntilLedger)} · latest ${fmt(h.latestLedger)} · keeper extends before expiry`))
-      .catch(() => setHealth('Contract health check unavailable right now. No data was changed.'));
+    import('../lib/stellar').then((m) => m.contractHealth()).then((h) => setHealth(`Instance live until ledger ${fmt(h.liveUntilLedger)} · latest ${fmt(h.latestLedger)}`))
+      .catch(() => setHealth('Contract health check unavailable right now.'));
   }, []);
+  useEffect(() => {
+    if (!backendToken) return;
+    Promise.all([apiGet('/owner/summary', backendToken), apiGet('/owner/campaigns', backendToken)])
+      .then(([s, c]) => { setSummary(s); setRows(c.campaigns || []); })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Owner backend data unavailable.'));
+  }, [backendToken]);
+  if (backendStatus !== 'ready' || !backendToken) return (
+    <section className="section"><p className="eyebrow">Owner console</p><h1 className="page-title">See public aggregates. Touch nothing.</h1><BackendRequired title="Owner backend login required" /></section>
+  );
+  const xlm = (v:number) => fmt(v / 10_000_000);
   const exportReport = () => {
-    const csv = [['id','title','status','raised_xlm','buyers','units','fee_xlm','released_xlm','refunded_xlm'],
-      ...rows.map((r) => [r.id, r.title, r.status, r.raised, r.buyers, r.units, r.fee, r.released, r.refunded])];
-    const csvText = toCsv(csv);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csvText], { type: 'text/csv' }));
-    a.download = 'vavia-owner-report.csv'; a.click(); URL.revokeObjectURL(a.href);
-    say('Owner report exported. Public money data only, no personal data.');
+    const csv = [['id','title','status','raised_xlm','buyers','units','fee_paid_xlm','released_xlm','refunded_xlm'],
+      ...rows.map((r) => [r.campaign_id,r.title,r.phase,r.raised_stroops/10_000_000,r.buyers,r.units,r.fee_paid_stroops/10_000_000,(r.production_paid_stroops+r.final_paid_stroops)/10_000_000,r.refunded_stroops/10_000_000])];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toCsv(csv)], { type: 'text/csv' }));
+    a.download = 'vavia-owner-aggregate.csv'; a.click(); URL.revokeObjectURL(a.href);
+    say('Owner aggregate exported. No personal data.');
   };
-  return (<section className="section">
-    <p className="eyebrow">Owner console · read-only</p><h1 className="page-title">See everything public. Touch nothing.</h1>
-    <p className="muted">This console cannot move funds or edit campaigns, and it does not display buyer phone numbers, surveys, or tracking. Buyer wallet addresses and amounts are public on Stellar. There is no admin function in the contract.</p>
-    <div className="stats">
-      <Stat label="Campaigns" value={String(rows.length + 1)} />
-      <Stat label="Demo raised" value={`${fmt(c.raised)} XLM`} />
-      <Stat label="Fee accrued (demo)" value={`${fmt(feeOf(c.raised))} XLM`} />
-      <Stat label="Fee paid (demo)" value={`${fmt(c.feePaid)} XLM`} />
-      <Stat label="Released (demo)" value={`${fmt(c.productionPaid + c.finalPaid)} XLM`} />
-      <Stat label="Refunded (demo)" value={`${fmt(c.refunded)} XLM`} />
-      <Stat label="Dispute queue" value={c.phase === 'disputed' ? '1 open' : '0 open'} />
-      <Stat label="MCP / CLI" value="24 tools · read-only default" />
-    </div>
-    <div className="panel">
-      <h3>Proof campaigns on testnet (not a live index)</h3>
-      <p className="muted">Rows below are the recorded testnet proof campaigns plus the browser demo. A production owner index reads every public campaign from chain events; this page never invents live totals.</p>
-      <div className="table-wrap"><table>
-        <thead><tr><th>ID</th><th>Campaign</th><th>Status</th><th>Raised</th><th>Buyers</th><th>Units</th><th>Fee</th><th>Released</th><th>Refunded</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.id}><td>{r.id}</td><td>{r.title}</td><td>{r.status}</td><td>{r.raised} XLM</td><td>{r.buyers}</td><td>{r.units}</td><td>{r.fee} XLM</td><td>{r.released} XLM</td><td>{r.refunded} XLM</td></tr>)}</tbody>
-      </table></div>
-      <div className="btn-row">
-        <button className="btn btn-primary" onClick={exportReport}>Export owner report</button>
-        <a className="btn" href={explorerContract} target="_blank" rel="noreferrer">Contract on explorer</a>
+  return (
+    <section className="section">
+      <p className="eyebrow">Owner console · read-only · backend database</p>
+      <h1 className="page-title">See everything public. Touch nothing.</h1>
+      <p className="muted">Owner cannot move funds, edit campaigns, or read buyer names, addresses, phone numbers, surveys, pickup codes, or tracking. Survey ciphertext is seller-browser only.</p>
+      {error && <p className="warn-box">{error}</p>}
+      <div className="stats">
+        <Stat label="Campaigns" value={String(summary?.campaigns ?? rows.length)} />
+        <Stat label="Orders" value={String(summary?.orders ?? 0)} />
+        <Stat label="Open tickets" value={String(summary?.tickets_open ?? 0)} />
+        <Stat label="Private data" value="Not available to owner" />
       </div>
-      <p className="muted">Contract {CONTRACT_ID}</p>
-      <p className="muted">Health: {health}</p>
-    </div>
-    <div className="split">
-      <div className="panel"><h3>Data boundaries</h3>
-        <div className="row"><span>Public</span><strong>Targets, raised, status, fees, releases</strong></div>
-        <div className="row"><span>Seller only</span><strong>Order surveys for fulfillment</strong></div>
-        <div className="row"><span>Buyer only</span><strong>Own receipt and tracking</strong></div>
-        <div className="row"><span>Owner</span><strong>Public aggregates, read-only</strong></div>
+      <div className="panel">
+        <h3>Backend campaign aggregates</h3>
+        <div className="table-wrap"><table>
+          <thead><tr><th>ID</th><th>Campaign</th><th>Status</th><th>Raised</th><th>Buyers</th><th>Units</th><th>Fee paid</th><th>Released</th><th>Refunded</th></tr></thead>
+          <tbody>{rows.map((r) => <tr key={r.campaign_id}><td>{r.campaign_id}</td><td>{r.title}</td><td>{r.phase}</td><td>{xlm(r.raised_stroops)} XLM</td><td>{r.buyers}</td><td>{r.units}</td><td>{xlm(r.fee_paid_stroops)} XLM</td><td>{xlm(r.production_paid_stroops+r.final_paid_stroops)} XLM</td><td>{xlm(r.refunded_stroops)} XLM</td></tr>)}</tbody>
+        </table></div>
+        <div className="btn-row">
+          <button className="btn btn-primary" onClick={exportReport}>Export aggregate report</button>
+          <a className="btn" href={explorerContract} target="_blank" rel="noreferrer">Contract on explorer</a>
+        </div>
+        <p className="muted">Contract {CONTRACT_ID}</p>
+        <p className="muted">Health: {health}</p>
+        <p className="muted">After receipt and dispute window, private rows are deleted. Anonymous aggregate proof keeps buyer count, volume, transaction hashes, and timestamp only.</p>
       </div>
-      <div className="panel"><h3>Never here</h3>
-        <p className="muted">No buyer names, addresses, phone numbers, survey contents, or tracking numbers. No fund movement, no campaign edits, no private keys.</p>
-      </div>
-    </div>
-  </section>);
+    </section>
+  );
 }

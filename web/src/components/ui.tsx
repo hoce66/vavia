@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { hoodie, mascot, mascotCelebrate, mascotGuard, mascotHoodie, mascotParcel, mascotPeek, wordmark } from '../assets/images';
-import { fmt, useStore } from '../lib/state';
+import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
+import { apiConfigured } from '../lib/api';
 import { shortAddress, explorerTx } from '../lib/config';
 import type { LiveAction, WalletState } from '../lib/stellar';
 
@@ -38,13 +39,27 @@ function setWalletGlobal(w: WalletState) {
 export function WalletButton() {
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
-  const { say } = useStore();
+  const { say, setBackendToken, refresh } = useStore();
   return (
     <button className="btn btn-wallet" disabled={busy} onClick={async () => {
       if (wallet) { say(`Connected on testnet: ${wallet.address}`); return; }
       setBusy(true);
-      try { const { connectWallet } = await import('../lib/stellar'); const w = await connectWallet(); setWalletGlobal(w); say('Freighter connected on Stellar Testnet.'); go('/seller'); }
-      catch (e) { say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
+      try {
+        const stellar = await import('../lib/stellar');
+        const w = await stellar.connectWallet();
+        if (!w) throw new Error('Wallet connection failed.');
+        setWalletGlobal(w);
+        if (apiConfigured) {
+          const token = await backendLogin(w.address, async (message) => (await stellar.signWalletMessage(message, w.address)).base64);
+          setBackendToken(token); // memory only
+          say('Freighter and backend database connected. Session stays in memory only.');
+        } else {
+          setBackendToken('');
+          say('Freighter connected. Backend database is not hosted yet, so private data cannot be saved here.');
+        }
+        await refresh();
+        go('/seller');
+      } catch (e) { setWalletGlobal(null); setBackendToken(''); say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
       {busy ? 'Connecting…' : wallet ? shortAddress(wallet.address) : 'Connect Freighter'}
@@ -53,8 +68,8 @@ export function WalletButton() {
 }
 export const currentWallet = () => walletCache;
 export function DisconnectButton() {
-  const { say } = useStore();
-  return <button className="btn btn-disconnect" onClick={() => { setWalletGlobal(null); say('Disconnected. Back to the public homepage.'); go('/'); }}>Disconnect</button>;
+  const { say, setBackendToken } = useStore();
+  return <button className="btn btn-disconnect" onClick={() => { setWalletGlobal(null); setBackendToken(''); say('Disconnected. Back to the public homepage.'); go('/'); }}>Disconnect</button>;
 }
 
 export function Guard({ title, children }: { title: string; children: ReactNode }) {
@@ -75,7 +90,7 @@ export function Guard({ title, children }: { title: string; children: ReactNode 
 }
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { toast } = useStore();
+  const { toast, backendStatus } = useStore();
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const dashboard = Boolean(wallet) && route !== '/' && route !== '/how';
@@ -121,34 +136,60 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <footer className="footer">
         <img src={wordmark} alt="Vavia" className="footer-mark" />
         <p>Group preorder escrow on Stellar testnet. Sellers bring their own buyers. Not a marketplace, not a token presale.</p>
-        <p className="muted">Demo data stays in this browser. Live actions sign only on Stellar Testnet with Freighter.</p>
+        <p className="muted">{backendStatus === 'ready' ? 'Campaign and private order data come from the backend database. Addresses are encrypted in the buyer browser for the seller only.' : 'Backend database is not hosted for this static page yet. Campaign data, surveys, tracking, and tickets are not stored in your browser.'} Live actions sign only on Stellar Testnet with Freighter.</p>
       </footer>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
 }
 
-export function Progress() {
+export function BackendRequired({ title = 'Backend database required' }: { title?: string }) {
+  const { backendStatus } = useStore();
+  return (
+    <section className="panel backend-required">
+      <p className="eyebrow">No local demo data</p>
+      <h3>{title}</h3>
+      <p className="muted">
+        {backendStatus === 'unconfigured'
+          ? 'The backend database is not hosted for this static page yet. Nothing is saved in localStorage, sessionStorage, IndexedDB, or a browser demo.'
+          : backendStatus === 'unreachable'
+            ? 'The backend database is configured but unreachable right now. Private data was not saved in your browser.'
+            : backendStatus === 'loading'
+              ? 'Loading campaign data from the backend database.'
+              : 'The backend database has no campaign record yet. Create the on-chain campaign, then register its metadata with the backend.'}
+      </p>
+    </section>
+  );
+}
+
+export function Progress({ campaign }: { campaign?: Campaign }) {
   const { c } = useStore();
-  const pct = Math.min(100, Math.round((c.raised / c.softFunds) * 100));
+  const data = campaign || c;
+  if (!data) return null;
+  const pctOfMinimum = data.softUnits ? Math.min(100, Math.round((data.units / data.softUnits) * 100)) : 0;
+  const fill = data.hardUnits ? Math.min(100, (data.units / data.hardUnits) * 100) : 0;
+  const marker = data.hardUnits ? Math.min(100, (data.softUnits / data.hardUnits) * 100) : 0;
   return (
     <div className="progress-wrap">
       <div className="progress-meta">
-        <strong>{fmt(c.raised)} XLM</strong><span>{pct}% of soft cap</span>
+        <strong>{data.units}/{data.softUnits} units</strong><span>{pctOfMinimum}% of minimum</span>
       </div>
-      <div className="rail" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="rail-fill" style={{ width: `${pct}%` }} />
+      <div className="rail volume-rail" role="progressbar" aria-valuenow={data.units} aria-valuemin={0} aria-valuemax={data.hardUnits}>
+        <div className="rail-fill" style={{ width: `${fill}%` }} />
+        <span className="rail-marker" style={{ left: `${marker}%` }} aria-hidden="true" />
       </div>
       <div className="progress-sub">
-        <span>{c.units} / {c.softUnits} units</span><span>{c.buyers} buyers</span><span>{c.deadlineDays} days left</span>
+        <span>{data.buyers} buyers</span><span>{fmt(data.raised)} XLM locked</span><span>cap {data.hardUnits}</span><span>{data.deadlineDays} days left</span>
       </div>
     </div>
   );
 }
 
 export function HoodieCard({ compact = false, peek = false }: { compact?: boolean; peek?: boolean }) {
-  const { c } = useStore();
+  const { c, backendStatus } = useStore();
   const [tilt, setTilt] = useState('');
+  const [colour, setColour] = useState(1);
+  const colours = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
   return (
     <article className={`hoodie-card ${compact ? 'compact' : ''}`}
       onMouseMove={(e) => {
@@ -159,19 +200,34 @@ export function HoodieCard({ compact = false, peek = false }: { compact?: boolea
       }}
       onMouseLeave={() => setTilt('')}>
       <div className="hoodie-visual" style={{ transform: tilt }}>
-        <img src={hoodie} alt="Bone cream community hoodie with a small orange V mark" />
-                      </div>
+        <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
+        <span className="chip chip-live">{c ? 'Backend database' : 'Backend not hosted'}</span>
+        {c && (
+          <div className="hoodie-overlay">
+            <div className="hoodie-overlay-top"><strong>{c.title}</strong><span>{c.variants[0]?.price ?? 0} XLM</span></div>
+            <Progress campaign={c} />
+            <div className="colour-row"><span>{colours[colour][0]}</span>
+              <span className="colour-dots">{colours.map(([name, hex], i) => (
+                <button key={name} aria-label={name} aria-pressed={colour === i} className={colour === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColour(i)} />
+              ))}</span>
+            </div>
+          </div>
+        )}
+      </div>
       {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
       <div className="hoodie-body">
-        <p className="eyebrow">{c.seller}</p>
-        <h3>{c.title}</h3>
-        <p className="muted">Heavyweight fleece, sizes S to XXL. Produced only if the group target is reached.</p>
-        <div className="card-facts">
-          <span>From {Math.min(...c.variants.map((v) => v.price))} XLM</span>
-          <span>{c.deadlineDays} days left</span>
-          <span>{c.variants.reduce((a, v) => a + v.quota - v.claimed, 0)} left of {c.variants.reduce((a, v) => a + v.quota, 0)}</span>
-        </div>
-        <Progress />
+        {c ? (<>
+          <p className="eyebrow">Creator wallet {shortAddress(c.seller)}</p>
+          <h3>{c.title}</h3>
+          <p className="muted">{c.description || 'Produced only if the group target is reached.'}</p>
+          <div className="card-facts">
+            <span>{c.units} already preordered</span><span>{c.buyers} buyers</span><span>{fmt(c.raised)} XLM locked</span>
+          </div>
+        </>) : (<>
+          <p className="eyebrow">Campaign data source</p>
+          <h3>{backendStatus === 'ready' ? 'No campaign in the database yet' : 'Backend database not hosted yet'}</h3>
+          <p className="muted">Volume, buyers, and locked funds appear here only when the backend database returns them. This page does not invent or store campaign data in your browser.</p>
+        </>)}
       </div>
     </article>
   );
