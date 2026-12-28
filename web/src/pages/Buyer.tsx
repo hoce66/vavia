@@ -26,7 +26,7 @@ export default function Buyer() {
         </div>
       </div>
       <form className="panel" onSubmit={(e) => { e.preventDefault(); saveSurvey(); }}>
-        <div className="survey-head"><Mascot pose="parcel" className="mini" /><div><h3>Address survey</h3><p className="muted">Private and off-chain. Demo only: stays in this tab, never sent, never on-chain.</p></div></div>
+        <div className="survey-head"><div><h3>Address survey</h3><p className="muted">Private and off-chain. Demo only: stays in this tab, never sent, never on-chain.</p></div></div>
         <div className="form-grid">
           <label>Name<input autoComplete="name" value={form.name} onChange={(e) => set('name', e.target.value)} /></label>
           <label>Phone<input autoComplete="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></label>

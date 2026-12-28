@@ -59,7 +59,7 @@ export function Guard({ title, children }: { title: string; children: ReactNode 
   return (
     <section className="section guard">
       <div className="guard-card">
-        <Mascot pose="parcel" className="guard-mascot" />
+        <Mascot pose="hoodie" className="guard-mascot" />
         <p className="eyebrow">Connect to continue</p>
         <h1 className="page-title">{title}</h1>
         <p className="muted">The homepage is public. Dashboards and actions open only after Freighter connects on Stellar Testnet. No keys ever touch this page.</p>

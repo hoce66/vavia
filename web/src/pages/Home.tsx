@@ -37,7 +37,6 @@ function Simulator() {
           <div className="rail" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
             <div className="rail-fill" style={{ width: `${pct}%` }} />
           </div>
-          {reached && <Mascot pose="celebrate" className="sim-mascot" />}
           <p className={reached ? 'receipt' : 'warn-box'}>
             {reached
               ? `Target reached: ${fmt(raised)} XLM unlocks in stages.`
@@ -92,7 +91,7 @@ export default function Home() {
           <span className="muted">81 / 65 units · target passed</span>
         </div>
         <div className="breakout-mascot" style={{ transform: `translate(${par.x}px, ${par.y}px)` }}>
-          <Mascot pose="guard" />
+          <Mascot pose="hoodie" />
         </div>
         <span className="float-chip fc1">Target locked</span>
         <span className="float-chip fc2">Refund ready</span>
