@@ -67,7 +67,7 @@ export default function Home() {
       <div className="hero-copy">
         <p className="eyebrow">Group preorder escrow on Stellar</p>
         <h1>Preorder together.<br /><em>Nobody pays alone.</em></h1>
-        <p className="lede">Buyers fund production together. Money stays locked until the target is met, then releases in stages. Miss the target, everyone is refunded in full.</p>
+        <p className="lede">Fund production together. If the target fails, everyone gets their money back.</p>
         <div className="btn-row">
           {wallet
             ? <button className="btn btn-primary magnetic" onClick={() => go('/seller')}>Open your dashboard</button>
@@ -97,9 +97,6 @@ export default function Home() {
         <span className="float-chip fc2">Refund ready</span>
       </div>
     </section>
-    <div className="ticker" aria-hidden="true">
-      <div className="ticker-track">{[...ticker, ...ticker].map((t, i) => <span key={i}>{t}</span>)}</div>
-    </div>
     <div className="band">
     <Simulator />
     <section className="section">
