@@ -249,6 +249,22 @@ def build_tx(source_public, fn, args, cid):
             .set_timeout(300).build())
 
 
+def _assert_prepared_matches(original, prepared, label):
+    """Refuse to sign if RPC prepare changed the intended operation."""
+    def fingerprint(tx):
+        ops = tx.transaction.operations
+        if len(ops) != 1:
+            raise PreorderError(f"{label}: prepared transaction must contain exactly one operation")
+        op = ops[0]
+        body = op.to_xdr_object().body
+        # Auth entries are added by prepare; the operation body is the intent.
+        return (tx.transaction.source.account_id, body.to_xdr())
+    if fingerprint(original) != fingerprint(prepared):
+        raise PreorderError(
+            f"{label}: prepared transaction does not match the intended "
+            "source and operation; refusing to sign")
+
+
 def invoke(signer, fn, args, cid=None):
     """Submit a contract call; return (tx_hash, native return value).
 
@@ -257,9 +273,10 @@ def invoke(signer, fn, args, cid=None):
     """
     cid = contract_id(cid)
     for attempt in range(12):
-        tx = build_tx(signer.public_key, fn, args, cid)
+        intended = build_tx(signer.public_key, fn, args, cid)
         try:
-            tx = server().prepare_transaction(tx)
+            tx = server().prepare_transaction(intended)
+            _assert_prepared_matches(intended, tx, fn)
             break
         except Exception as exc:
             if "queue full" in str(exc) or "retry" in str(exc).lower():
@@ -1132,8 +1149,12 @@ def _submit_footprint_op(signer, operation, footprint, label,
             footprint=footprint, instructions=Uint32(0),
             disk_read_bytes=Uint32(0), write_bytes=Uint32(0)),
         resource_fee=Int64(0))
+    intended = tx
     try:
-        tx = server().prepare_transaction(tx)
+        tx = server().prepare_transaction(intended)
+        _assert_prepared_matches(intended, tx, label)
+    except PreorderError:
+        raise
     except Exception as exc:
         raise PreorderError(
             f"{label} rejected in simulation: {exc}") from exc
@@ -1289,11 +1310,11 @@ TOOLS = [
          "campaign_id": {"type": "integer"}},
          "required": ["campaign_id"]}},
     {"name": "vavia_preorder_ship",
-     "description": "Seller marks shipment with a shipment hash, starting the buyer review window.",
+     "description": "Seller marks shipment with a locally computed salted shipment hash, starting the buyer review window. Never pass a bare tracking number.",
      "inputSchema": {"type": "object", "properties": {
          "campaign_id": {"type": "integer"},
-         "shipment": {"type": "string"}},
-         "required": ["campaign_id", "shipment"]}},
+         "shipment_hash": {"type": "string"}},
+         "required": ["campaign_id", "shipment_hash"]}},
     {"name": "vavia_preorder_confirm",
      "description": "Buyer confirms receipt; when every unit is confirmed the locked remainder releases to the seller.",
      "inputSchema": {"type": "object", "properties": {
@@ -1428,16 +1449,38 @@ def mcp_call(name, args):
             "MCP signing is disabled by default (read-only/prepare "
             "mode). The operator must set VAVIA_MCP_ALLOW_SIGNING=1 "
             "to enable signing tools.")
-    if action == "contribute":
-        cap = int(os.environ.get("VAVIA_MCP_MAX_QTY", "10"))
-        if int(args.get("qty", 0)) > cap:
-            raise PreorderError(
-                f"contribute qty exceeds operator cap VAVIA_MCP_MAX_QTY={cap}")
-    allow = os.environ.get("VAVIA_MCP_CAMPAIGN_ALLOWLIST", "")
-    if allow and "campaign_id" in args:
+    if action == "create" and os.environ.get("VAVIA_MCP_ALLOW_CREATE") != "1":
+        raise PreorderError("MCP create needs separate operator opt-in VAVIA_MCP_ALLOW_CREATE=1")
+    if action == "extend-ttl" and os.environ.get("VAVIA_MCP_ALLOW_EXTEND_TTL") != "1":
+        raise PreorderError("MCP extend-ttl needs separate operator opt-in VAVIA_MCP_ALLOW_EXTEND_TTL=1")
+    if action == "resolve" and os.environ.get("VAVIA_MCP_ALLOW_RESOLVE") != "1":
+        raise PreorderError("MCP resolve needs separate arbiter opt-in VAVIA_MCP_ALLOW_RESOLVE=1")
+    if "campaign_id" in args:
+        allow = os.environ.get("VAVIA_MCP_CAMPAIGN_ALLOWLIST", "")
+        if not allow:
+            raise PreorderError("MCP signing requires VAVIA_MCP_CAMPAIGN_ALLOWLIST")
         allowed = {int(x) for x in allow.split(",") if x.strip()}
         if int(args["campaign_id"]) not in allowed:
             raise PreorderError("campaign_id is not in the operator allowlist")
+    if action == "contribute":
+        cap = int(os.environ.get("VAVIA_MCP_MAX_QTY", "10"))
+        qty = int(args.get("qty", 0))
+        if qty > cap:
+            raise PreorderError(
+                f"contribute qty exceeds operator cap VAVIA_MCP_MAX_QTY={cap}")
+        value_cap = int(os.environ.get("VAVIA_MCP_MAX_VALUE_STROOPS", "100000000"))
+        if value_cap <= 0:
+            raise PreorderError("VAVIA_MCP_MAX_VALUE_STROOPS must be positive")
+        campaign = op_status(args["campaign_id"])["campaign"]
+        variant_id = int(args.get("variant_id", 0))
+        variants = campaign.get("variants") or []
+        if variant_id < 0 or variant_id >= len(variants):
+            raise PreorderError("variant_id is not in the live campaign")
+        value = int(variants[variant_id]["price_stroops"]) * qty
+        if value > value_cap:
+            raise PreorderError(
+                f"contribute value {value} stroops exceeds operator cap "
+                f"VAVIA_MCP_MAX_VALUE_STROOPS={value_cap}")
     if action == "dispute":
         role = args.get("role", "buyer")
         if role not in ("buyer", "seller"):
@@ -1485,7 +1528,7 @@ def mcp_call(name, args):
             hash_arg(text=args["update"], label="update"))
     if action == "ship":
         return op_ship(signer, args["campaign_id"],
-                       hash_arg(text=args["shipment"], label="shipment"))
+                       hash_arg(hex_value=args["shipment_hash"], label="shipment"))
     if action == "resolve":
         return op_resolve(signer, args["campaign_id"], args["seller_bps"])
     if action in ("finalize-failed", "release-final",
@@ -1594,8 +1637,8 @@ def main(argv=None):
     p = sub.add_parser("ship")
     signer_args(p)
     p.add_argument("--id", type=int, required=True)
-    p.add_argument("--shipment")
-    p.add_argument("--shipment-hash")
+    p.add_argument("--shipment-hash", required=True,
+                   help="64 hex salted shipment hash computed locally")
 
     p = sub.add_parser("resolve")
     signer_args(p)
@@ -1703,11 +1746,15 @@ def main(argv=None):
                     fields.append("private_survey")
                 writer = _csv.DictWriter(buf, fieldnames=fields)
                 writer.writeheader()
+                def csv_cell(value):
+                    text = json.dumps(value) if isinstance(
+                        value, (list, dict)) else value
+                    if isinstance(text, str) and text.lstrip()[:1] in (
+                            "=", "+", "-", "@", "|", "%", "\t", "\r"):
+                        return "'" + text
+                    return text
                 for row in out["orders"]:
-                    writer.writerow({
-                        k: json.dumps(row[k]) if isinstance(
-                            row.get(k), (list, dict)) else row.get(k)
-                        for k in fields})
+                    writer.writerow({k: csv_cell(row.get(k)) for k in fields})
                 print(buf.getvalue(), end="")
                 return
         else:
@@ -1785,8 +1832,8 @@ def main(argv=None):
                     hash_arg(args.update, args.update_hash, "update"))
             elif args.cmd == "ship":
                 out = op_ship(signer, args.id,
-                              hash_arg(args.shipment, args.shipment_hash,
-                                       "shipment"))
+                              hash_arg(hex_value=args.shipment_hash,
+                                       label="shipment"))
             elif args.cmd == "resolve":
                 out = op_resolve(signer, args.id, args.seller_bps)
             elif args.cmd == "extend-ttl":

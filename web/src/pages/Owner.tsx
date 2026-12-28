@@ -25,7 +25,7 @@ export default function Owner() {
   };
   return (<section className="section">
     <p className="eyebrow">Owner console · read-only</p><h1 className="page-title">See everything public. Touch nothing.</h1>
-    <p className="muted">The owner cannot move funds, edit campaigns, or read buyer addresses, phone numbers, surveys, or tracking. There is no admin function in the contract.</p>
+    <p className="muted">This console cannot move funds or edit campaigns, and it does not display buyer phone numbers, surveys, or tracking. Buyer wallet addresses and amounts are public on Stellar. There is no admin function in the contract.</p>
     <div className="stats">
       <Stat label="Campaigns" value={String(rows.length + 1)} />
       <Stat label="Demo raised" value={`${fmt(c.raised)} XLM`} />

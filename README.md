@@ -16,7 +16,7 @@ Vavia charges **2.5 percent of a successful campaign**, paid by the seller from 
 
 ## How it works
 
-1. The seller creates a campaign. Variant prices and stock, soft cap in units and funds, hard cap, deadline, production share, seller, supplier production payee, arbiter, and terms hash are recorded. The 2.5 percent fee recipient is the official Vavia address locked in the contract constructor at deployment; sellers cannot choose or redirect it in the contract.
+1. The seller creates a campaign. Variant prices and stock, soft cap in units and funds, hard cap, deadline, production share, seller, supplier production payee, arbiter, and terms hash are recorded. The 2.5 percent fee recipient is the fee recipient locked in the contract constructor at deployment; sellers cannot choose or redirect it in the contract.
 2. Buyers contribute variant units before the deadline. Contributions are locked in the contract, capped per variant and by the campaign hard cap, and can be cancelled before the soft cap is met.
 3. After the deadline, a failed campaign opens full principal refunds. A successful campaign releases the production share of the net payout and the 2.5 percent fee.
 4. The seller records production updates and a private tracking commitment per buyer. Buyers confirm receipt, or the final release opens after the review window.
@@ -32,7 +32,7 @@ Explorer: https://stellar.expert/explorer/testnet/contract/CBOCI2GLXU7HOAK4JBYYB
 
 Wasm hash: `82d867100ea60eb36b2a74cecbfcc559f39c6e3d1f5d208834f5a3fd5c194bb3`
 
-Upload transaction: `37ea1dfcf7c0a994e9da63665a7285a4537f1cb99934df53abeadff62ef4c3b4`. Deploy transaction: `df5539c5ab1db91bdc83ba3599c88e5ffcb76ed13033b4a48e08728703bcd8f2`. The constructor locks both the token and the official fee recipient.
+Upload transaction: `37ea1dfcf7c0a994e9da63665a7285a4537f1cb99934df53abeadff62ef4c3b4`. Deploy transaction: `df5539c5ab1db91bdc83ba3599c88e5ffcb76ed13033b4a48e08728703bcd8f2`. The constructor locks both the token and the locked fee recipient.
 
 The proof run used the Stellar testnet XLM SAC. The contract token is set by constructor, so the same design can bind a standard Stellar token that behaves like a SAC; fee-on-transfer, rebasing, pausable, or blacklist tokens are not supported.
 
@@ -104,7 +104,7 @@ proof contract. The Stellar SDK loads lazily, only for wallet actions.
 
 ## CLI and MCP
 
-`scripts/preorder.py` provides a JSON CLI and MCP stdio server with 24 campaign tools: status, dashboard, receipt, order export, prepare, create, contribute, cancel contribution, survey, production update, refund, production release, shipment, per-buyer shipment, confirmation, final release, dispute, resolution, dispute-share claims, cancel, finalize failed, dispute timeout, ship timeout, and TTL extension. Signer keys come from protected key files or environment variable names. Secrets are never accepted as MCP tool arguments, and malformed secrets fail with a generic error. MCP is read-only and prepare-only by default: signing tools refuse until the operator sets VAVIA_MCP_ALLOW_SIGNING=1, with optional VAVIA_MCP_MAX_QTY and VAVIA_MCP_CAMPAIGN_ALLOWLIST limits. Read-only tools never open key files; set a public VAVIA_SOURCE.
+`scripts/preorder.py` provides a JSON CLI and MCP stdio server with 24 campaign tools: status, dashboard, receipt, order export, prepare, create, contribute, cancel contribution, survey, production update, refund, production release, shipment, per-buyer shipment, confirmation, final release, dispute, resolution, dispute-share claims, cancel, finalize failed, dispute timeout, ship timeout, and TTL extension. Signer keys come from protected key files or environment variable names. Secrets are never accepted as MCP tool arguments, and malformed secrets fail with a generic error. MCP is read-only and prepare-only by default: signing tools refuse until the operator sets VAVIA_MCP_ALLOW_SIGNING=1 and a required VAVIA_MCP_CAMPAIGN_ALLOWLIST, with quantity and value caps. Create, extend-ttl, and resolve each need a separate opt-in. Read-only tools never open key files; set a public VAVIA_SOURCE.
 
 ```sh
 .venv-demo/bin/python scripts/preorder_mcp.py

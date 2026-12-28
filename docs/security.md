@@ -14,7 +14,7 @@ copy, a compromised dependency, and anyone reading public chain data
 to profile buyers.
 
 ## Controls in place
-- Contract: immutable terms, no admin function, official fee recipient locked
+- Contract: immutable terms, no admin function, locked fee recipient locked
   in the constructor at deployment; sellers cannot choose or change it, seller/arbiter/fee/supplier must differ and cannot buy,
   soft cap in units and funds, hard caps, bounded production share
   (10-70%), review and ship windows, staged release, pull refunds,
@@ -37,9 +37,10 @@ to profile buyers.
   Freighter wallet.
 - MCP/CLI: read-only and prepare tools never open key files and need
   a public VAVIA_SOURCE. MCP signing tools are disabled by default;
-  the operator must set VAVIA_MCP_ALLOW_SIGNING=1, and can cap
-  quantity (VAVIA_MCP_MAX_QTY) and allowlist campaigns
-  (VAVIA_MCP_CAMPAIGN_ALLOWLIST). Malformed secrets produce a generic
+  the operator must set VAVIA_MCP_ALLOW_SIGNING=1, allowlist campaigns
+  (VAVIA_MCP_CAMPAIGN_ALLOWLIST, required), and cap quantity and value
+  (VAVIA_MCP_MAX_QTY, VAVIA_MCP_MAX_VALUE_STROOPS). Create, extend-ttl,
+  and resolve each need a separate opt-in. Malformed secrets produce a generic
   error that never echoes the input.
 - Owner console: read-only public aggregates. No fund movement, no
   campaign edits, no personal data.

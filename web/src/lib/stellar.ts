@@ -67,9 +67,13 @@ export async function invokeLive(
   }
   const signed = await signTransaction(prepared.toXDR(), { networkPassphrase: PASSPHRASE, address });
   if (signed.error) throw new Error(signed.error.message || 'Signing was declined. Nothing was submitted.');
-  const sent = await server.sendTransaction(
-    TransactionBuilder.fromXDR(signed.signedTxXdr, PASSPHRASE),
-  );
+  const signedTx = TransactionBuilder.fromXDR(signed.signedTxXdr, PASSPHRASE);
+  if ('innerTransaction' in signedTx || signedTx.source !== prepared.source || signedTx.operations.length !== 1
+      || JSON.stringify(signedTx.operations[0]) !== JSON.stringify(prepared.operations[0])
+      || Number(signedTx.fee) > MAX_FEE_STROOPS) {
+    throw new Error('Signed transaction does not match the reviewed transaction. Nothing was submitted.');
+  }
+  const sent = await server.sendTransaction(signedTx);
   if (sent.status === 'ERROR') throw new Error('The network rejected the transaction. Nothing was settled.');
   for (let i = 0; i < 30; i += 1) {
     const got = await server.getTransaction(sent.hash);

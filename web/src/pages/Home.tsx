@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { HoodieCard, Mascot, WalletButton, go, useWallet } from '../components/ui';
+import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
 import { feeOf, fmt, productionOf } from '../lib/state';
 
 function Simulator() {
@@ -21,7 +21,7 @@ function Simulator() {
   const max = Math.max(raised, 1);
   return (
     <section className="section">
-      <p className="eyebrow">Try it · no wallet needed</p>
+      <p className="eyebrow"><span className="section-no">02</span> Try it, no wallet needed</p>
       <h2>Move the sliders. Watch the money.</h2>
       <div className="split">
         <div className="panel sim">
@@ -57,11 +57,9 @@ function Simulator() {
   );
 }
 
-const ticker = ['Target locked', '100% refund if it fails', 'Fee 2.5% success only', 'Address never on-chain', 'No admin can move funds', 'Staged release', 'Arbiter for the remainder'];
 
 export default function Home() {
   const wallet = useWallet();
-  const [par, setPar] = useState({ x: 0, y: 0 });
   return (<>
     <section className="hero">
       <div className="hero-copy">
@@ -74,33 +72,22 @@ export default function Home() {
             : <WalletButton />}
           <button className="btn magnetic" onClick={() => go('/campaign')}>Preview a campaign</button>
         </div>
-        <div className="proof-row">
-          <span>2.5% fee, success only</span><span>100% refund if it fails</span><span>No admin can move funds</span>
+        <div className="sticker-stats" aria-label="Vavia terms at a glance">
+          <div className="sticker-stat s-refund"><strong>100%</strong><span>refund if it fails</span></div>
+          <div className="sticker-stat s-split"><strong>60/40</strong><span>production, then delivery</span></div>
+          <div className="sticker-stat s-fee"><strong>2.5%</strong><span>fee, success only</span></div>
         </div>
       </div>
-      <div className="hero-visual breakout-zone"
-        onMouseMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          setPar({ x: ((e.clientX - r.left) / r.width - 0.5) * 14, y: ((e.clientY - r.top) / r.height - 0.5) * 10 });
-        }}
-        onMouseLeave={() => setPar({ x: 0, y: 0 })}>
-        <div className="hero-card" style={{ transform: `translate(${par.x * -0.4}px, ${par.y * -0.4}px)` }}>
-          <p className="eyebrow">Batch 02</p>
-          <strong>Community Hoodie</strong>
-          <div className="rail"><div className="rail-fill" style={{ width: '82%' }} /></div>
-          <span className="muted">81 / 65 units · target passed</span>
-        </div>
-        <div className="breakout-mascot" style={{ transform: `translate(${par.x}px, ${par.y}px)` }}>
-          <Mascot pose="hoodie" />
-        </div>
-        <span className="float-chip fc1">Target locked</span>
-        <span className="float-chip fc2">Refund ready</span>
+      <div className="hero-visual">
+        <HoodieCard compact peek />
       </div>
     </section>
-    <div className="band">
+    <div className="band band-sim">
     <Simulator />
+    </div>
+    <div className="band band-path">
     <section className="section">
-      <p className="eyebrow">The path</p>
+      <p className="eyebrow"><span className="section-no">03</span> The path</p>
       <h2>Four moves. No personal account in the middle.</h2>
       <div className="path-grid">
         {[
@@ -113,9 +100,11 @@ export default function Home() {
         ))}
       </div>
     </section>
+    </div>
+    <div className="band band-creator">
     <section className="section split">
       <div>
-        <p className="eyebrow">For creators and communities</p>
+        <p className="eyebrow"><span className="section-no">04</span> For creators and communities</p>
         <h2>One link. One target. Your buyers, your campaign.</h2>
         <p className="muted">Sellers share their own campaign link with their own community. Vavia is the escrow rail and campaign tool, not a marketplace.</p>
         <div className="privacy-chips">
@@ -126,7 +115,13 @@ export default function Home() {
           <button className="btn magnetic" onClick={() => go('/create')}>Start your preorder</button>
         </div>
       </div>
-      <HoodieCard compact peek />
+      <nav className="inside-links" aria-label="Inside Vavia">
+        <p className="eyebrow">Step inside</p>
+        {[['/campaign','Campaign','Variants, progress, receipt'],['/create','Create','Terms locked before payment'],['/seller','Seller','Orders, updates, tracking'],['/buyer','Buyer','Receipt, refund, confirm'],['/owner','Owner','Public data, read-only']].map(([r,t,d]) => (
+          <button key={r} onClick={() => go(r)}><strong>{t}</strong><span>{d}</span></button>
+        ))}
+        <p className="muted small">Dashboards open after Freighter connects on testnet.</p>
+      </nav>
     </section>
     </div>
   </>);

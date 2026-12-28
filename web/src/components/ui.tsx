@@ -206,9 +206,9 @@ export function LivePanel() {
       <h3>Review first, then sign with Freighter</h3>
       <p className="muted">This panel reads the real campaign before any signature. Simulation runs before signing, the network fee is capped at 1 XLM, and the wrong network means nothing is signed.</p>
       <div className="form-grid">
-        <label>Campaign ID<input type="number" min={1} step={1} value={id} onChange={(e) => { setId(Number(e.target.value)); setReview(null); }} /></label>
-        <label>Variant<input type="number" min={0} max={7} step={1} value={variant} onChange={(e) => setVariant(Number(e.target.value))} /></label>
-        <label>Quantity<input type="number" min={1} max={100} step={1} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>
+        <label>Campaign ID<input type="number" min={1} step={1} value={id} onChange={(e) => { setId(Number(e.target.value)); setReview(null); setConfirmed(false); }} /></label>
+        <label>Variant<input type="number" min={0} max={7} step={1} value={variant} onChange={(e) => { setVariant(Number(e.target.value)); setConfirmed(false); }} /></label>
+        <label>Quantity<input type="number" min={1} max={100} step={1} value={qty} onChange={(e) => { setQty(Number(e.target.value)); setConfirmed(false); }} /></label>
       </div>
       <div className="btn-row">
         <button className="btn" disabled={!!busy || !valid} onClick={reviewLive}>{busy === 'review' ? 'Reading…' : 'Review live campaign'}</button>
