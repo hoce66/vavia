@@ -132,6 +132,11 @@ export function HoodieCard({ compact = false, peek = false }: { compact?: boolea
         <p className="eyebrow">{c.seller}</p>
         <h3>{c.title}</h3>
         <p className="muted">Heavyweight fleece, sizes S to XXL. Produced only if the group target is reached.</p>
+        <div className="card-facts">
+          <span>From {Math.min(...c.variants.map((v) => v.price))} XLM</span>
+          <span>{c.deadlineDays} days left</span>
+          <span>{c.variants.reduce((a, v) => a + v.quota - v.claimed, 0)} left of {c.variants.reduce((a, v) => a + v.quota, 0)}</span>
+        </div>
         <Progress />
       </div>
     </article>
