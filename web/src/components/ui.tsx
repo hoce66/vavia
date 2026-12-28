@@ -126,8 +126,7 @@ export function HoodieCard({ compact = false }: { compact?: boolean }) {
       onMouseLeave={() => setTilt('')}>
       <div className="hoodie-visual" style={{ transform: tilt }}>
         <img src={hoodie} alt="Bone cream community hoodie with a small orange V mark" />
-        <span className="shine" aria-hidden="true" /><span className="chip chip-live">Demo campaign</span>
-              </div>
+                      </div>
       <div className="hoodie-body">
         <p className="eyebrow">{c.seller}</p>
         <h3>{c.title}</h3>
