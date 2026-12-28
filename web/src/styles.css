@@ -354,3 +354,19 @@ html,body{overflow-x:clip}
  .peek-mascot{display:none}
  .hero-visual{padding-right:0}
 }
+
+/* 02 and 03 stay neutral: white and ink boxes, orange only as a small accent. */
+.band-sim .panel,.band-path .path-card{background:#fffdf8;color:var(--ink)}
+.band-sim .eyebrow,.band-path .eyebrow{color:var(--ink)}
+.band-sim .section-no,.band-path .section-no{background:var(--ink);color:#fff}
+.band-sim .sim input[type=range]{accent-color:var(--ink)}
+.band-sim .rail-fill{background:var(--ink)}
+.band-sim .receipt{background:#f3e8d5;color:var(--ink)}
+.band-sim .warn-box{background:#fffdf8;color:var(--ink)}
+.band-sim .bar-locked{background:var(--ink)}
+.band-sim .bar-prod{background:#8a7a63}
+.band-sim .bar-final{background:#c9b896}
+.band-sim .bar-fee{background:var(--accent)}
+.band-path .step-n{background:#fffdf8;color:var(--ink)}
+.band-path .path-card:nth-child(even) .step-n{background:#fffdf8;color:var(--ink)}
+.band-path .path-card:nth-child(2) .step-n{box-shadow:3px 3px 0 var(--accent)}
