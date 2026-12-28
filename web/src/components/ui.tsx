@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { hoodie, mascot, mascotCelebrate, mascotGuard, mascotHoodie, mascotParcel, wordmark } from '../assets/images';
+import { hoodie, mascot, mascotCelebrate, mascotGuard, mascotHoodie, mascotParcel, mascotPeek, wordmark } from '../assets/images';
 import { fmt, useStore } from '../lib/state';
 import { shortAddress, explorerTx } from '../lib/config';
 import type { LiveAction, WalletState } from '../lib/stellar';
@@ -112,7 +112,7 @@ export function Progress() {
   );
 }
 
-export function HoodieCard({ compact = false }: { compact?: boolean }) {
+export function HoodieCard({ compact = false, peek = false }: { compact?: boolean; peek?: boolean }) {
   const { c } = useStore();
   const [tilt, setTilt] = useState('');
   return (
@@ -127,6 +127,7 @@ export function HoodieCard({ compact = false }: { compact?: boolean }) {
       <div className="hoodie-visual" style={{ transform: tilt }}>
         <img src={hoodie} alt="Bone cream community hoodie with a small orange V mark" />
                       </div>
+      {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
       <div className="hoodie-body">
         <p className="eyebrow">{c.seller}</p>
         <h3>{c.title}</h3>
@@ -137,7 +138,7 @@ export function HoodieCard({ compact = false }: { compact?: boolean }) {
   );
 }
 
-const poses = { key: mascot, hoodie: mascotHoodie, parcel: mascotParcel, guard: mascotGuard, celebrate: mascotCelebrate } as const;
+const poses = { key: mascot, hoodie: mascotHoodie, parcel: mascotParcel, guard: mascotGuard, celebrate: mascotCelebrate, peek: mascotPeek } as const;
 export type MascotPose = keyof typeof poses;
 export function Mascot({ className = '', pose = 'key' }: { className?: string; pose?: MascotPose }) {
   const [wiggle, setWiggle] = useState(false);

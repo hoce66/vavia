@@ -129,7 +129,7 @@ export default function Home() {
           <button className="btn magnetic" onClick={() => go('/create')}>Start your preorder</button>
         </div>
       </div>
-      <HoodieCard compact />
+      <HoodieCard compact peek />
     </section>
     </div>
   </>);
