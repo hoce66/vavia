@@ -101,6 +101,7 @@ export default function Home() {
     <div className="ticker" aria-hidden="true">
       <div className="ticker-track">{[...ticker, ...ticker].map((t, i) => <span key={i}>{t}</span>)}</div>
     </div>
+    <div className="band">
     <Simulator />
     <section className="section">
       <p className="eyebrow">The path</p>
@@ -131,5 +132,6 @@ export default function Home() {
       </div>
       <HoodieCard compact />
     </section>
+    </div>
   </>);
 }

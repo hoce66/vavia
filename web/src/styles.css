@@ -214,3 +214,10 @@ html,body{overflow-x:clip}
 .hoodie-card{transform-style:preserve-3d}
 .hoodie-visual{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
 .chip-live{backdrop-filter:blur(6px)}
+.band{width:100vw;margin-left:calc(50% - 50vw);padding:10px clamp(14px,4vw,44px) 30px;
+ background:
+  radial-gradient(700px 320px at 12% 0%,rgba(242,160,61,.28),transparent 65%),
+  radial-gradient(800px 380px at 92% 18%,rgba(228,87,46,.16),transparent 65%),
+  linear-gradient(180deg,#efe0c6,#e9d8ba 55%,#efe4d0);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.5)}
+.band .section{max-width:1180px;margin:0 auto}

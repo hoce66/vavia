@@ -4,9 +4,9 @@ This is a Stellar smart-contract workspace (Soroban). Each contract is a workspa
 
 ## Layout
 
-- `Cargo.toml` — workspace root; contract crates inherit `soroban-sdk` from here
-- `contracts/<name>/src/lib.rs` — contract implementation (`#![no_std]`)
-- `contracts/<name>/src/test.rs` — host-side unit tests
+- `Cargo.toml`: workspace root; contract crates inherit `soroban-sdk` from here
+- `contracts/<name>/src/lib.rs`: contract implementation (`#![no_std]`)
+- `contracts/<name>/src/test.rs`: host-side unit tests
 
 ## Build
 
