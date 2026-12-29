@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BackButton, BackendRequired, CampaignCard, LivePanel, Note, PageHead, Stat, go, useWallet } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { decryptSurveyAsSeller, deriveSellerKey } from '../lib/crypto';
-import { feeOf, fmt, productionOf, useStore } from '../lib/state';
+import { feeOf, fmt, productionOf, useStore, type BackendOrder } from '../lib/state';
 import { safeHttps, toCsv } from '../lib/csv';
 
 export default function Seller() {
@@ -18,6 +18,15 @@ export default function Seller() {
   const [url, setUrl] = useState('');
   const [pickupCode, setPickupCode] = useState('');
   const [txHashes, setTxHashes] = useState('');
+  const [sellerOrders, setSellerOrders] = useState<BackendOrder[]>([]);
+  useEffect(() => {
+    if (!c || !backendToken) { setSellerOrders([]); return; }
+    let live = true;
+    apiGet(`/seller/orders?campaign_id=${c.id}`, backendToken)
+      .then((r) => { if (live) setSellerOrders(r.orders || []); })
+      .catch(() => { if (live) setSellerOrders([]); });
+    return () => { live = false; };
+  }, [c?.id, backendToken]);
   if (backendStatus !== 'ready' || !backendToken) return (
     <section className="section dash-page"><PageHead eyebrow="Selling" title="Your campaigns" sub="Releases, orders, and delivery." /><BackendRequired title="Connect to see your campaigns" /></section>
   );
@@ -51,6 +60,15 @@ export default function Seller() {
         <div className="panel">
           <h3>Orders by variant</h3>
           {c.variants.map((v) => <div className="row" key={v.name}><span>{v.name}</span><span>{v.claimed} / {v.quota}</span><strong>{v.price} XLM</strong></div>)}
+          <h3>Orders</h3>
+          {sellerOrders.length ? (
+            <div className="seller-order-list">{sellerOrders.map((o) => (
+              <button type="button" key={o.id} className={`seller-order ${orderId === o.id ? 'selected' : ''}`} onClick={() => { setOrderId(o.id); setSurvey(null); }}>
+                <span><strong>{c.variants[o.variant_id]?.name || `Variant ${o.variant_id + 1}`}</strong><small>Receipt {o.receipt}, {o.qty} unit{o.qty === 1 ? '' : 's'}</small></span>
+                <span><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.status || 'joined'}</small></span>
+              </button>
+            ))}</div>
+          ) : <p className="muted">No buyer orders yet. Orders will appear here to click.</p>}
           <button className="btn" onClick={exportCsv}>Export aggregate CSV</button>
           <Note>CSV carries variant counts only. Personal data never enters exports.</Note>
           <h3>Complete campaign proof</h3>
@@ -67,7 +85,7 @@ export default function Seller() {
         <div className="panel">
           <h3>Private fulfillment</h3><Note>Addresses stay encrypted until your browser decrypts them. Owner and support cannot read them.</Note>
           
-          <label>Order ID<input value={orderId} onChange={(e) => setOrderId(e.target.value)} /></label>
+          <p className="receipt">{orderId ? `Selected order: ${sellerOrders.find((o) => o.id === orderId)?.receipt || orderId}` : 'Pick an order from the list first.'}</p>
           <div className="btn-row">
             <button className="btn btn-primary" disabled={!orderId || !wallet} onClick={async () => {
               if (!wallet) return;
@@ -109,7 +127,7 @@ export default function Seller() {
           }}>Save private tracking</button>
         </div>
       </div>
-      <LivePanel campaignId={c.id} />
+      <LivePanel campaign={c} campaignId={c.id} context="seller" />
     </section>
   );
 }

@@ -47,6 +47,7 @@ create table campaign_metadata (
   title text not null,
   description text not null default '',
   image_url text,
+  image_urls_json jsonb not null default '[]'::jsonb,
   terms_hash bytea not null check (octet_length(terms_hash) = 32),
   soft_units int,
   soft_funds_stroops bigint,

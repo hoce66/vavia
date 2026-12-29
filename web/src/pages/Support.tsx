@@ -1,56 +1,110 @@
 import { useEffect, useState } from 'react';
-import { AuthPanel, BackendRequired, Note, PageHead } from '../components/ui';
+import { AuthPanel, Note, PageHead, WalletButton } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { useStore } from '../lib/state';
 
 const roles = [
-  ['Buyer', 'Own orders, encrypted address survey, private tracking, refund and confirm.'],
-  ['Seller', 'Campaign terms, fulfillment, decrypts buyer survey in seller browser only.'],
+  ['Buyer', 'Own orders, encrypted address, private tracking, refund and confirm.'],
+  ['Seller', 'Campaign terms and delivery. Reads buyer address only after decrypting in the seller browser.'],
   ['Supplier', 'Production payout. No buyer address or tracking access.'],
-  ['Arbiter', 'Dispute evidence without survey plaintext, splits only what stays locked.'],
-  ['Owner', 'Public aggregates, read-only. No address, phone, survey, pickup, or tracking.'],
-  ['Support', 'Tickets and order status. Cannot read encrypted surveys.'],
-  ['Agent', 'Public data and prepare-only actions by default. No private rows.'],
+  ['Dispute referee', 'Dispute evidence without the private address. Splits only what stays locked.'],
+  ['Owner', 'Public totals, read-only. No address, phone, pickup code, or tracking.'],
+  ['Support', 'Tickets and order status. Cannot read encrypted addresses.'],
+  ['Assistant', 'Public data and prepared actions. No private rows.'],
 ] as const;
+
+type Ticket = { id: string; subject: string; status: string; created_at?: number };
+type Message = { id: string; role: string; body: string; created_at?: number };
 
 export default function Support() {
   const { backendToken, backendStatus, say } = useStore();
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const [tickets, setTickets] = useState<Array<Record<string, unknown>>>([]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
+  const connected = backendStatus === 'ready' && Boolean(backendToken);
   const load = async () => { if (backendToken) setTickets((await apiGet('/tickets', backendToken)).tickets || []); };
+  const openTicket = async (id: string) => {
+    setSelectedId(id); setMessages([]);
+    try { setMessages((await apiGet(`/tickets/${id}/messages`, backendToken)).messages || []); }
+    catch (err) { say(err instanceof Error ? err.message : 'Could not open that ticket.'); }
+  };
   useEffect(() => { load().catch(() => undefined); }, [backendToken]);
   return (
     <section className="section dash-page">
-      <PageHead eyebrow="Support" title="Need a hand?" sub="Message support. Funds and addresses stay untouched." />
-      {backendStatus !== 'ready' || !backendToken ? <BackendRequired title="Connect to message support" /> : (
+      <PageHead eyebrow="Support" title="Need a hand?" sub="Preview help first. Connect only to send or read your tickets." />
+      {!connected && (
+        <div className="panel connect-preview">
+          <h3>Preview before you connect</h3>
+          <p className="muted">You can read what support can and cannot see below. Sending a ticket needs your wallet so replies stay private to you.</p>
+          <WalletButton stay />
+        </div>
+      )}
       <div className="split">
-        <form className="panel" onSubmit={async (e) => {
-          e.preventDefault(); setBusy(true);
-          try {
-            await apiPost('/tickets', backendToken, { subject, message });
-            setSubject(''); setMessage(''); await load();
-            say('Message sent. Support will reply here.');
-          } catch (err) { say(err instanceof Error ? err.message : 'Could not save ticket.'); }
-          finally { setBusy(false); }
-        }}>
-          <h3>Open a ticket</h3>
-          <div className="form-grid">
-            <label className="wide">Subject<input value={subject} onChange={(e) => setSubject(e.target.value)} required placeholder="My order has not shipped" /></label>
-            <label className="wide">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} required placeholder="Campaign, order, and what happened. Do not paste your home address." /></label>
-          </div>
-          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Send to support'}</button>
-          <Note>Do not paste your home address. Surveys stay encrypted for the seller.</Note>
-          {tickets.length > 0 && <><h3>Your tickets</h3>{tickets.map((t) => <div className="row" key={String(t.id)}><span>{String(t.subject)}</span><strong>{String(t.status)}</strong></div>)}</>}
-        </form>
+        <div className="panel">
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            if (!connected) { say('Connect Varial first. Your message stays on this page.'); return; }
+            setBusy(true);
+            try {
+              const r = await apiPost('/tickets', backendToken, { subject, message });
+              setSubject(''); setMessage(''); await load();
+              say('Message sent. Support will reply here.');
+              if (r.ticket_id) await openTicket(r.ticket_id);
+            } catch (err) { say(err instanceof Error ? err.message : 'Could not save ticket.'); }
+            finally { setBusy(false); }
+          }}>
+            <h3>Open a ticket</h3>
+            <div className="form-grid">
+              <label className="wide">Subject<input value={subject} onChange={(e) => setSubject(e.target.value)} required placeholder="My order has not shipped" /></label>
+              <label className="wide">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} required placeholder="Campaign, order, and what happened. Do not paste your home address." /></label>
+            </div>
+            <button className="btn btn-primary" type="submit" disabled={busy || !connected}>{busy ? 'Saving...' : connected ? 'Send to support' : 'Connect to send'}</button>
+            <Note>Do not paste your home address. Addresses stay encrypted for the seller.</Note>
+          </form>
+          <h3>Your tickets</h3>
+          {!connected ? <p className="muted">Your private tickets appear here after you connect.</p>
+            : tickets.length ? (
+              <div className="ticket-list">{tickets.map((t) => (
+                <button type="button" key={t.id} className={`ticket-row ${selectedId === t.id ? 'selected' : ''}`} onClick={() => openTicket(t.id)}>
+                  <span>{t.subject}</span><strong>{t.status}</strong>
+                </button>
+              ))}</div>
+            ) : <p className="muted">No tickets yet.</p>}
+          {selectedId && (
+            <div className="ticket-thread">
+              <h3>Conversation</h3>
+              {messages.length ? messages.map((m) => (
+                <article key={m.id} className={`ticket-message ${m.role === 'support' ? 'from-support' : ''}`}>
+                  <strong>{m.role === 'support' ? 'Support' : 'You'}</strong>
+                  <p>{m.body}</p>
+                </article>
+              )) : <p className="muted">Loading messages...</p>}
+              <form onSubmit={async (e) => {
+                e.preventDefault(); setBusy(true);
+                try {
+                  await apiPost('/tickets/reply', backendToken, { ticket_id: selectedId, message: reply });
+                  setReply(''); await openTicket(selectedId); await load();
+                  say('Reply sent.');
+                } catch (err) { say(err instanceof Error ? err.message : 'Could not send reply.'); }
+                finally { setBusy(false); }
+              }}>
+                <label>Reply<textarea value={reply} onChange={(e) => setReply(e.target.value)} required placeholder="Write your reply" /></label>
+                <button className="btn btn-primary" type="submit" disabled={busy || !reply.trim()}>{busy ? 'Sending...' : 'Send reply'}</button>
+              </form>
+            </div>
+          )}
+        </div>
         <div className="panel">
           <h3>Identity</h3>
           <AuthPanel compact />
           <h3>Who can see what</h3>
           {roles.map(([r, d]) => <div className="row" key={r}><span>{r}</span><strong>{d}</strong></div>)}
         </div>
-      </div>)}
+      </div>
     </section>
   );
 }

@@ -5,7 +5,7 @@ import { encryptSurveyForSeller, makePickupCode } from '../lib/crypto';
 import { fmt, useStore } from '../lib/state';
 
 export default function Buyer() {
-  const { c, backendToken, backendStatus, orders, loadOrders, say } = useStore();
+  const { campaigns, backendToken, backendStatus, orders, loadOrders, say } = useStore();
   const [orderId, setOrderId] = useState('');
   const [mode, setMode] = useState<'delivery' | 'pickup'>('delivery');
   const [pickupCode, setPickupCode] = useState('');
@@ -24,7 +24,7 @@ export default function Buyer() {
         <div className="order-list">{orders.map((o) => (
           <button type="button" className="order-card" key={o.id} onClick={() => setOrderId(o.id)}>
             <span className="order-card-main"><strong>{o.title}</strong><small>Receipt {o.receipt}</small></span>
-            <span className="order-card-meta"><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.qty} unit{o.qty === 1 ? '' : 's'} · {o.received_at ? 'Received' : 'In progress'}</small></span>
+            <span className="order-card-meta"><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.qty} unit{o.qty === 1 ? '' : 's'} , {o.received_at ? 'Received' : 'In progress'}</small></span>
             <span className="show-open">Open →</span>
           </button>
         ))}</div>
@@ -32,10 +32,11 @@ export default function Buyer() {
         <div className="btn-row empty-actions"><button className="btn btn-primary" onClick={() => go('/campaign')}>Browse campaigns</button></div></div>}
     </section>
   );
-  if (!c) return (
+  const order = orders.find((o) => o.id === orderId);
+  const c = order ? campaigns.find((x) => x.id === order.campaign_id) : undefined;
+  if (!order || !c) return (
     <section className="section dash-page"><BackButton label="Your orders" onClick={() => setOrderId('')} /><BackendRequired title="Campaign details are loading" /></section>
   );
-  const order = orders.find((o) => o.id === orderId);
   const context = `vavia-order:${orderId}:campaign:${c.id}`;
   return (
     <section className="section dash-page">
@@ -44,12 +45,12 @@ export default function Buyer() {
       <div className="split">
         <div className="panel">
           <div className="stats">
-            <Stat label="Orders" value={String(orders.length)} />
+            <Stat label="Your quantity" value={String(order.qty)} />
             <Stat label="Campaign units" value={`${c.units} / ${c.softUnits}`} />
             <Stat label="Locked" value={`${fmt(c.raised)} XLM`} />
             <Stat label="Phase" value={c.phase} />
           </div>
-          {order && <p className="receipt">Receipt {order.receipt}, {fmt(order.amount_stroops / 10_000_000)} XLM</p>}
+          {order && <p className="receipt">Receipt {order.receipt}, total {fmt(order.amount_stroops / 10_000_000)} XLM{order.shipping_stroops ? `, including ${fmt(order.shipping_stroops / 10_000_000)} XLM shipping${order.shipping_zone ? ` to ${order.shipping_zone}` : ''}` : ''}</p>}
           {tracking && <p className="receipt">Your private tracking: {tracking}</p>}
           <div className="btn-row">
             <button className="btn" disabled={!orderId} onClick={async () => {
@@ -107,7 +108,7 @@ export default function Buyer() {
           <Note>Encrypted in this browser for the seller only. Deleted after receipt and the dispute window.</Note>
         </form>
       </div>
-      <LivePanel campaignId={c.id} />
+      <LivePanel campaign={c} campaignId={c.id} variantId={order.variant_id} quantity={order.qty} context="buyer" />
     </section>
   );
 }

@@ -993,6 +993,1297 @@ async function handleOfficialLinkReview(
   });
 }
 
+// Campaign, order, survey, tracking, ticket, owner, and notification routes.
+// These mirror the old Python API shapes so the website needs no changes.
+// Every query runs with the secret key, so each handler scopes by the wallet
+// session itself: seller-only survey ciphertext, buyer/seller-only tracking,
+// owner aggregates with no private rows. Counters come from real orders,
+// never from client-supplied totals.
+
+const DEFAULT_CONTRACT_ID =
+  "CBOCI2GLXU7HOAK4JBYYBSKCGDQBQEG4Z7L4NZM2HUMUVFG3QK756C2A";
+
+function asInt(value: unknown, min: number, max: number): number | null {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
+}
+
+function asText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  return text.length > 0 && text.length <= max ? text : null;
+}
+
+function hexToBytes(value: unknown): Uint8Array<ArrayBuffer> | null {
+  if (typeof value !== "string") return null;
+  const clean = value.trim().replace(/^0x/, "");
+  if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length % 2 !== 0) return null;
+  return Uint8Array.from(
+    clean.match(/../g)!.map((part) => parseInt(part, 16)),
+  ) as Uint8Array<ArrayBuffer>;
+}
+
+function byteaToBytes(value: unknown): Uint8Array<ArrayBuffer> | null {
+  if (typeof value !== "string") return null;
+  return hexToBytes(value.replace(/^\\x/, ""));
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function base64ToBytes(value: unknown): Uint8Array<ArrayBuffer> | null {
+  if (typeof value !== "string" || value.length > 8192) return null;
+  try {
+    const binary = atob(value);
+    return Uint8Array.from(binary, (char) =>
+      char.charCodeAt(0)) as Uint8Array<ArrayBuffer>;
+  } catch {
+    return null;
+  }
+}
+
+function epochSeconds(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : Math.floor(ms / 1000);
+}
+
+async function ensureUser(address: string): Promise<string | null> {
+  const { data, error } = await db
+    .from("users")
+    .upsert({ stellar_address: address }, { onConflict: "stellar_address" })
+    .select("id")
+    .single();
+  return error || !data ? null : data.id;
+}
+
+async function grantRole(
+  userId: string,
+  role: string,
+  campaignId: number,
+): Promise<void> {
+  await db.from("role_memberships").upsert(
+    { user_id: userId, role, campaign_id: campaignId },
+    { onConflict: "user_id,role,campaign_id", ignoreDuplicates: true },
+  );
+}
+
+async function hasGlobalRole(
+  userId: string,
+  roles: string[],
+): Promise<boolean> {
+  const { data } = await db
+    .from("role_memberships")
+    .select("role")
+    .eq("user_id", userId)
+    .is("campaign_id", null)
+    .in("role", roles);
+  return Boolean(data?.length);
+}
+
+async function hasCampaignRole(
+  userId: string,
+  role: string,
+  campaignId: number,
+): Promise<boolean> {
+  const { data } = await db
+    .from("role_memberships")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("role", role)
+    .or(`campaign_id.eq.${campaignId},campaign_id.is.null`);
+  return Boolean(data?.length);
+}
+
+async function notify(
+  userId: string,
+  campaignId: number | null,
+  kind: string,
+  title: string,
+  body: string,
+): Promise<void> {
+  await db.from("notifications").insert({
+    user_id: userId,
+    campaign_id: campaignId,
+    kind,
+    title,
+    body,
+  });
+}
+
+async function purgeExpiredPrivate(): Promise<void> {
+  await db.rpc("vavia_delete_expired_private_data");
+}
+
+type CampaignRow = Record<string, any>;
+
+async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((row) => row.campaign_id);
+  const userIds = [
+    ...new Set(
+      rows.flatMap((row) => [row.seller_id, row.supplier_id, row.arbiter_id])
+        .filter(Boolean),
+    ),
+  ];
+  const [{ data: users }, { data: orders }, { data: badges }] =
+    await Promise.all([
+      db.from("users").select("id, stellar_address").in("id", userIds),
+      db.from("orders")
+        .select("campaign_id, buyer_id, qty, amount_stroops")
+        .in("campaign_id", ids),
+      db.from("campaign_identity_badges").select("*").in("campaign_id", ids),
+    ]);
+  const addressOf = new Map(
+    (users ?? []).map((user: any) => [user.id, user.stellar_address]),
+  );
+  const badgeOf = new Map(
+    (badges ?? []).map((badge: any) => [badge.campaign_id, badge]),
+  );
+  return rows.map((row) => {
+    const own = (orders ?? []).filter((order: any) =>
+      order.campaign_id === row.campaign_id
+    );
+    const badge = badgeOf.get(row.campaign_id);
+    return {
+      campaign_id: row.campaign_id,
+      contract_id: row.contract_id,
+      seller: addressOf.get(row.seller_id) ?? "",
+      supplier: row.supplier_id ? addressOf.get(row.supplier_id) ?? "" : "",
+      arbiter: addressOf.get(row.arbiter_id) ?? "",
+      title: row.title,
+      description: row.description,
+      image_url: row.image_url,
+      image_urls: Array.isArray(row.image_urls_json) ? row.image_urls_json : row.image_url ? [row.image_url] : [],
+      terms_hash: byteaToBytes(row.terms_hash)
+        ? hex(byteaToBytes(row.terms_hash)!)
+        : "",
+      soft_units: row.soft_units,
+      soft_funds_stroops: row.soft_funds_stroops,
+      hard_units: row.hard_units,
+      hard_funds_stroops: row.hard_funds_stroops,
+      deadline: epochSeconds(row.deadline),
+      ships_by: row.ships_by,
+      phase: row.phase || "open",
+      variants: Array.isArray(row.variants_json) ? row.variants_json : [],
+      product_kind: row.product_kind,
+      shipping_enabled: row.shipping_enabled,
+      shipping_zones: Array.isArray(row.shipping_zones_json)
+        ? row.shipping_zones_json
+        : [],
+      units: own.reduce((sum: number, order: any) => sum + order.qty, 0),
+      buyers: new Set(own.map((order: any) => order.buyer_id)).size,
+      raised_stroops: own.reduce(
+        (sum: number, order: any) => sum + Number(order.amount_stroops),
+        0,
+      ),
+      fee_paid_stroops: Number(row.fee_paid_stroops || 0),
+      production_paid_stroops: Number(row.production_paid_stroops || 0),
+      final_paid_stroops: Number(row.final_paid_stroops || 0),
+      refunded_stroops: Number(row.refunded_stroops || 0),
+      review_days: row.review_days,
+      seller_identities: badge?.seller_identities ?? [],
+      identity_verified: Boolean(badge?.identity_verified),
+      official_link_url: row.official_link_url,
+      official_link_status: row.official_link_status || "not_submitted",
+      official_link_checked_at: epochSeconds(row.official_link_checked_at),
+      source: "backend-database",
+    };
+  });
+}
+
+async function fetchCampaign(campaignId: number): Promise<CampaignRow | null> {
+  const { data } = await db
+    .from("campaign_metadata")
+    .select("*")
+    .eq("campaign_id", campaignId)
+    .maybeSingle();
+  return data ?? null;
+}
+
+async function fetchOrder(orderId: string): Promise<Record<string, any> | null> {
+  if (!/^[0-9a-fA-F-]{36}$/.test(orderId)) return null;
+  const { data } = await db
+    .from("orders")
+    .select("*")
+    .eq("id", orderId)
+    .maybeSingle();
+  return data ?? null;
+}
+
+async function handlePublicCampaigns(req: Request): Promise<Response> {
+  const { data, error } = await db
+    .from("campaign_metadata")
+    .select("*")
+    .order("campaign_id");
+  if (error) return fail(req, 503, "Campaigns are unavailable.");
+  return json(req, 200, {
+    campaigns: await campaignPublic(data ?? []),
+    data_source: "backend-database",
+  });
+}
+
+async function handleFeatured(req: Request): Promise<Response> {
+  const { data, error } = await db
+    .from("campaign_metadata")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) return fail(req, 503, "Campaigns are unavailable.");
+  const campaigns = await campaignPublic(data ?? []);
+  return json(req, 200, {
+    campaign: campaigns[0] ?? null,
+    backend: "supabase",
+    data_source: "backend-database",
+  });
+}
+
+async function handleSellerKey(
+  req: Request,
+  campaignId: number,
+): Promise<Response> {
+  const campaign = await fetchCampaign(campaignId);
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  const { data: seller } = await db
+    .from("users")
+    .select("stellar_address, encryption_public_key, encryption_fingerprint")
+    .eq("id", campaign.seller_id)
+    .maybeSingle();
+  const publicKey = byteaToBytes(seller?.encryption_public_key);
+  if (!seller || !publicKey) {
+    return fail(req, 409, "Seller has not registered an encryption key yet.");
+  }
+  return json(req, 200, {
+    seller: seller.stellar_address,
+    public_key: bytesToBase64(publicKey),
+    fingerprint: seller.encryption_fingerprint,
+    algorithm: "x25519-hkdf-sha256-aes-256-gcm",
+  });
+}
+
+async function handleAggregate(
+  req: Request,
+  campaignId: number,
+): Promise<Response> {
+  const { data } = await db
+    .from("aggregate_proofs")
+    .select("*")
+    .eq("campaign_id", campaignId)
+    .maybeSingle();
+  if (!data) return fail(req, 404, "Aggregate proof not found.");
+  const digest = byteaToBytes(data.aggregate_hash);
+  return json(req, 200, {
+    campaign_id: data.campaign_id,
+    buyers: data.buyers,
+    units: data.units,
+    volume_stroops: Number(data.volume_stroops),
+    tx_hashes: data.tx_hashes ?? [],
+    completed_at: epochSeconds(data.completed_at),
+    aggregate_hash: digest ? hex(digest) : "",
+    personal_data_included: false,
+  });
+}
+
+async function handleEncryptionKey(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const publicKey = base64ToBytes(body.public_key);
+  const fingerprint = asText(body.fingerprint, 64);
+  if (!publicKey || publicKey.length !== 32 || !fingerprint ||
+    fingerprint.length !== 32) {
+    return fail(req, 400, "Invalid X25519 public key.");
+  }
+  const { error } = await db.from("users").update({
+    encryption_public_key: byteaHex(publicKey),
+    encryption_fingerprint: fingerprint,
+  }).eq("id", session.userId);
+  if (error) return fail(req, 503, "Encryption key could not be saved.");
+  return json(req, 201, {
+    registered: true,
+    fingerprint,
+    private_key_stored: false,
+  });
+}
+
+async function handleCampaignUpsert(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  if (!await rateLimit("campaign-write", session.wallet, 30, 60)) {
+    return fail(req, 429, "Too many campaign writes. Try again shortly.");
+  }
+  const body = await readJson(req);
+  const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
+  const title = asText(body.title, 200);
+  const arbiter = String(body.arbiter ?? "");
+  const supplier = body.supplier ? String(body.supplier) : null;
+  const termsHash = hexToBytes(body.terms_hash);
+  if (campaignId === null || !title || !stellarPublicKey(arbiter) ||
+    (supplier !== null && !stellarPublicKey(supplier)) ||
+    !termsHash || termsHash.length !== 32) {
+    return fail(
+      req,
+      400,
+      "Campaign needs an id, title, valid arbiter address, and a 64 character hex terms hash.",
+    );
+  }
+  const contractId = asText(body.contract_id, 56) ??
+    (env("VAVIA_CONTRACT_ID") || DEFAULT_CONTRACT_ID);
+  if (!/^C[A-Z2-7]{55}$/.test(contractId)) {
+    return fail(req, 400, "Invalid contract id.");
+  }
+  const existing = await fetchCampaign(campaignId);
+  if (existing && existing.seller_id !== session.userId) {
+    return fail(req, 403, "Campaign belongs to another seller.");
+  }
+  const variants = Array.isArray(body.variants) ? body.variants.slice(0, 8) : [];
+  const firstVariant = (variants[0] ?? {}) as Json;
+  const shippingZones = Array.isArray(body.shipping_zones)
+    ? body.shipping_zones
+    : Array.isArray(firstVariant.shipping_zones)
+    ? firstVariant.shipping_zones
+    : [];
+  const shippingEnabled = typeof body.shipping_enabled === "boolean"
+    ? body.shipping_enabled
+    : typeof firstVariant.shipping_enabled === "boolean"
+    ? firstVariant.shipping_enabled
+    : shippingZones.length > 0;
+  const productKind = body.product_kind === "digital" ? "digital" : "physical";
+  const deadlineSeconds = asInt(body.deadline, 0, 4_102_444_800);
+  const rawImages = Array.isArray(body.image_urls) ? body.image_urls.slice(0, 3) : [];
+  const imageUrls = rawImages.map((value: unknown) => String(value ?? ""));
+  const validImage = (value: string) =>
+    (value.startsWith("https://") && value.length <= 500) ||
+    (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value) &&
+      value.length <= 450_000);
+  if (imageUrls.some((value: string) => !validImage(value))) {
+    return fail(req, 400, "Product photos must be https links or resized image uploads, three maximum.");
+  }
+  const imageUrl = imageUrls.find((value: string) => value.startsWith("https://")) ??
+    asText(body.image_url, 500);
+  if (imageUrl && !imageUrl.startsWith("https://")) {
+    return fail(req, 400, "Image URL must be https.");
+  }
+  const supplierId = supplier ? await ensureUser(supplier) : null;
+  const arbiterId = await ensureUser(arbiter);
+  if (!arbiterId || (supplier && !supplierId)) {
+    return fail(req, 503, "Campaign roles are unavailable.");
+  }
+  const paid = (name: string, fallback: unknown) => {
+    const value = asInt(body[name], 0, 9_007_199_254_740_991);
+    return value ?? Number(fallback || 0);
+  };
+  const row: Json = {
+    campaign_id: campaignId,
+    contract_id: contractId,
+    seller_id: session.userId,
+    supplier_id: supplierId,
+    arbiter_id: arbiterId,
+    title,
+    description: asText(body.description, 4000) ?? "",
+    image_url: imageUrl,
+    image_urls_json: imageUrls.length ? imageUrls : existing?.image_urls_json ?? [],
+    terms_hash: byteaHex(termsHash),
+    soft_units: asInt(body.soft_units, 0, 10_000_000),
+    soft_funds_stroops: asInt(body.soft_funds_stroops, 0, 9_007_199_254_740_991),
+    hard_units: asInt(body.hard_units, 0, 10_000_000),
+    hard_funds_stroops: asInt(body.hard_funds_stroops, 0, 9_007_199_254_740_991),
+    deadline: deadlineSeconds
+      ? new Date(deadlineSeconds * 1000).toISOString()
+      : existing?.deadline ?? null,
+    ships_by: asText(body.ships_by, 100),
+    phase: asText(body.phase, 30) ?? existing?.phase ?? "open",
+    variants_json: variants,
+    product_kind: productKind,
+    shipping_enabled: shippingEnabled,
+    shipping_zones_json: shippingZones,
+    fee_paid_stroops: paid("fee_paid_stroops", existing?.fee_paid_stroops),
+    production_paid_stroops: paid(
+      "production_paid_stroops",
+      existing?.production_paid_stroops,
+    ),
+    final_paid_stroops: paid("final_paid_stroops", existing?.final_paid_stroops),
+    refunded_stroops: paid("refunded_stroops", existing?.refunded_stroops),
+    review_days: asInt(body.review_days, 0, 90) ?? 7,
+  };
+  // A sync never resets a confirmed official link or fakes one. The link
+  // fields only move through the official-link submit and review routes.
+  if (!existing && asText(body.official_link_url, 500)) {
+    row.official_link_url = asText(body.official_link_url, 500);
+    row.official_link_status = "pending";
+  }
+  const { error } = await db.from("campaign_metadata").upsert(row, {
+    onConflict: "campaign_id",
+  });
+  if (error) return fail(req, 503, "Campaign could not be saved.");
+  await grantRole(session.userId, "seller", campaignId);
+  if (supplierId) await grantRole(supplierId, "supplier", campaignId);
+  await grantRole(arbiterId, "arbiter", campaignId);
+  await audit(
+    session.userId,
+    existing ? "campaign_synced" : "campaign_created",
+    campaignId,
+  );
+  const saved = await fetchCampaign(campaignId);
+  return json(req, existing ? 200 : 201, {
+    campaign_id: campaignId,
+    campaign: saved ? (await campaignPublic([saved]))[0] : null,
+    source: "backend-database",
+    on_chain_verified: false,
+  });
+}
+
+async function handleMyOrders(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const { data, error } = await db
+    .from("orders")
+    .select("*")
+    .eq("buyer_id", session.userId)
+    .order("created_at", { ascending: false });
+  if (error) return fail(req, 503, "Orders are unavailable.");
+  const campaignIds = [...new Set((data ?? []).map((o: any) => o.campaign_id))];
+  const { data: campaigns } = campaignIds.length
+    ? await db.from("campaign_metadata").select("campaign_id, title")
+      .in("campaign_id", campaignIds)
+    : { data: [] };
+  const titleOf = new Map(
+    (campaigns ?? []).map((c: any) => [c.campaign_id, c.title]),
+  );
+  return json(req, 200, {
+    orders: (data ?? []).map((order: any) => ({
+      id: order.id,
+      campaign_id: order.campaign_id,
+      buyer: session.wallet,
+      variant_id: order.variant_id,
+      qty: order.qty,
+      amount_stroops: Number(order.amount_stroops),
+      shipping_zone: order.shipping_zone,
+      shipping_stroops: Number(order.shipping_stroops || 0),
+      receipt: order.receipt_code,
+      status: order.status,
+      title: titleOf.get(order.campaign_id) ?? "",
+      received_at: epochSeconds(order.received_at),
+      dispute_deadline: epochSeconds(order.dispute_deadline),
+    })),
+    data_source: "backend-database",
+  });
+}
+
+async function handleSellerOrders(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const campaignId = Number(new URL(req.url).searchParams.get("campaign_id"));
+  if (!Number.isInteger(campaignId) || campaignId < 0) {
+    return fail(req, 400, "Campaign number is required.");
+  }
+  const campaign = await fetchCampaign(campaignId);
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  if (campaign.seller_id !== session.userId) {
+    return fail(req, 403, "Seller only.");
+  }
+  const { data, error } = await db.from("orders").select("*")
+    .eq("campaign_id", campaignId).order("created_at", { ascending: false });
+  if (error) return fail(req, 503, "Orders are unavailable.");
+  const buyerIds = [...new Set((data ?? []).map((o: any) => o.buyer_id))];
+  const { data: buyers } = buyerIds.length
+    ? await db.from("users").select("id, stellar_address").in("id", buyerIds)
+    : { data: [] };
+  const addressOf = new Map((buyers ?? []).map((u: any) => [u.id, u.stellar_address]));
+  return json(req, 200, {
+    orders: (data ?? []).map((order: any) => ({
+      id: order.id,
+      campaign_id: order.campaign_id,
+      buyer: addressOf.get(order.buyer_id) ?? "",
+      variant_id: order.variant_id,
+      qty: order.qty,
+      amount_stroops: Number(order.amount_stroops),
+      shipping_zone: order.shipping_zone,
+      shipping_stroops: Number(order.shipping_stroops || 0),
+      receipt: order.receipt_code,
+      status: order.status,
+      title: campaign.title,
+      received_at: epochSeconds(order.received_at),
+    })),
+  });
+}
+
+async function handleMyRoles(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const { data, error } = await db
+    .from("role_memberships")
+    .select("role, campaign_id")
+    .eq("user_id", session.userId)
+    .order("role");
+  if (error) return fail(req, 503, "Roles are unavailable.");
+  return json(req, 200, { address: session.wallet, roles: data ?? [] });
+}
+
+async function handleOrderCreate(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  if (!await rateLimit("order-write", session.wallet, 30, 60)) {
+    return fail(req, 429, "Too many order writes. Try again shortly.");
+  }
+  const body = await readJson(req);
+  const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
+  const variantId = asInt(body.variant_id, 0, 7);
+  const qty = asInt(body.qty, 1, 100_000);
+  const amount = asInt(body.amount_stroops, 1, 9_007_199_254_740_991);
+  if (campaignId === null || variantId === null || qty === null ||
+    amount === null) {
+    return fail(req, 400, "Order needs campaign, variant, quantity, and amount.");
+  }
+  const campaign = await fetchCampaign(campaignId);
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  const variants = Array.isArray(campaign.variants_json)
+    ? campaign.variants_json
+    : [];
+  if (variants.length && variantId >= variants.length) {
+    return fail(req, 400, "Variant does not exist on this campaign.");
+  }
+  const receipt = `VV-${randomToken(4).replace(/[^A-Za-z0-9]/g, "X").toUpperCase().slice(0, 8)}`;
+  const { data, error } = await db.from("orders").upsert({
+    campaign_id: campaignId,
+    buyer_id: session.userId,
+    variant_id: variantId,
+    qty,
+    amount_stroops: amount,
+    shipping_zone: asText(body.shipping_zone, 100),
+    shipping_stroops: asInt(body.shipping_stroops, 0, 9_007_199_254_740_991) ?? 0,
+    receipt_code: receipt,
+    status: "joined",
+  }, { onConflict: "campaign_id,buyer_id,variant_id" })
+    .select("id, receipt_code")
+    .single();
+  if (error || !data) return fail(req, 503, "Order could not be saved.");
+  await grantRole(session.userId, "buyer", campaignId);
+  await notify(
+    campaign.seller_id,
+    campaignId,
+    "campaign_funded",
+    "New order",
+    data.receipt_code,
+  );
+  await audit(session.userId, "order_joined", campaignId, {
+    order_id: data.id,
+  });
+  return json(req, 201, {
+    order_id: data.id,
+    receipt: data.receipt_code,
+    on_chain_verified: false,
+  });
+}
+
+async function handleSurveySubmit(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const order = await fetchOrder(String(body.order_id ?? ""));
+  if (!order || order.buyer_id !== session.userId) {
+    return fail(req, 403, "Only the buyer can submit this survey.");
+  }
+  const encrypted = body.encrypted as Json | undefined;
+  if (!encrypted || typeof encrypted !== "object" || "survey" in body) {
+    return fail(
+      req,
+      400,
+      "Plaintext survey rejected. Encrypt in the buyer browser for the seller first.",
+    );
+  }
+  const ciphertext = base64ToBytes(encrypted.ciphertext);
+  const nonce = base64ToBytes(encrypted.nonce);
+  const ephemeral = base64ToBytes(encrypted.ephemeral_public_key);
+  const fingerprint = asText(encrypted.seller_key_fingerprint, 64);
+  const mode = encrypted.mode === "pickup"
+    ? "pickup"
+    : encrypted.mode === "delivery"
+    ? "delivery"
+    : null;
+  if (encrypted.algorithm !== "x25519-hkdf-sha256-aes-256-gcm" ||
+    !ciphertext || !nonce || nonce.length !== 12 ||
+    !ephemeral || ephemeral.length !== 32 || !fingerprint || !mode) {
+    return fail(req, 400, "Invalid encrypted survey envelope.");
+  }
+  const pickupHash = mode === "pickup"
+    ? hexToBytes(encrypted.pickup_hash)
+    : null;
+  if (mode === "pickup" && (!pickupHash || pickupHash.length !== 32)) {
+    return fail(req, 400, "pickup_hash required.");
+  }
+  const campaign = await fetchCampaign(order.campaign_id);
+  const { data: seller } = await db.from("users")
+    .select("encryption_fingerprint")
+    .eq("id", campaign?.seller_id)
+    .maybeSingle();
+  if (!seller || seller.encryption_fingerprint !== fingerprint) {
+    return fail(req, 409, "Survey was not encrypted for the current seller key.");
+  }
+  const canonical = JSON.stringify(encrypted, Object.keys(encrypted).sort());
+  const digest = await sha256(canonical);
+  const { error } = await db.from("encrypted_surveys").upsert({
+    order_id: order.id,
+    ciphertext: byteaHex(ciphertext),
+    nonce: byteaHex(nonce),
+    ephemeral_public_key: byteaHex(ephemeral),
+    seller_key_fingerprint: fingerprint,
+    mode,
+    pickup_hash: pickupHash ? byteaHex(pickupHash) : null,
+    survey_hash: byteaHex(digest),
+    delete_after: new Date(Date.now() + 180 * 86_400_000).toISOString(),
+  }, { onConflict: "order_id" });
+  if (error) return fail(req, 503, "Survey could not be saved.");
+  await audit(session.userId, "survey_stored", order.campaign_id, {
+    order_id: order.id,
+  });
+  return json(req, 201, {
+    stored: "ciphertext-only",
+    server_can_decrypt: false,
+    readable_by: "seller-browser-only",
+  });
+}
+
+async function handleSurveyRead(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  await purgeExpiredPrivate();
+  const orderId = new URL(req.url).searchParams.get("order_id") ?? "";
+  const order = await fetchOrder(orderId);
+  if (!order) return fail(req, 404, "Order not found.");
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (!campaign || campaign.seller_id !== session.userId) {
+    return fail(
+      req,
+      403,
+      "Encrypted survey is seller-only. Owner, support, supplier, arbiter, agent, and buyer cannot read it from the server.",
+    );
+  }
+  const { data } = await db.from("encrypted_surveys")
+    .select("*")
+    .eq("order_id", order.id)
+    .maybeSingle();
+  if (!data) return fail(req, 404, "Not found or already deleted.");
+  await audit(session.userId, "survey_ciphertext_read", order.campaign_id, {
+    order_id: order.id,
+  });
+  return json(req, 200, {
+    order_id: order.id,
+    encrypted: {
+      version: 1,
+      algorithm: "x25519-hkdf-sha256-aes-256-gcm",
+      ephemeral_public_key: bytesToBase64(
+        byteaToBytes(data.ephemeral_public_key)!,
+      ),
+      nonce: bytesToBase64(byteaToBytes(data.nonce)!),
+      ciphertext: bytesToBase64(byteaToBytes(data.ciphertext)!),
+      seller_key_fingerprint: data.seller_key_fingerprint,
+      mode: data.mode,
+      ...(data.pickup_hash
+        ? { pickup_hash: hex(byteaToBytes(data.pickup_hash)!) }
+        : {}),
+    },
+    mode: data.mode,
+    server_can_decrypt: false,
+  });
+}
+
+async function markReceived(
+  order: Record<string, any>,
+): Promise<number> {
+  const campaign = await fetchCampaign(order.campaign_id);
+  const reviewDays = Number(campaign?.review_days ?? 7);
+  const now = new Date();
+  const deadline = new Date(now.getTime() + reviewDays * 86_400_000);
+  await db.from("orders").update({
+    received_at: now.toISOString(),
+    dispute_deadline: deadline.toISOString(),
+    status: "received",
+  }).eq("id", order.id);
+  await db.from("encrypted_surveys").update({
+    delete_after: deadline.toISOString(),
+  }).eq("order_id", order.id);
+  await db.from("private_tracking").update({
+    delete_after: deadline.toISOString(),
+    delivered_at: now.toISOString(),
+  }).eq("order_id", order.id);
+  return Math.floor(deadline.getTime() / 1000);
+}
+
+async function handlePickupVerify(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const order = await fetchOrder(String(body.order_id ?? ""));
+  if (!order) return fail(req, 404, "Order not found.");
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (!campaign || campaign.seller_id !== session.userId) {
+    return fail(req, 403, "Seller only.");
+  }
+  const { data: survey } = await db.from("encrypted_surveys")
+    .select("pickup_hash, mode")
+    .eq("order_id", order.id)
+    .maybeSingle();
+  if (!survey || survey.mode !== "pickup") {
+    return fail(req, 404, "Pickup survey not found.");
+  }
+  const context = `vavia-order:${order.id}:campaign:${order.campaign_id}`;
+  const digest = await sha256(`${context}:${String(body.pickup_code ?? "")}`);
+  const stored = byteaToBytes(survey.pickup_hash);
+  if (!stored || !timingSafeEqual(digest, stored)) {
+    return fail(req, 403, "Pickup code does not match.");
+  }
+  const deadline = await markReceived(order);
+  return json(req, 200, {
+    pickup_verified: true,
+    private_data_deleted: false,
+    delete_after_dispute_deadline: deadline,
+  });
+}
+
+async function handleOrderReceived(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const order = await fetchOrder(String(body.order_id ?? ""));
+  if (!order) return fail(req, 404, "Order not found.");
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (order.buyer_id !== session.userId &&
+    campaign?.seller_id !== session.userId) {
+    return fail(req, 403, "Buyer or seller only.");
+  }
+  const deadline = await markReceived(order);
+  return json(req, 200, {
+    received: true,
+    private_data_deleted: false,
+    delete_after_dispute_deadline: deadline,
+  });
+}
+
+// Tracking numbers are encrypted with a per-order key wrapped by the server
+// data key. Buyer and seller read through this function only.
+async function trackingMasterKey(): Promise<CryptoKey> {
+  const configured = hexToBytes(env("VAVIA_DATA_KEY"));
+  const keyBytes = configured && configured.length === 32
+    ? configured
+    : await sha256(`${env("VAVIA_SESSION_SECRET")}:vavia-tracking-v1`);
+  return crypto.subtle.importKey(
+    "raw",
+    keyBytes as BufferSource,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+
+async function handleTrackingSave(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const order = await fetchOrder(String(body.order_id ?? ""));
+  const campaign = order ? await fetchCampaign(order.campaign_id) : null;
+  if (!order || !campaign || campaign.seller_id !== session.userId) {
+    return fail(req, 403, "Seller only.");
+  }
+  const carrier = asText(body.carrier, 100);
+  const trackingNumber = asText(body.tracking_number, 200);
+  const trackingUrl = asText(body.tracking_url, 500);
+  if (!carrier || !trackingNumber) {
+    return fail(req, 400, "Carrier and tracking number are required.");
+  }
+  if (trackingUrl && !trackingUrl.startsWith("https://")) {
+    return fail(req, 400, "Tracking URL must be https.");
+  }
+  const dataKeyBytes = crypto.getRandomValues(new Uint8Array(32));
+  const dataKey = await crypto.subtle.importKey(
+    "raw",
+    dataKeyBytes as BufferSource,
+    { name: "AES-GCM" },
+    false,
+    ["encrypt"],
+  );
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: nonce as BufferSource },
+      dataKey,
+      encoder.encode(trackingNumber),
+    ),
+  );
+  const wrapNonce = crypto.getRandomValues(new Uint8Array(12));
+  const wrapped = new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv: wrapNonce as BufferSource },
+      await trackingMasterKey(),
+      dataKeyBytes as BufferSource,
+    ),
+  );
+  const packedWrapped = new Uint8Array(wrapNonce.length + wrapped.length);
+  packedWrapped.set(wrapNonce);
+  packedWrapped.set(wrapped, wrapNonce.length);
+  const salt = randomToken(16);
+  const shipmentHash = await sha256(`${salt}:${carrier}:${trackingNumber}`);
+  const { error } = await db.from("private_tracking").upsert({
+    order_id: order.id,
+    carrier,
+    tracking_ciphertext: byteaHex(ciphertext),
+    tracking_nonce: byteaHex(nonce),
+    wrapped_data_key: byteaHex(packedWrapped),
+    key_id: env("VAVIA_DATA_KEY") ? "vavia-data-key-v1" : "session-derived-v1",
+    tracking_url: trackingUrl,
+    shipment_hash: byteaHex(shipmentHash),
+    shipped_at: new Date().toISOString(),
+  }, { onConflict: "order_id" });
+  if (error) return fail(req, 503, "Tracking could not be saved.");
+  await db.from("orders").update({ status: "shipped" }).eq("id", order.id);
+  await notify(
+    order.buyer_id,
+    order.campaign_id,
+    "shipped",
+    "Your order shipped",
+    carrier,
+  );
+  await audit(session.userId, "tracking_saved", order.campaign_id, {
+    order_id: order.id,
+  });
+  return json(req, 201, { shipment_hash: hex(shipmentHash) });
+}
+
+async function handleTrackingRead(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  await purgeExpiredPrivate();
+  const orderId = new URL(req.url).searchParams.get("order_id") ?? "";
+  const order = await fetchOrder(orderId);
+  if (!order) return fail(req, 404, "Order not found.");
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (order.buyer_id !== session.userId &&
+    campaign?.seller_id !== session.userId) {
+    return fail(req, 403, "Tracking is buyer and seller only.");
+  }
+  const { data } = await db.from("private_tracking")
+    .select("*")
+    .eq("order_id", order.id)
+    .maybeSingle();
+  if (!data) return fail(req, 404, "Not found or already deleted.");
+  const packed = byteaToBytes(data.wrapped_data_key)!;
+  const dataKeyBytes = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: packed.slice(0, 12) as BufferSource },
+    await trackingMasterKey(),
+    packed.slice(12) as BufferSource,
+  );
+  const dataKey = await crypto.subtle.importKey(
+    "raw",
+    dataKeyBytes,
+    { name: "AES-GCM" },
+    false,
+    ["decrypt"],
+  );
+  const plain = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: byteaToBytes(data.tracking_nonce)! as BufferSource,
+    },
+    dataKey,
+    byteaToBytes(data.tracking_ciphertext)! as BufferSource,
+  );
+  await audit(session.userId, "tracking_read", order.campaign_id, {
+    order_id: order.id,
+  });
+  return json(req, 200, {
+    order_id: order.id,
+    data: decoder.decode(plain),
+    carrier: data.carrier,
+    tracking_url: data.tracking_url,
+  });
+}
+
+async function handleDisputeOpen(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const order = await fetchOrder(String(body.order_id ?? ""));
+  if (!order) return fail(req, 404, "Order not found.");
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (order.buyer_id !== session.userId &&
+    campaign?.seller_id !== session.userId) {
+    return fail(req, 403, "Buyer or seller only.");
+  }
+  if (order.dispute_deadline &&
+    new Date(order.dispute_deadline).getTime() < Date.now()) {
+    return fail(req, 409, "Dispute window has ended.");
+  }
+  const { error } = await db.from("disputes").upsert({
+    order_id: order.id,
+    campaign_id: order.campaign_id,
+    opened_by: session.userId,
+    status: "open",
+    opened_at: new Date().toISOString(),
+    resolved_at: null,
+    resolution_tx_hash: null,
+  }, { onConflict: "order_id" });
+  if (error) return fail(req, 503, "Dispute could not be opened.");
+  await notify(
+    campaign!.seller_id === session.userId
+      ? order.buyer_id
+      : campaign!.seller_id,
+    order.campaign_id,
+    "dispute_opened",
+    "Dispute opened",
+    "Private data stays encrypted until the arbiter resolves it.",
+  );
+  return json(req, 201, {
+    dispute: "open",
+    private_data_retained_until_resolution: true,
+  });
+}
+
+async function handleDisputeResolve(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const order = await fetchOrder(String(body.order_id ?? ""));
+  if (!order) return fail(req, 404, "Order not found.");
+  const { data: dispute } = await db.from("disputes")
+    .select("*")
+    .eq("order_id", order.id)
+    .maybeSingle();
+  if (!dispute) return fail(req, 404, "Dispute not found.");
+  if (!await hasCampaignRole(session.userId, "arbiter", dispute.campaign_id)) {
+    return fail(req, 403, "Arbiter only.");
+  }
+  const txHash = asText(body.tx_hash, 64);
+  await db.from("disputes").update({
+    status: "resolved",
+    resolved_at: new Date().toISOString(),
+    resolution_tx_hash: txHash,
+  }).eq("order_id", order.id);
+  await db.from("encrypted_surveys").delete().eq("order_id", order.id);
+  await db.from("private_tracking").delete().eq("order_id", order.id);
+  await audit(session.userId, "dispute_resolved", dispute.campaign_id, {
+    order_id: order.id,
+  });
+  return json(req, 200, {
+    dispute: "resolved",
+    private_data_deleted: true,
+  });
+}
+
+async function handleArbiterEvidence(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
+  if (campaignId === null ||
+    !await hasCampaignRole(session.userId, "arbiter", campaignId)) {
+    return fail(req, 403, "Arbiter role required for this campaign.");
+  }
+  const { data } = await db.from("orders")
+    .select("id, buyer_id, variant_id, qty, amount_stroops, receipt_code")
+    .eq("campaign_id", campaignId);
+  const buyerIds = [...new Set((data ?? []).map((o: any) => o.buyer_id))];
+  const { data: buyers } = buyerIds.length
+    ? await db.from("users").select("id, stellar_address").in("id", buyerIds)
+    : { data: [] };
+  const addressOf = new Map(
+    (buyers ?? []).map((b: any) => [b.id, b.stellar_address]),
+  );
+  return json(req, 200, {
+    orders: (data ?? []).map((order: any) => ({
+      id: order.id,
+      buyer: addressOf.get(order.buyer_id) ?? "",
+      variant_id: order.variant_id,
+      qty: order.qty,
+      amount_stroops: Number(order.amount_stroops),
+      receipt: order.receipt_code,
+    })),
+    private_survey_included: false,
+  });
+}
+
+async function handleCampaignComplete(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
+  if (campaignId === null) return fail(req, 400, "Campaign id required.");
+  const campaign = await fetchCampaign(campaignId);
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  if (campaign.seller_id !== session.userId &&
+    !await hasGlobalRole(session.userId, ["owner"])) {
+    return fail(req, 403, "Seller or owner only.");
+  }
+  const hashes = Array.isArray(body.tx_hashes) ? body.tx_hashes : null;
+  if (!hashes || hashes.some((hash: unknown) =>
+    typeof hash !== "string" || !/^[0-9a-fA-F]{64}$/.test(hash))) {
+    return fail(req, 400, "tx_hashes must be 64 character hex hashes.");
+  }
+  const { data: orders } = await db.from("orders")
+    .select("buyer_id, qty, amount_stroops")
+    .eq("campaign_id", campaignId);
+  const buyers = new Set((orders ?? []).map((o: any) => o.buyer_id)).size;
+  const units = (orders ?? []).reduce(
+    (sum: number, o: any) => sum + o.qty,
+    0,
+  );
+  const volume = (orders ?? []).reduce(
+    (sum: number, o: any) => sum + Number(o.amount_stroops),
+    0,
+  );
+  const completedAt = new Date();
+  const payload = {
+    campaign_id: campaignId,
+    buyers,
+    units,
+    volume_stroops: volume,
+    tx_hashes: hashes,
+    completed_at: Math.floor(completedAt.getTime() / 1000),
+  };
+  const digest = await sha256(JSON.stringify(payload));
+  const { error } = await db.from("aggregate_proofs").upsert({
+    campaign_id: campaignId,
+    buyers,
+    units,
+    volume_stroops: volume,
+    tx_hashes: hashes,
+    completed_at: completedAt.toISOString(),
+    aggregate_hash: byteaHex(digest),
+  }, { onConflict: "campaign_id" });
+  if (error) return fail(req, 503, "Aggregate proof could not be saved.");
+  await db.from("campaign_metadata").update({ phase: "completed" })
+    .eq("campaign_id", campaignId);
+  await purgeExpiredPrivate();
+  return json(req, 201, {
+    ...payload,
+    aggregate_hash: hex(digest),
+    personal_data_included: false,
+  });
+}
+
+async function handleNotifications(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const { data, error } = await db.from("notifications")
+    .select("*")
+    .eq("user_id", session.userId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) return fail(req, 503, "Notifications are unavailable.");
+  return json(req, 200, {
+    notifications: (data ?? []).map((row: any) => ({
+      id: row.id,
+      address: session.wallet,
+      campaign_id: row.campaign_id,
+      kind: row.kind,
+      title: row.title,
+      body: row.body,
+      read_at: epochSeconds(row.read_at),
+      created_at: epochSeconds(row.created_at),
+    })),
+  });
+}
+
+async function handleNotificationsRead(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  let query = db.from("notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("user_id", session.userId)
+    .is("read_at", null);
+  if (typeof body.id === "string" && /^[0-9a-fA-F-]{36}$/.test(body.id)) {
+    query = query.eq("id", body.id);
+  }
+  const { error } = await query;
+  if (error) return fail(req, 503, "Notifications could not be updated.");
+  return json(req, 200, { ok: true });
+}
+
+async function ticketVisible(
+  session: Session,
+  ticket: Record<string, any>,
+): Promise<boolean> {
+  return ticket.opener_id === session.userId ||
+    await hasGlobalRole(session.userId, ["support", "owner"]);
+}
+
+async function handleTicketsList(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const staff = await hasGlobalRole(session.userId, ["support", "owner"]);
+  let query = db.from("support_tickets")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (!staff) query = query.eq("opener_id", session.userId);
+  const { data, error } = await query;
+  if (error) return fail(req, 503, "Tickets are unavailable.");
+  const openerIds = [...new Set((data ?? []).map((t: any) => t.opener_id))];
+  const { data: openers } = openerIds.length
+    ? await db.from("users").select("id, stellar_address").in("id", openerIds)
+    : { data: [] };
+  const addressOf = new Map(
+    (openers ?? []).map((o: any) => [o.id, o.stellar_address]),
+  );
+  return json(req, 200, {
+    tickets: (data ?? []).map((ticket: any) => ({
+      id: ticket.id,
+      opener: addressOf.get(ticket.opener_id) ?? "",
+      campaign_id: ticket.campaign_id,
+      order_id: ticket.order_id,
+      subject: ticket.subject,
+      status: ticket.status,
+      created_at: epochSeconds(ticket.created_at),
+    })),
+  });
+}
+
+async function handleTicketCreate(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  if (!await rateLimit("ticket-write", session.wallet, 20, 60)) {
+    return fail(req, 429, "Too many tickets. Try again shortly.");
+  }
+  const body = await readJson(req);
+  const subject = asText(body.subject, 200);
+  const message = asText(body.message, 4000);
+  if (!subject || !message) {
+    return fail(req, 400, "Subject and message are required.");
+  }
+  const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
+  if (campaignId !== null && !await fetchCampaign(campaignId)) {
+    return fail(req, 404, "Campaign not found.");
+  }
+  const orderId = typeof body.order_id === "string" &&
+      /^[0-9a-fA-F-]{36}$/.test(body.order_id)
+    ? body.order_id
+    : null;
+  const { data, error } = await db.from("support_tickets").insert({
+    opener_id: session.userId,
+    campaign_id: campaignId,
+    order_id: orderId,
+    subject,
+    status: "open",
+  }).select("id").single();
+  if (error || !data) return fail(req, 503, "Ticket could not be saved.");
+  await db.from("support_messages").insert({
+    ticket_id: data.id,
+    author_id: session.userId,
+    author_role: "buyer",
+    body: message,
+  });
+  return json(req, 201, { ticket_id: data.id, status: "open" });
+}
+
+async function handleTicketReply(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const ticketId = String(body.ticket_id ?? "");
+  if (!/^[0-9a-fA-F-]{36}$/.test(ticketId)) {
+    return fail(req, 404, "Ticket not found.");
+  }
+  const { data: ticket } = await db.from("support_tickets")
+    .select("*")
+    .eq("id", ticketId)
+    .maybeSingle();
+  if (!ticket) return fail(req, 404, "Ticket not found.");
+  if (!await ticketVisible(session, ticket)) {
+    return fail(req, 403, "Ticket is private.");
+  }
+  const message = asText(body.message, 4000);
+  if (!message) return fail(req, 400, "Message is required.");
+  const staff = await hasGlobalRole(session.userId, ["support", "owner"]);
+  const { error } = await db.from("support_messages").insert({
+    ticket_id: ticket.id,
+    author_id: session.userId,
+    author_role: staff ? "support" : "buyer",
+    body: message,
+  });
+  if (error) return fail(req, 503, "Reply could not be saved.");
+  if (staff && ticket.opener_id !== session.userId) {
+    await notify(
+      ticket.opener_id,
+      ticket.campaign_id,
+      "support_reply",
+      "Support replied",
+      message.slice(0, 120),
+    );
+  }
+  return json(req, 201, { ok: true });
+}
+
+async function handleTicketMessages(
+  req: Request,
+  ticketId: string,
+): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const { data: ticket } = await db.from("support_tickets")
+    .select("*")
+    .eq("id", ticketId)
+    .maybeSingle();
+  if (!ticket) return fail(req, 404, "Ticket not found.");
+  if (!await ticketVisible(session, ticket)) {
+    return fail(req, 403, "Ticket is private.");
+  }
+  const { data } = await db.from("support_messages")
+    .select("*")
+    .eq("ticket_id", ticket.id)
+    .order("created_at");
+  return json(req, 200, {
+    messages: (data ?? []).map((row: any) => ({
+      id: row.id,
+      ticket_id: row.ticket_id,
+      role: row.author_role,
+      body: row.body,
+      created_at: epochSeconds(row.created_at),
+    })),
+  });
+}
+
+async function handleOwnerSummary(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  if (!await hasGlobalRole(session.userId, ["owner"])) {
+    return fail(req, 403, "Owner role required.");
+  }
+  const [campaigns, orders, tickets] = await Promise.all([
+    db.from("campaign_metadata").select("campaign_id", {
+      count: "exact",
+      head: true,
+    }),
+    db.from("orders").select("id", { count: "exact", head: true }),
+    db.from("support_tickets").select("id", { count: "exact", head: true })
+      .eq("status", "open"),
+  ]);
+  return json(req, 200, {
+    campaigns: campaigns.count ?? 0,
+    orders: orders.count ?? 0,
+    tickets_open: tickets.count ?? 0,
+    private_data_included: false,
+  });
+}
+
+async function handleOwnerCampaigns(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  if (!await hasGlobalRole(session.userId, ["owner"])) {
+    return fail(req, 403, "Owner role required.");
+  }
+  const { data, error } = await db.from("campaign_metadata")
+    .select("*")
+    .order("campaign_id");
+  if (error) return fail(req, 503, "Campaigns are unavailable.");
+  return json(req, 200, {
+    campaigns: await campaignPublic(data ?? []),
+    private_data_included: false,
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -1016,10 +2307,97 @@ Deno.serve(async (req) => {
       return handleMyIdentities(req);
     }
     if (req.method === "GET" && path === "/public/featured") {
-      // Campaign write/read endpoints are a separate migration step. Returning
-      // null is honest and lets the site show backend-ready without inventing
-      // a campaign. Identity and wallet auth below are live once deployed.
-      return json(req, 200, { campaign: null, backend: "supabase" });
+      return handleFeatured(req);
+    }
+    if (req.method === "GET" && path === "/public/campaigns") {
+      return handlePublicCampaigns(req);
+    }
+    if (req.method === "GET" && path === "/campaigns") {
+      return handlePublicCampaigns(req);
+    }
+    if (req.method === "POST" &&
+      (path === "/campaigns" || path === "/campaigns/sync")) {
+      return handleCampaignUpsert(req);
+    }
+    if (req.method === "POST" && path === "/campaigns/complete") {
+      return handleCampaignComplete(req);
+    }
+    if (req.method === "POST" && path === "/me/encryption-key") {
+      return handleEncryptionKey(req);
+    }
+    if (req.method === "GET" && path === "/me/orders") {
+      return handleMyOrders(req);
+    }
+    if (req.method === "GET" && path === "/seller/orders") {
+      return handleSellerOrders(req);
+    }
+    if (req.method === "GET" && path === "/me/roles") {
+      return handleMyRoles(req);
+    }
+    if (req.method === "POST" && path === "/orders") {
+      return handleOrderCreate(req);
+    }
+    if (req.method === "POST" && path === "/orders/received") {
+      return handleOrderReceived(req);
+    }
+    if (req.method === "POST" && path === "/survey") {
+      return handleSurveySubmit(req);
+    }
+    if (req.method === "GET" && path === "/survey") {
+      return handleSurveyRead(req);
+    }
+    if (req.method === "POST" && path === "/pickup/verify") {
+      return handlePickupVerify(req);
+    }
+    if (req.method === "POST" && path === "/tracking") {
+      return handleTrackingSave(req);
+    }
+    if (req.method === "GET" && path === "/tracking") {
+      return handleTrackingRead(req);
+    }
+    if (req.method === "POST" && path === "/disputes") {
+      return handleDisputeOpen(req);
+    }
+    if (req.method === "POST" && path === "/disputes/resolve") {
+      return handleDisputeResolve(req);
+    }
+    if (req.method === "POST" && path === "/arbiter/evidence") {
+      return handleArbiterEvidence(req);
+    }
+    if (req.method === "GET" && path === "/notifications") {
+      return handleNotifications(req);
+    }
+    if (req.method === "POST" && path === "/notifications/read") {
+      return handleNotificationsRead(req);
+    }
+    if (req.method === "GET" && path === "/tickets") {
+      return handleTicketsList(req);
+    }
+    if (req.method === "POST" && path === "/tickets") {
+      return handleTicketCreate(req);
+    }
+    if (req.method === "POST" && path === "/tickets/reply") {
+      return handleTicketReply(req);
+    }
+    if (req.method === "GET" && path === "/owner/summary") {
+      return handleOwnerSummary(req);
+    }
+    if (req.method === "GET" && path === "/owner/campaigns") {
+      return handleOwnerCampaigns(req);
+    }
+    const sellerKey = path.match(/^\/public\/campaigns\/(\d+)\/seller-key$/);
+    if (req.method === "GET" && sellerKey) {
+      return handleSellerKey(req, Number(sellerKey[1]));
+    }
+    const aggregate = path.match(/^\/public\/aggregate\/(\d+)$/);
+    if (req.method === "GET" && aggregate) {
+      return handleAggregate(req, Number(aggregate[1]));
+    }
+    const ticketMessages = path.match(
+      /^\/tickets\/([0-9a-fA-F-]{36})\/messages$/,
+    );
+    if (req.method === "GET" && ticketMessages) {
+      return handleTicketMessages(req, ticketMessages[1]);
     }
 
     const linkStart = path.match(/^\/auth\/oauth\/(google|x|discord|youtube)\/link-start$/);
@@ -1049,11 +2427,7 @@ Deno.serve(async (req) => {
       return handleOfficialLinkReview(req, Number(officialReview[1]));
     }
 
-    return json(req, 501, {
-      error: "This Vavia endpoint has not been migrated to Supabase Edge Functions yet.",
-      backend: "supabase",
-      path,
-    });
+    return fail(req, 404, "Not found.");
   } catch {
     return fail(req, 500, "Vavia backend request failed.");
   }

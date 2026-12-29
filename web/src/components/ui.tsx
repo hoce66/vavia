@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { hoodie, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek } from '../assets/mascots';
 import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
-import { apiConfigured, apiPost } from '../lib/api';
+import { apiConfigured, apiGet, apiPost } from '../lib/api';
 import { canSeeRoute, hasGlobalRole } from '../lib/roles';
 import { shortAddress, explorerTx } from '../lib/config';
 import type { LiveAction, WalletState } from '../lib/stellar';
 
 export const routes = [
   ['/', 'Home'], ['/campaign', 'Campaigns'], ['/create', 'Create'], ['/seller', 'Selling'],
-  ['/buyer', 'My orders'], ['/how', 'How it works'], ['/agent', 'Agent'], ['/owner', 'Owner'], ['/overlay', 'Overlay'], ['/support', 'Support'],
+  ['/buyer', 'My orders'], ['/how', 'How it works'], ['/agent', 'Assistant'], ['/owner', 'Owner'], ['/overlay', 'Live stream'], ['/support', 'Support'],
 ] as const;
 
 
@@ -33,9 +33,9 @@ export function NavIcon({ route }: { route: string }) {
 }
 
 export function useRoute() {
-  const [route, setRoute] = useState(() => window.location.hash.replace('#', '') || '/');
+  const [route, setRoute] = useState(() => (window.location.hash.replace('#', '') || '/').split('?')[0]);
   useEffect(() => {
-    const on = () => { setRoute(window.location.hash.replace('#', '') || '/'); window.scrollTo(0, 0); };
+    const on = () => { setRoute((window.location.hash.replace('#', '') || '/').split('?')[0]); window.scrollTo(0, 0); };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -58,7 +58,7 @@ function setWalletGlobal(w: WalletState) {
   walletCache = w;
   walletListeners.forEach((fn) => fn(w));
 }
-export function WalletButton() {
+export function WalletButton({ stay = false }: { stay?: boolean } = {}) {
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const { say, setBackendToken, refresh } = useStore();
@@ -80,7 +80,7 @@ export function WalletButton() {
           say('Wallet connected.');
         }
         await refresh();
-        go('/seller');
+        if (!stay) go('/seller');
       } catch (e) { setWalletGlobal(null); setBackendToken(''); say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
@@ -111,13 +111,28 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
   const wallet = useWallet();
   const { say, backendToken } = useStore();
   const [busy, setBusy] = useState('');
+  const [configured, setConfigured] = useState<Record<string, boolean> | null>(apiConfigured ? null : {});
+  useEffect(() => {
+    if (!apiConfigured) return;
+    let live = true;
+    apiGet('/auth/providers').then((r) => {
+      if (!live) return;
+      const social = r.social || {};
+      setConfigured(Object.fromEntries(Object.entries(social).map(([k, v]: [string, any]) => [k, Boolean(v?.configured)])));
+    }).catch(() => { if (live) setConfigured({}); });
+    return () => { live = false; };
+  }, []);
   return (
     <div className={compact ? 'auth-panel compact' : 'auth-panel'}>
       <WalletButton />
       <div className="auth-divider"><span>or link identity</span></div>
       <div className="auth-providers">
-        {socialProviders.map(([id, label]) => (
-          <button key={id} className="btn auth-provider" disabled={busy === id} onClick={async () => {
+        {socialProviders.map(([id, label]) => {
+          const live = configured?.[id] === true;
+          const checking = configured === null;
+          return (
+          <button key={id} className="btn auth-provider" disabled={busy === id || checking || !live}
+            title={live ? `Link ${label}` : `${label} identity linking is not live yet`} onClick={async () => {
             if (!apiConfigured) { say(`${label} sign-in needs the hosted backend and OAuth credentials. It is not live on this static page yet.`); return; }
             if (!wallet || !backendToken) { say(`Connect Varial first, then link ${label}. Social identity never controls funds.`); return; }
             setBusy(id);
@@ -126,10 +141,11 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
               window.location.assign(r.authorize_url);
             } catch (e) { say(e instanceof Error ? e.message : `${label} OAuth is not configured yet.`); }
             finally { setBusy(''); }
-          }}><SocialIcon id={id} /><span>{busy === id ? 'Opening...' : label}</span></button>
-        ))}
+          }}><SocialIcon id={id} /><span>{busy === id ? 'Opening...' : checking ? `${label}...` : live ? label : `${label}, not live yet`}</span></button>
+          );
+        })}
       </div>
-      <p className="muted small auth-note">Identity only, never funds. X and YouTube can verify creator identity.</p>
+      <p className="muted small auth-note">Identity only, never funds. Buttons marked not live yet cannot be used until that provider is switched on.</p>
     </div>
   );
 }
@@ -288,7 +304,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
                   </button>
                   <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/overlay'); }}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M9 20h6" /></svg>
-                    Stream overlay
+                    Live stream card
                   </button>
                   <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/how'); }}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9h.01" /></svg>
@@ -327,7 +343,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <header className="topbar">
         <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
         <nav className="nav" aria-label="Main">
-          {[['/', 'Home'], ['/campaign', 'Campaign'], ['/how', 'How it works'], ['/buyer', 'Buyers'], ['/seller', 'Sellers'], ['/agent', 'Agent'], ['/overlay', 'Overlay']].map(([r, label]) => (
+          {[['/', 'Home'], ['/campaign', 'Campaign'], ['/how', 'How it works'], ['/buyer', 'Buyers'], ['/seller', 'Sellers'], ['/agent', 'Assistant'], ['/overlay', 'Live stream']].map(([r, label]) => (
             <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
           ))}
         </nav>
@@ -342,7 +358,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
           </div>
           <div className="footer-cta-actions">
             <button className="btn btn-white" onClick={() => go('/create')}>Create a preorder</button>
-            <button className="btn footer-ghost" onClick={() => go('/campaign')}>See the example</button>
+            <button className="btn footer-ghost" onClick={() => go('/campaign')}>Browse campaigns</button>
           </div>
         </div>
         <div className="footer-status" aria-label="Status">
@@ -358,8 +374,8 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               <li><strong>2%</strong><span>seller-paid fee</span></li>
             </ul>
           </div>
-          <nav aria-label="Product"><strong>Product</strong><a href="#/campaign">Example campaign</a><a href="#/how">Money flow</a><a href="#/create">Create a preorder</a><a href="#/overlay">Stream overlay</a></nav>
-          <nav aria-label="Roles"><strong>Roles</strong><a href="#/buyer">My order</a><a href="#/seller">Seller dashboard</a><a href="#/agent">Agent / MCP</a>{canSeeRoute('/owner', roles) && <a href="#/owner">Owner dashboard</a>}<a href="#/support">Support</a></nav>
+          <nav aria-label="Product"><strong>Product</strong><a href="#/campaign">Live campaigns</a><a href="#/how">Money flow</a><a href="#/create">Create a preorder</a><a href="#/overlay">Live stream card</a></nav>
+          <nav aria-label="Roles"><strong>Roles</strong><a href="#/buyer">My order</a><a href="#/seller">Seller dashboard</a><a href="#/agent">Assistant tools</a>{canSeeRoute('/owner', roles) && <a href="#/owner">Owner dashboard</a>}<a href="#/support">Support</a></nav>
           <nav aria-label="Rules"><strong>Rules</strong><span>Terms locked at launch</span><span>Pickup code option</span><span>Private tracking</span><span>Creator responsibility</span></nav>
           <nav aria-label="Resources"><strong>Resources</strong><a href="#/how">How it works &amp; fees</a><a href="#/support">Help and CS</a><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
         </div>
@@ -383,19 +399,19 @@ export function BackendRequired({ title = 'Nothing here yet' }: { title?: string
           ? 'We are fetching your preorder details.'
           : backendStatus === 'unreachable'
             ? 'We could not reach Vavia just now. Your money stays locked in the contract, nothing is lost. Try again in a minute.'
-            : 'When a preorder is running, it will show up here with its progress, delivery, and receipts. Start one, or look at the example first.'}
+            : 'When a preorder is running, it will show up here with its progress, delivery, and receipts. Start one, or browse live campaigns first.'}
       </p>
       {!loading && (
         <div className="btn-row empty-actions">
           <button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button>
-          <button className="btn" onClick={() => go('/campaign')}>See the example</button>
+          <button className="btn" onClick={() => go('/campaign')}>Browse campaigns</button>
         </div>
       )}
     </section>
   );
 }
 
-export function Progress({ campaign, deadlineLabel }: { campaign?: Campaign; deadlineLabel?: string }) {
+export function Progress({ campaign, deadlineLabel, compact = false }: { campaign?: Campaign; deadlineLabel?: string; compact?: boolean }) {
   const { c } = useStore();
   const data = campaign || c;
   if (!data) return null;
@@ -411,9 +427,9 @@ export function Progress({ campaign, deadlineLabel }: { campaign?: Campaign; dea
         <div className="rail-fill" style={{ width: `${fill}%` }} />
         <span className="rail-marker" style={{ left: `${marker}%` }} aria-hidden="true" />
       </div>
-      <div className="progress-sub">
+      {!compact && <div className="progress-sub">
         <span>{data.buyers} buyers</span><span>{fmt(data.raised)} XLM locked</span><span>cap {data.hardUnits}</span><span>{deadlineLabel || `${data.deadlineDays} days left`}</span>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -441,28 +457,41 @@ const exampleCampaign: Campaign = {
   shipsBy: 'Example',
   deadlineDays: 2,
   reviewDays: 7,
+  shippingEnabled: false, shippingZones: [], images: [],
   sellerIdentities: [], identityVerified: false, officialLinkUrl: '', officialLinkStatus: 'not_submitted',
 };
 
-export function HoodieCard({ compact = false, peek = false, example = false }: { compact?: boolean; peek?: boolean; example?: boolean }) {
-  const { c: liveCampaign, backendStatus } = useStore();
-  const c = example ? exampleCampaign : liveCampaign;
+export function HoodieCard({ compact = false, peek = false, example = false, campaign }: { compact?: boolean; peek?: boolean; example?: boolean; campaign?: Campaign }) {
+  const { backendStatus } = useStore();
+  const c = example ? exampleCampaign : campaign || null;
   const [color, setColor] = useState(0);
+  const [photo, setPhoto] = useState(0);
   const colors = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
 
   const visual = (
     <div className="hoodie-visual">
-      <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
-      <span className="chip chip-live">{example ? 'Example' : c ? 'Live campaign' : 'No campaign yet'}</span>
+{c?.images?.length
+        ? <img src={c.images[Math.min(photo, c.images.length - 1)]} alt={`${c.title} product photo ${Math.min(photo, c.images.length - 1) + 1} of ${c.images.length}`} />
+        : c && /hoodie|shirt|tee|jacket|clothing/i.test(c.title)
+          ? <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
+          : <span className="campaign-visual-initial" aria-hidden="true">{c ? c.title.replace(/^The /, '').charAt(0) : 'V'}</span>}
+      {c && c.images.length > 1 && (
+        <span className="photo-slide-controls">
+          <button type="button" aria-label="Previous product photo" onClick={() => setPhoto((photo - 1 + c.images.length) % c.images.length)}>‹</button>
+          <span>{Math.min(photo, c.images.length - 1) + 1} / {c.images.length}</span>
+          <button type="button" aria-label="Next product photo" onClick={() => setPhoto((photo + 1) % c.images.length)}>›</button>
+        </span>
+      )}
+      <span className="chip chip-live">{example ? 'Example' : c ? c.phase : 'No campaign yet'}</span>
       {c && (
         <div className="hoodie-overlay">
           <div className="hoodie-overlay-top"><strong>{c.title}</strong><span>{c.variants[0]?.price ?? 0} XLM</span></div>
-          <Progress campaign={c} deadlineLabel={example ? '2 days 14h left' : undefined} />
-          <div className="color-row"><span>{colors[color][0]}</span>
+          {example && <Progress campaign={c} deadlineLabel="2 days 14h left" />}
+          {(example || (!c.images.length && /hoodie|shirt|tee|jacket|clothing/i.test(c.title))) && <div className="color-row"><span>{colors[color][0]}</span>
             <span className="color-dots">{colors.map(([name, hex], i) => (
               <button key={name} type="button" aria-label={name} aria-pressed={color === i} className={color === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColor(i)} />
             ))}</span>
-          </div>
+          </div>}
         </div>
       )}
     </div>
@@ -489,11 +518,6 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
       <div className="hoodie-body">
         {c ? (<>
           <p className="eyebrow">Creator wallet {shortAddress(c.seller)}</p>
-          <h3>{c.title}</h3>
-          <p className="muted">{c.description || 'Produced only if the group target is reached.'}</p>
-          <div className="card-facts">
-            <span>{c.units} already preordered</span><span>{c.buyers} buyers</span><span>{fmt(c.raised)} XLM locked</span>
-          </div>
         </>) : (<>
           <p className="eyebrow">Campaign</p>
           <h3>{backendStatus === 'ready' ? 'No campaign in the database yet' : 'Campaign data is not available yet'}</h3>
@@ -520,113 +544,158 @@ export function Mascot({ className = '', pose = 'key' }: { className?: string; p
   );
 }
 
-export function LivePanel({ campaignId, variantId, quantity }: {
-  campaignId?: number; variantId?: number; quantity?: number;
+export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZone = '', shippingPerUnit = 0, context = 'campaign' }: {
+  campaignId?: number; variantId?: number; quantity?: number; campaign?: Campaign;
+  shippingZone?: string; shippingPerUnit?: number; context?: 'campaign' | 'buyer' | 'seller';
 } = {}) {
-  const { say, backendToken, loadOrders, refresh } = useStore();
-  const [id, setId] = useState(campaignId ?? 2);
+  const { say, backendToken, loadOrders, refresh, roles, orders } = useStore();
+  const wallet = useWallet();
+  const [id, setId] = useState(campaignId ?? campaign?.id ?? 0);
   const [variant, setVariant] = useState(variantId ?? 0);
   const [qty, setQty] = useState(quantity ?? 1);
-  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); } }, [campaignId]);
-  useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); } }, [variantId]);
-  useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); } }, [quantity]);
   const [busy, setBusy] = useState('');
   const [lastTx, setLastTx] = useState('');
   const [review, setReview] = useState<Record<string, unknown> | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); } }, [campaignId]);
+  useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); } }, [variantId]);
+  useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); } }, [quantity]);
+  useEffect(() => { setConfirmed(false); }, [shippingZone, shippingPerUnit]);
   const valid = Number.isInteger(id) && id >= 1 && Number.isInteger(variant)
     && variant >= 0 && variant <= 7 && Number.isInteger(qty) && qty >= 1 && qty <= 100;
+  const variants = (review?.variants as Array<Record<string, unknown>> | undefined) ?? [];
+  const price = variants[variant] ? Number(variants[variant].price) / 10_000_000 : campaign?.variants[variant]?.price || 0;
+  const shippingTotal = shippingPerUnit * qty;
+  const productTotal = price * qty;
+  const grandTotal = productTotal + shippingTotal;
+
+  const statusText = (value: unknown) => {
+    if (typeof value === 'string') return value.toLowerCase();
+    if (value && typeof value === 'object') {
+      const row = value as Record<string, unknown>;
+      return String(row.tag || row.name || Object.keys(row)[0] || '').toLowerCase();
+    }
+    return '';
+  };
+  const phase = statusText(review?.status) || campaign?.phase || 'open';
+  const deadline = Number(review?.deadline || 0);
+  const now = Math.floor(Date.now() / 1000);
+  const afterDeadline = deadline ? now > deadline : (campaign ? campaign.deadlineDays === 0 : false);
+  const targetMet = review
+    ? Number(review.total_units || 0) >= Number(review.min_units || 0)
+      && Number(review.total_raised || 0) >= Number(review.min_raised || 0)
+    : campaign ? campaign.units >= campaign.softUnits && campaign.raised >= campaign.softFunds : false;
+  const address = wallet?.address || '';
+  const sellerAddress = String(review?.seller || campaign?.seller || '');
+  const arbiterAddress = String(review?.arbiter || campaign?.arbiter || '');
+  const supplierAddress = String(review?.supplier || campaign?.supplier || '');
+  const isSeller = Boolean(address && (address === sellerAddress || roles.some((r) => r.role === 'seller' && r.campaign_id === id)));
+  const isBuyer = Boolean(orders.some((o) => o.campaign_id === id) || roles.some((r) => r.role === 'buyer' && r.campaign_id === id) || context === 'buyer');
+  const isParty = Boolean(address && [sellerAddress, arbiterAddress, supplierAddress].includes(address));
+  const inProductionWindow = deadline ? now > deadline && now <= deadline + 7 * 86_400 : afterDeadline;
+  const disputeOpenPhase = phase === 'production' || phase === 'shipped'
+    || (phase === 'open' && targetMet && deadline > 0 && now > deadline + 7 * 86_400);
+  const actions: Array<{ id: LiveAction; label: string; primary?: boolean; show: boolean }> = [
+    { id: 'contribute', label: 'Lock my preorder', primary: true, show: context === 'campaign' && phase === 'open' && !afterDeadline && !isParty },
+    { id: 'cancel_contribution', label: 'Cancel my order', show: context !== 'seller' && isBuyer && phase === 'open' && !afterDeadline && !targetMet },
+    { id: 'claim_refund', label: 'Claim my refund', primary: true, show: context !== 'seller' && isBuyer && (phase === 'cancelled' || phase === 'failed' || (phase === 'open' && afterDeadline && !targetMet)) },
+    { id: 'release_production', label: 'Release production money', primary: true, show: isSeller && phase === 'open' && targetMet && inProductionWindow },
+    { id: 'confirm_received', label: 'Confirm received', primary: true, show: context !== 'seller' && isBuyer && phase === 'shipped' },
+    { id: 'cancel_campaign', label: 'Cancel campaign', show: isSeller && phase === 'open' && !targetMet },
+    { id: 'finalize_failed', label: 'Close as failed', show: phase === 'open' && afterDeadline && !targetMet },
+    { id: 'dispute', label: 'Open dispute', show: (isBuyer || isSeller) && disputeOpenPhase && !(phase === 'open' && isSeller) },
+    { id: 'release_final', label: 'Release final money', show: phase === 'shipped' },
+  ];
+  const visibleActions = actions.filter((a) => a.show);
+
   const reviewLive = async () => {
-    const wallet = currentWallet();
     if (!wallet) { say('Connect Varial on Stellar Testnet first.'); return; }
-    if (!valid) { say('Campaign, variant, and quantity must be whole numbers in range.'); return; }
+    if (!valid) { say('Pick a campaign, variant, and quantity first.'); return; }
     setBusy('review'); setConfirmed(false);
     try {
       const { readCampaign } = await import('../lib/stellar');
       setReview(await readCampaign(id, wallet.address));
-      say('Live campaign loaded. Check every line before signing.');
-    } catch (e) { setReview(null); say(e instanceof Error ? e.message : 'Could not read the live campaign.'); }
+      say('Campaign checked. Read the summary before signing.');
+    } catch (e) { setReview(null); say(e instanceof Error ? e.message : 'Could not read this campaign.'); }
     finally { setBusy(''); }
   };
   const run = async (action: LiveAction) => {
-    const wallet = currentWallet();
     if (!wallet) { say('Connect Varial on Stellar Testnet first.'); return; }
-    if (!valid || !review || !confirmed) { say('Review the live campaign and confirm the summary first.'); return; }
+    if (!valid || !review || !confirmed) { say('Check the campaign and confirm the summary first.'); return; }
     setBusy(action);
     try {
       const { invokeLive } = await import('../lib/stellar');
       const r = await invokeLive(action, wallet.address, id, variant, qty);
       setLastTx(r.hash);
       if (action === 'contribute') {
-        const amount = typeof r.result === 'number' || typeof r.result === 'bigint'
-          ? Number(r.result) : Math.round(price * qty * 10_000_000);
-        if (backendToken && amount > 0) {
+        const locked = typeof r.result === 'number' || typeof r.result === 'bigint'
+          ? Number(r.result) : Math.round(productTotal * 10_000_000);
+        const shippingStroops = Math.round(shippingTotal * 10_000_000);
+        if (backendToken && locked > 0) {
           const order = await apiPost('/orders', backendToken, {
-            campaign_id: id, variant_id: variant, qty, amount_stroops: amount,
+            campaign_id: id, variant_id: variant, qty,
+            amount_stroops: locked + shippingStroops,
+            shipping_zone: shippingZone || undefined,
+            shipping_stroops: shippingStroops,
           });
           await loadOrders(); await refresh();
-          say(`Order recorded. Receipt ${order.receipt}.`);
+          say(`Order recorded. Receipt ${order.receipt}. Total ${fmt(grandTotal)} XLM.`);
           return;
         }
-        say('Contribute confirmed on testnet. Backend login is needed to record the order.');
+        say('Preorder confirmed on testnet. Sign in with the wallet to record the order.');
         return;
       }
-      say(`${action} confirmed on testnet.`);
-    } catch (e) { say(e instanceof Error ? e.message : 'Live action failed.'); }
+      await refresh();
+      say('Done on testnet.');
+    } catch (e) { say(e instanceof Error ? e.message : 'That action failed.'); }
     finally { setBusy(''); }
   };
-  const variants = (review?.variants as Array<Record<string, unknown>> | undefined) ?? [];
-  const price = variants[variant] ? Number(variants[variant].price) / 10_000_000 : 0;
   const line = (label: string, v: unknown) => (
     <div className="row" key={label}><span>{label}</span><strong className="mono-sm">{String(v ?? 'none')}</strong></div>
   );
   return (
     <section className="panel live-panel">
-      <p className="eyebrow">Live testnet</p>
-      <h3>Review first, then sign with Varial</h3>
-      <p className="form-note">Simulation runs before signing. Fee capped at 1 XLM, wrong network signs nothing.</p>
-      <div className="form-grid">
-        <label>Campaign ID<input type="number" min={1} step={1} value={id} onChange={(e) => { setId(Number(e.target.value)); setReview(null); setConfirmed(false); }} /></label>
-        <label>Variant<input type="number" min={0} max={7} step={1} value={variant} onChange={(e) => { setVariant(Number(e.target.value)); setConfirmed(false); }} /></label>
-        <label>Quantity<input type="number" min={1} max={100} step={1} value={qty} onChange={(e) => { setQty(Number(e.target.value)); setConfirmed(false); }} /></label>
-      </div>
-      <div className="btn-row">
-        <button className="btn" disabled={!!busy || !valid} onClick={reviewLive}>{busy === 'review' ? 'Reading...' : 'Review live campaign'}</button>
-      </div>
-      {review && (
-        <div className="review-box">
-          {line('Status', review.status)}
-          {line('Seller', review.seller)}
-          {line('Arbiter', review.arbiter)}
-          {line('Fee recipient (locked at deployment)', review.fee_recipient)}
-          {line('Supplier', review.supplier)}
-          {line('Variant price', price ? `${price} XLM` : 'unknown variant')}
-          {line('Your total', price ? `${price * qty} XLM for ${qty}` : 'unknown')}
-          {line('Soft cap', `${String(review.min_units)} units, ${Number(review.min_raised) / 10_000_000} XLM`)}
-          {line('Hard cap', `${String(review.max_units)} units`)}
-          {line('Deadline (unix)', review.deadline)}
-          {line('Production share', `${Number(review.production_bps) / 100}% of net`)}
-          {line('Terms fingerprint', review.terms_hash instanceof Uint8Array
-            ? Array.from(review.terms_hash as Uint8Array).map((b) => b.toString(16).padStart(2, '0')).join('')
-            : review.terms_hash)}
-          <label className="confirm-line">
-            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-            I checked the seller, total, deadline, and terms above.
-          </label>
+      <p className="eyebrow">Stellar Testnet</p>
+      <h3>Check first, then sign</h3>
+      <p className="form-note">Only actions for your role and this campaign stage are shown. Nothing signs on the wrong network.</p>
+      {!campaign && (
+        <div className="form-grid">
+          <label>Campaign number<input type="number" min={1} step={1} value={id || ''} onChange={(e) => { setId(Number(e.target.value)); setReview(null); setConfirmed(false); }} /></label>
+          <label>Variant number<input type="number" min={0} max={7} step={1} value={variant} onChange={(e) => { setVariant(Number(e.target.value)); setConfirmed(false); }} /></label>
+          <label>Quantity<input type="number" min={1} max={100} step={1} value={qty} onChange={(e) => { setQty(Number(e.target.value)); setConfirmed(false); }} /></label>
         </div>
       )}
       <div className="btn-row">
-        <button className="btn btn-primary" disabled={!!busy || !review || !confirmed} onClick={() => run('contribute')}>{busy === 'contribute' ? 'Signing...' : 'Contribute live'}</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('claim_refund')}>Claim refund</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('release_production')}>Release production</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('confirm_received')}>Confirm received</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('cancel_contribution')}>Cancel my order</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('cancel_campaign')}>Cancel campaign</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('finalize_failed')}>Finalize failed</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('dispute')}>Open dispute</button>
-        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('release_final')}>Release final</button>
+        <button className="btn" disabled={!!busy || !valid} onClick={reviewLive}>{busy === 'review' ? 'Checking...' : 'Check campaign'}</button>
       </div>
-      {lastTx && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction on explorer</a></p>}
+      {review && (
+        <div className="review-box">
+          {line('Stage', phase)}
+          {line('Seller', review.seller)}
+          {line('Dispute referee', review.arbiter)}
+          {line('Supplier', review.supplier || 'seller')}
+          {line('Product', price ? `${fmt(productTotal)} XLM for ${qty}` : 'unknown variant')}
+          {line('Shipping', shippingTotal ? `${fmt(shippingTotal)} XLM${shippingZone ? `, ${shippingZone}` : ''}` : 'No shipping charge')}
+          {line('Total order', price ? `${fmt(grandTotal)} XLM` : 'unknown')}
+          {line('Minimum', `${String(review.min_units)} units, ${fmt(Number(review.min_raised) / 10_000_000)} XLM`)}
+          {line('Maximum', `${String(review.max_units)} units`)}
+          {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleString() : 'not set')}
+          <label className="confirm-line">
+            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+            I checked the seller, total, deadline, and terms.
+          </label>
+        </div>
+      )}
+      {visibleActions.length ? (
+        <div className="btn-row">
+          {visibleActions.map((a) => (
+            <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy || !review || !confirmed} onClick={() => run(a.id)}>
+              {busy === a.id ? 'Signing...' : a.label}
+            </button>
+          ))}
+        </div>
+      ) : <Note>No money action is available for this wallet at this stage.</Note>}
+      {lastTx && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a></p>}
     </section>
   );
 }
@@ -655,9 +724,11 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
     <article className="show-card">
       <button type="button" className="show-card-main" onClick={onOpen} aria-label={`${actionLabel}: ${campaign.title}`}>
         <span className="show-thumb" aria-hidden="true">
-          {/hoodie|shirt|tee|jacket/i.test(campaign.title)
-            ? <img src={hoodie} alt="" />
-            : <span className="show-initial">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
+          {campaign.images[0]
+            ? <img src={campaign.images[0]} alt="" />
+            : /hoodie|shirt|tee|jacket/i.test(campaign.title)
+              ? <img src={hoodie} alt="" />
+              : <span className="show-initial">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
           <span className="show-thumb-shade" />
           <PhasePill phase={campaign.phase} />
           <span className="show-price">from {price} XLM</span>
@@ -665,10 +736,9 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
         <span className="show-body">
           <span className="show-creator">{campaign.identityVerified ? '✓ Verified creator' : `Creator ${shortAddress(campaign.seller)}`}</span>
           <strong className="show-title">{campaign.title}</strong>
-          <span className="show-desc">{campaign.description || 'Produced only if the group target is reached.'}</span>
           <span className="show-progress"><span style={{ width: `${pct}%` }} /></span>
           <span className="show-meta"><strong>{campaign.units}/{campaign.softUnits} units</strong><span>{pct}% of minimum</span><span>{campaign.deadlineDays} days left</span></span>
-          <span className="show-meta dim"><span>{campaign.buyers} buyers</span><span>{fmt(campaign.raised)} XLM locked</span><span className="show-open">{actionLabel} →</span></span>
+          <span className="show-meta dim"><span>{campaign.buyers} buyers</span><span className="show-open">{actionLabel} →</span></span>
         </span>
       </button>
     </article>
