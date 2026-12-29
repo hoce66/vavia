@@ -106,7 +106,8 @@ function WhyStack() {
       const el = trackRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const span = Math.max(rect.height - window.innerHeight * 0.85, 1);
+      const stage = el.firstElementChild?.getBoundingClientRect().height ?? window.innerHeight;
+      const span = Math.max(rect.height - stage, 1);
       const p = Math.min(Math.max(-rect.top / span, 0), 1);
       setProgress(p);
       setActive(Math.min(rules.length - 1, Math.floor(p * rules.length)));
@@ -120,7 +121,8 @@ function WhyStack() {
   const jump = (i: number) => {
     const el = trackRef.current;
     if (!el) return;
-    const span = Math.max(el.offsetHeight - window.innerHeight * 0.85, 1);
+    const stage = el.firstElementChild?.getBoundingClientRect().height ?? window.innerHeight;
+    const span = Math.max(el.offsetHeight - stage, 1);
     const top = el.getBoundingClientRect().top + window.scrollY + (span * (i + 0.5)) / rules.length;
     window.scrollTo({ top, behavior: 'smooth' });
   };
@@ -265,10 +267,7 @@ export default function Home() {
         <div className="why-copy">
           <p className="plain-eyebrow"><span>03</span> Why it is safe</p>
           <h2>Safe by contract,<br />not by promise.</h2>
-          <div className="why-copy-row">
-            <p>Four guardrails sit behind every campaign, before and after the minimum.</p>
-            <img src={mascotWaving} alt="" aria-hidden="true" />
-          </div>
+          <p className="why-lede">Four guardrails sit behind every campaign, before and after the minimum.</p>
         </div>
         <WhyStack />
       </div>

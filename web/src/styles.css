@@ -937,3 +937,35 @@ main{width:100%;max-width:none;padding:0 0 0}
 @media (min-width:681px) and (max-width:1020px){
   .peek-mascot{right:-140px!important;top:140px!important;width:164px!important}
 }
+
+/* Why rebuilt as one pinned stage: the box never moves or resizes while
+   scrolling, only its face swaps. Equal height for every rule, short
+   text centred, so nothing jumps and no white void opens below. */
+.why-section{padding:0}
+.why-track{height:320svh}
+.why-sticky{position:sticky;top:54px;min-height:0;height:calc(100svh - 54px);
+  display:flex;flex-direction:column;justify-content:center}
+.why-copy{top:calc(50svh - 190px)}
+.why-box,.why-box-0,.why-box-1,.why-box-2,.why-box-3{height:384px;transition:none;flex:none}
+.why-face{align-items:center;padding:40px 44px;
+  transition:transform .5s cubic-bezier(.22,.9,.28,1),opacity .4s ease}
+.why-face.is-active{transform:translateY(0);opacity:1}
+.why-face.is-past{transform:translateY(-34px);opacity:0}
+.why-face.is-next{transform:translateY(34px);opacity:0}
+.why-progress{margin-top:26px}
+@media (max-width:900px){
+  .why-track{height:300svh}
+  .why-sticky{top:84px;height:calc(100svh - 84px)}
+  .why-box,.why-box-0,.why-box-1,.why-box-2,.why-box-3{height:400px}
+  .why-face{padding:32px}
+}
+@media (max-width:680px){
+  .why-track{height:300svh}
+  .why-box,.why-box-0,.why-box-1,.why-box-2,.why-box-3{height:472px}
+  .why-face{padding:28px 24px;align-items:center}
+  .why-progress{margin-top:20px}
+}
+@media (prefers-reduced-motion:reduce){
+  .why-face{transition:none;transform:none}
+}
+.why-lede{color:#55606e;max-width:38ch;font-size:1.05rem;line-height:1.65;margin:20px 0 0}
