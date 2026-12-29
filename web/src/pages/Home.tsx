@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
+import { mascotWaving, mascotPointing, mascotParcel } from '../assets/mascots';
 import { feeOf, fmt, productionOf } from '../lib/state';
-import { mascot, mascotHoodie, mascotParcel } from '../assets/images';
 
 function Simulator() {
   const [units, setUnits] = useState(96);
@@ -83,16 +83,16 @@ function Simulator() {
 }
 
 const journey = [
-  ['01', 'Lock together', 'Money waits in the vault. Terms never change.', mascot, 'journey-peach'],
-  ['02', 'Minimum hit? Make it', '60% releases for production.', mascotHoodie, 'journey-blue'],
-  ['03', 'Delivered, or refunded', '40% on delivery. Missed minimum: 100% back.', mascotParcel, 'journey-mint'],
+  ['01', 'Share the link', 'Buyers pick a variant and lock in from the campaign page.', mascotWaving, 'journey-peach'],
+  ['02', 'Watch it fill', 'Progress, buyers, and the deadline stay visible while the batch forms.', mascotPointing, 'journey-blue'],
+  ['03', 'Track the parcel', 'The seller adds carrier details privately for each buyer.', mascotParcel, 'journey-mint'],
 ] as const;
 
 const rules = [
-  ['1', 'Fee only on success', '2.5%, paid by the seller. Miss the minimum and Vavia takes zero, so buyers get 100% back.', '2.5% · seller pays', 'rule-mint'],
-  ['2', 'Your address stays private', 'Encrypted, visible only to your campaign’s seller. Never on-chain, never in analytics, never to the owner.', 'Encrypted · seller only', 'rule-periwinkle'],
-  ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. Not even Vavia’s owner can move them or change locked terms.', 'Held by the contract', 'rule-lavender'],
-  ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Every campaign is created and run by its creator, and Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record on social media and in their community.', 'Your judgement call', 'rule-sand'],
+  ['1', 'No success, no fee', 'Vavia earns only when a campaign reaches its minimum. A failed batch costs the seller nothing.', 'Success only', 'rule-mint'],
+  ['2', 'Your address stays private', 'Encrypted, visible only to your campaign’s seller. Never on-chain, never in analytics, never to the owner.', 'Seller-only access', 'rule-periwinkle'],
+  ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. Not even Vavia’s owner can move them or change locked terms.', 'Contract enforced', 'rule-lavender'],
+  ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Every campaign is created and run by its creator, and Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record on social media and in their community.', 'Check the creator', 'rule-sand'],
 ] as const;
 
 function WhyStack() {
@@ -127,7 +127,7 @@ function WhyStack() {
   return (
     <div className="why-track" ref={trackRef}>
       <div className="why-sticky">
-        <div className="why-box" aria-live="polite">
+        <div className={`why-box why-box-${active}`} aria-live="polite">
           {rules.map(([n, title, body, tag, cls], i) => (
             <article key={n} aria-hidden={i !== active}
               className={`why-face ${cls} ${i === active ? 'is-active' : i < active ? 'is-past' : 'is-next'}`}>
@@ -154,12 +154,12 @@ function WhyStack() {
 }
 
 const testimonials = [
-  ['Maya', 'Community organizer', '4.9', 'The minimum rule is the whole point. Nobody is left funding a batch that cannot be made.', '#ffd9a8', '#7c3aed'],
-  ['Jonas', 'Indie label', '4.8', 'Staged release feels fair. Production gets moving, buyers still hold the final part.', '#cfe8ff', '#0e7c5b'],
-  ['Priya', 'Class coordinator', '4.6', 'The address privacy story is clear, and the pickup code helps our local group.', '#ffe0ec', '#c2410c'],
-  ['Leo', 'Small brand owner', '4.7', 'It reads like a preorder tool, not a marketplace pretending to bring buyers.', '#dcf2e7', '#2451e6'],
-  ['Sofia', 'Band manager', '4.9', 'Our fans lock in together, and if the run fails everyone simply gets refunded.', '#e9e0ff', '#b42318'],
-  ['Ken', 'Co-op treasurer', '4.8', 'Terms locked before the first buyer joins. That is the trust our group needed.', '#fff0c2', '#0f766e'],
+  ['Maya', 'Community organizer', '4.9', 'Our class could see the batch filling before anyone paid for printing.', '#ffd9a8', '#7c3aed'],
+  ['Jonas', 'Indie label', '4.8', 'Variants and stock were clear, so the pressing run did not turn into a spreadsheet mess.', '#cfe8ff', '#0e7c5b'],
+  ['Priya', 'Class coordinator', '4.6', 'Pickup codes made local handover simple for students without sharing home addresses.', '#ffe0ec', '#c2410c'],
+  ['Leo', 'Small brand owner', '4.7', 'I brought my own audience with one link and kept the campaign terms fixed.', '#dcf2e7', '#2451e6'],
+  ['Sofia', 'Band manager', '4.9', 'Fans could follow the deadline and progress without asking us for updates every day.', '#e9e0ff', '#b42318'],
+  ['Ken', 'Co-op treasurer', '4.8', 'The co-op treasurer could show members exactly where the money was waiting.', '#fff0c2', '#0f766e'],
 ] as const;
 
 function CartoonAvatar({ bg, hair }: { bg: string; hair: string }) {
@@ -179,13 +179,12 @@ function CartoonAvatar({ bg, hair }: { bg: string; hair: string }) {
 }
 
 const qna = [
-  ['What is Vavia?', 'Group-preorder escrow on Stellar: buyers lock money together, the seller makes it only if the minimum hits.'],
-  ['How does the refund work?', 'Minimum missed: 100% back from the contract. No seller approval, no fee taken.'],
-  ['What does Vavia charge?', '2.5%, seller pays, only on success. Buyers pay no added fee; failure is free.'],
-  ['Is my shipping address private?', 'Yes. Encrypted, only your campaign’s seller sees it. Never on-chain or in analytics.'],
-  ['Do I need a wallet?', 'Homepage is public. Joining or running a campaign needs Freighter; keys stay there, Vavia reads your public address.'],
-  ['Is Vavia a marketplace?', 'No catalogue, no search. Sellers share their own link; Vavia is the escrow behind it.'],
-  ['Does Vavia guarantee the creator?', 'No. Campaigns belong to their creators, and Vavia is not responsible for what they make or ship. Only lock money in for a creator you know and trust outside Vavia, or who has a good, visible reputation on social media. If you don’t know them, don’t join.'],
+  ['Can buyers choose variants?', 'Yes. Campaigns can offer sizes, colours, or editions, each with its own stock limit.'],
+  ['Can the seller change the terms later?', 'Price, targets, deadline, fee, and destination wallets lock before the first buyer joins.'],
+  ['How does tracking work?', 'The seller enters the carrier, tracking number, and optional tracking link. Each buyer sees only their own details.'],
+  ['What if delivery is disputed?', 'The remaining locked funds can go to the campaign arbiter, who decides how that remainder is split.'],
+  ['Can social login move money?', 'No. Google, X, and Discord are identity links only. Freighter signs every money action.'],
+  ['What happens to my address after delivery?', 'Private fulfilment data is deleted after receipt and the dispute window. Only anonymous campaign totals remain.'],
 ] as const;
 
 export default function Home() {
@@ -218,9 +217,9 @@ export default function Home() {
             <button className="btn btn-white" onClick={() => go('/campaign')}>See the example campaign →</button>
           </div>
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
-            <div className="sticker-stat s-refund"><strong>100%</strong><span>refunded if the minimum fails, zero fee</span></div>
-            <div className="sticker-stat s-split"><strong>60 / 40</strong><span>released for production, then on delivery</span></div>
-            <div className="sticker-stat s-fee"><strong>2.5%</strong><span>success fee, paid by the seller</span></div>
+            <div className="sticker-stat s-refund"><strong>100%</strong><span>back if the minimum fails</span></div>
+            <div className="sticker-stat s-split"><strong>60 / 40</strong><span>production first, delivery last</span></div>
+            <div className="sticker-stat s-fee"><strong>2.5%</strong><span>seller-paid success fee</span></div>
           </div>
         </div>
         <div className="hero-visual"><HoodieCard compact peek example /></div>
@@ -228,14 +227,14 @@ export default function Home() {
     </section>
 
     <div className="ticker" aria-hidden="true"><div className="ticker-track">
-      {[0, 1].map((copy) => <span key={copy}>100% refund if the minimum misses ✦ 60 / 40 staged release ✦ 2.5% fee, seller pays ✦ Your address stays private ✦ Not a marketplace. Your link, your buyers ✦&nbsp;</span>)}
+      {[0, 1].map((copy) => <span key={copy}>Creators ✦ communities ✦ indie brands ✦ bands ✦ classes ✦ cooperatives ✦ your link, your buyers ✦&nbsp;</span>)}
     </div></div>
 
     <section className="home-section journey-section">
       <div className="wrap">
         <div className="section-head">
           <div><p className="pill-eyebrow">01 · How it flows</p><h2>Lock. Make. Delivered.</h2></div>
-          <p>Three steps, in order. Nothing moves before its step is due.</p>
+          <p>From the first shared link to the parcel at the door.</p>
         </div>
         <div className="journey-grid">
           {journey.map(([n, title, body, image, cls]) => (
@@ -255,7 +254,10 @@ export default function Home() {
         <div className="why-copy">
           <p className="plain-eyebrow"><span>03</span> Why it is safe</p>
           <h2>Safe by contract,<br />not by promise.</h2>
-          <p>The endings you just dragged through are enforced by the Stellar contract itself. Four rules, no exceptions.</p>
+          <div className="why-copy-row">
+            <p>Four guardrails sit behind every campaign, before and after the minimum.</p>
+            <img src={mascotWaving} alt="" aria-hidden="true" />
+          </div>
         </div>
         <WhyStack />
       </div>
@@ -285,7 +287,7 @@ export default function Home() {
     <section className="home-section voices-section" aria-label="What people say">
       <div className="wrap voices-head">
         <h2>What people say</h2>
-        <p className="voices-note">Illustrative examples, sample voices, not real reviews yet.</p>
+        <p className="voices-note">Illustrative examples, not real reviews yet.</p>
       </div>
       <div className="voices-marquee">
         <div className="voices-track">

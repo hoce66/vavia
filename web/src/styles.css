@@ -750,3 +750,108 @@ main{width:100%;max-width:none;padding:0 0 0}
   .why-box:before,.why-box:after{transform:none}
 }
 @media (min-width:681px) and (max-width:900px){.why-box{height:320px}.why-face{align-items:center}}
+
+/* New mascot: integrated with copy, never boxed or cropped. */
+.journey-section{overflow:visible}
+.journey-grid{gap:22px;align-items:stretch}
+.journey-card{position:relative;overflow:visible;display:grid;grid-template-columns:minmax(0,1fr) 142px;gap:8px;align-items:end;min-height:258px;padding:26px 22px 0;border-radius:24px}
+.journey-card>div{padding:0 0 28px;align-self:start}
+.journey-card h3{font-size:1.38rem;line-height:1.16;margin:0 0 10px}
+.journey-card p{line-height:1.58;margin:0;max-width:24ch}
+.journey-card img{width:154px;height:218px;object-fit:contain;object-position:center bottom;border-radius:0;margin:0 -14px -4px 0;align-self:end;filter:drop-shadow(0 16px 18px rgba(90,55,20,.18));pointer-events:none}
+.hero-visual{padding-right:146px!important}
+.peek-mascot{right:-126px!important;top:54px!important;width:188px!important}
+@media (min-width:681px) and (max-width:1020px){
+  .hero-visual{padding-right:112px!important}
+  .peek-mascot{right:-98px!important;top:48px!important;width:148px!important}
+}
+@media (max-width:680px){.peek-mascot{display:none!important}.hero-visual{padding-right:0!important}}
+
+/* Why: shorter scroll track, tighter 3D card, readable measure. */
+.why-section{padding:clamp(46px,5.5vw,68px) 0}
+.why-grid{gap:clamp(36px,5vw,64px)}
+.why-copy{top:112px}
+.why-copy-row{display:flex;align-items:flex-end;gap:18px;margin-top:18px}
+.why-copy-row p{color:#55606e;max-width:34ch;font-size:1.04rem;line-height:1.65;margin:0 0 18px}
+.why-copy-row img{width:118px;height:154px;object-fit:contain;object-position:center bottom;flex:0 0 auto;filter:drop-shadow(0 14px 16px rgba(90,55,20,.16))}
+.why-track{height:168vh}
+.why-sticky{top:100px}
+.why-box{height:322px}
+.why-face{grid-template-columns:72px minmax(0,1fr) auto;gap:22px;padding:38px 42px;align-items:center}
+.why-face .rule-number{font-size:3rem;align-self:center}
+.why-face h3{font-size:1.62rem;line-height:1.16;letter-spacing:-.02em;margin:0 0 12px}
+.why-face p{font-size:1.02rem;line-height:1.7;max-width:54ch}
+.why-face .rule-tag{align-self:start;margin-top:4px}
+.why-progress{margin-top:20px}
+.why-hint{margin-top:8px}
+@media (max-width:900px){
+  .journey-grid{gap:18px}
+  .journey-card{grid-template-columns:minmax(0,1fr) 176px;min-height:238px;padding:26px 28px 0}
+  .journey-card img{width:188px;height:224px;margin-right:-18px}
+  .journey-card p{max-width:42ch}
+  .why-copy-row{max-width:560px}
+  .why-track{height:190vh}
+  .why-sticky{top:84px}
+  .why-box{height:338px}
+  .why-face{grid-template-columns:52px minmax(0,1fr);gap:16px;padding:30px 32px;align-items:center}
+  .why-face .rule-tag{grid-column:2;justify-self:start;margin-top:2px}
+}
+@media (max-width:680px){
+  .journey-card{grid-template-columns:minmax(0,1fr) 112px;min-height:224px;padding:22px 18px 0;gap:4px}
+  .journey-card>div{padding-bottom:24px}
+  .journey-card h3{font-size:1.24rem}
+  .journey-card p{font-size:.94rem;line-height:1.55}
+  .journey-card img{width:124px;height:184px;margin-right:-12px}
+  .why-section{padding:44px 0}
+  .why-copy-row{gap:10px}
+  .why-copy-row p{font-size:.98rem;margin-bottom:12px}
+  .why-copy-row img{width:92px;height:122px}
+  .why-track{height:205vh}
+  .why-box{height:424px}
+  .why-face{grid-template-columns:40px minmax(0,1fr);padding:26px 22px;gap:12px;align-items:start}
+  .why-face .rule-number{font-size:2.15rem}
+  .why-face h3{font-size:1.3rem}
+  .why-face p{font-size:.97rem;line-height:1.62}
+}
+
+/* Footer: quiet column links. */
+.footer-grid nav{gap:8px}
+.footer-grid nav strong{font-size:.92rem;margin-bottom:6px}
+.footer-grid nav a,.footer-grid nav span{font-size:.86rem;font-weight:400;line-height:1.45}
+.footer-bar{font-size:.86rem;font-weight:500}
+.hero-visual{padding-right:162px!important}
+.peek-mascot{right:-142px!important;top:72px!important;width:168px!important}
+@media (min-width:681px) and (max-width:1020px){
+  .hero-visual{padding-right:128px!important}
+  .peek-mascot{right:-112px!important;top:64px!important;width:132px!important}
+}
+@media (max-width:680px){.hero-visual{padding-right:0!important}}
+.footer-intro{margin:16px 0 0;font-size:.94rem;line-height:1.6}
+.footer-terms{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 0;padding:18px 0 0;border-top:1px solid rgba(255,255,255,.14);max-width:430px}
+.footer-terms li{display:grid;gap:3px;align-content:start}
+.footer-terms strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:.98rem;line-height:1.15;color:#fff}
+.footer-terms span{font-size:.76rem;font-weight:400;line-height:1.35;color:rgba(255,255,255,.58)}
+@media (max-width:680px){.footer-terms{max-width:none;gap:10px}.footer-terms strong{font-size:.9rem}.footer-terms span{font-size:.72rem}}
+
+/* Why runway trimmed; card height follows the active rule. */
+.why-section{padding:42px 0 48px}
+.why-track{height:132vh}
+.why-sticky{top:92px}
+.why-box{height:292px;transition:height .45s cubic-bezier(.22,.9,.28,1)}
+.why-box-3{height:356px}
+.why-face{align-items:start;padding:36px 42px}
+.why-copy-row img{width:132px;height:176px}
+@media (max-width:900px){
+  .why-track{height:158vh}
+  .why-box,.why-box-1,.why-box-2{height:300px}
+  .why-box-3{height:390px}
+  .why-face{padding:30px 32px}
+}
+@media (max-width:680px){
+  .why-section{padding:38px 0 42px}
+  .why-track{height:182vh}
+  .why-box{height:350px}
+  .why-box-3{height:492px}
+  .why-face{padding:26px 22px}
+}
+@media (prefers-reduced-motion:reduce){.why-box{transition:none}}

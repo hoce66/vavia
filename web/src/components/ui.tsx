@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { hoodie, mascot, mascotCelebrate, mascotGuard, mascotHoodie, mascotParcel, mascotPeek, wordmark } from '../assets/images';
+import { hoodie, wordmark } from '../assets/images';
+import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek } from '../assets/mascots';
 import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiPost } from '../lib/api';
 import { shortAddress, explorerTx } from '../lib/config';
@@ -168,8 +169,8 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <footer className="footer">
         <div className="footer-cta">
           <div>
-            <strong>Preorder together. Or get 100% back.</strong>
-            <p>Open a group preorder, share your own link, and let the contract hold the money until the minimum is real.</p>
+            <strong>Open a preorder your group can follow.</strong>
+            <p>Set the batch, share your link, and keep every buyer on the same page.</p>
           </div>
           <div className="footer-cta-actions">
             <button className="btn btn-white" onClick={() => go('/create')}>Create a preorder</button>
@@ -177,21 +178,25 @@ export function Layout({ route, children }: { route: string; children: ReactNode
           </div>
         </div>
         <div className="footer-status" aria-label="Status">
-          <span><i />Stellar Testnet demo</span><span>No real funds on this page</span><span>Freighter signing</span><span>Addresses encrypted for the seller only</span><span>Not a marketplace</span>
+          <span><i />Stellar Testnet demo</span><span>No real funds on this page</span><span>Freighter signing</span>
         </div>
         <div className="footer-grid">
           <div>
             <img src={wordmark} alt="Vavia" className="footer-mark" />
-            <p>Group preorder escrow on Stellar. Miss the minimum for a full refund; hit it and funds release in stages until delivery.</p>
-            <p className="footer-mini">100% refund on a missed minimum · 60 / 40 staged release · 2.5% success fee, seller pays</p>
+            <p className="footer-intro">Group preorder escrow on Stellar for creators and communities.</p>
+            <ul className="footer-terms" aria-label="Vavia terms">
+              <li><strong>100%</strong><span>refund if missed</span></li>
+              <li><strong>60 / 40</strong><span>staged release</span></li>
+              <li><strong>2.5%</strong><span>seller-paid fee</span></li>
+            </ul>
           </div>
           <nav aria-label="Product"><strong>Product</strong><a href="#/campaign">Example campaign</a><a href="#/how">Money flow</a><a href="#/create">Create a preorder</a><a href="#/overlay">Stream overlay</a></nav>
           <nav aria-label="Roles"><strong>Roles</strong><a href="#/buyer">My order</a><a href="#/seller">Seller dashboard</a><a href="#/agent">Agent / MCP</a><a href="#/owner">Owner dashboard</a><a href="#/support">Support</a></nav>
-          <nav aria-label="Rules"><strong>Rules</strong><span>Refund 100%</span><span>60 / 40 release</span><span>2.5% success fee</span><span>Terms locked at launch</span><span>Pickup code option</span></nav>
-          <nav aria-label="Resources"><strong>Resources</strong><a href="#/how">How it works &amp; fees</a><a href="#/support">Help and CS</a><a href="#/">Homepage</a><span>Privacy: seller-only addresses</span><span>Data deleted after delivery</span></nav>
+          <nav aria-label="Rules"><strong>Rules</strong><span>Terms locked at launch</span><span>Pickup code option</span><span>Private tracking</span><span>Creator responsibility</span></nav>
+          <nav aria-label="Resources"><strong>Resources</strong><a href="#/how">How it works &amp; fees</a><a href="#/support">Help and CS</a><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
         </div>
-        <p className="footer-disclaimer"><strong>Campaigns on Vavia are created and run by independent creators, not by Vavia.</strong> Vavia does not verify, endorse, or guarantee any creator, product, or delivery, and is not responsible for campaigns created on the platform. Only join a preorder from a creator you know and trust outside Vavia, or who has a clear, good public track record on social media and in their community. Production funds already released cannot be pulled back by the contract.</p>
-        <div className="footer-bar"><span>Vavia · group preorder escrow on Stellar</span><span>Demo testnet · no real funds move on this page</span><span><a href="#/">Home</a> · <a href="#/how">How it works</a> · <a href="#/support">Support</a></span></div>
+        <p className="footer-disclaimer"><strong>Campaigns belong to independent creators.</strong> Vavia provides the contract and tools, not a guarantee of the creator, product, or delivery. Production funds already released cannot be pulled back.</p>
+        <div className="footer-bar"><span>Built on Stellar</span><span><a href="#/">Home</a> · <a href="#/how">How it works</a> · <a href="#/support">Support</a></span></div>
       </footer>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
@@ -314,7 +319,7 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
   );
 }
 
-const poses = { key: mascot, hoodie: mascotHoodie, parcel: mascotParcel, guard: mascotGuard, celebrate: mascotCelebrate, peek: mascotPeek } as const;
+const poses = { key: mascotWaving, hoodie: mascotPointing, parcel: mascotParcel, guard: mascotGuard, celebrate: mascotCelebrate, peek: mascotPeek } as const;
 export type MascotPose = keyof typeof poses;
 export function Mascot({ className = '', pose = 'key' }: { className?: string; pose?: MascotPose }) {
   const [wiggle, setWiggle] = useState(false);
