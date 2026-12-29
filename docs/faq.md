@@ -23,6 +23,11 @@ pull it back.
 2% of a successful campaign, paid by the seller side. Failed
 campaigns have zero fee and full principal refunds.
 
+**How does shipping work?**
+The seller sets one flat shipping price for everyone, or switches
+shipping off for digital goods. The buyer sees it in the total before
+signing, with no zone to choose.
+
 **Who sees my address?**
 Only the seller fulfilling your order. Addresses, phone numbers, and
 tracking never go on-chain, into MCP, analytics, the owner console,

@@ -11,6 +11,7 @@ import Overlay from './pages/Overlay';
 import Support from './pages/Support';
 import Creator from './pages/Creator';
 import Settings from './pages/Settings';
+import { Docs, Qna, Terms } from './pages/Info';
 
 export default function App() {
   const route = useRoute();
@@ -25,6 +26,9 @@ export default function App() {
     : route === '/support' ? <Guard title="Need a hand?" hint="Support tickets are tied to your wallet, so connect first."><Support /></Guard>
     : route === '/settings' ? <Guard title="Profile settings" hint="Connect your wallet to edit your profile."><Settings /></Guard>
     : route === '/creator' ? <Creator />
+    : route === '/docs' ? <Docs />
+    : route === '/qna' ? <Qna />
+    : route === '/terms' ? <Terms />
     : <Home />;
   return <Layout route={route}><div key={route} className="page-in">{page}</div></Layout>;
 }
