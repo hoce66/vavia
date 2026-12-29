@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackendRequired } from '../components/ui';
+import { AuthPanel, BackendRequired } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { useStore } from '../lib/state';
 
@@ -26,6 +26,7 @@ export default function Support() {
       <p className="eyebrow">Support · backend database</p>
       <h1 className="page-title">Help, without touching funds or addresses.</h1>
       <p className="muted">Support can reply to tickets. Support cannot release, refund, redirect money, or decrypt buyer addresses.</p>
+      <div className="panel identity-panel"><h3>Identity and notifications</h3><p className="muted">Link Google, X, or Discord to this wallet for reputation, notifications, and CS. Your Freighter wallet remains required for all fund actions.</p><AuthPanel compact /></div>
       {backendStatus !== 'ready' || !backendToken ? <BackendRequired title="Backend login required for support tickets" /> : (
       <div className="split">
         <form className="panel" onSubmit={async (e) => {

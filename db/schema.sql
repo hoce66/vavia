@@ -15,6 +15,20 @@ create table users (
   created_at timestamptz not null default now()
 );
 
+-- Social identity is reputation/notification/support only. It never grants
+-- fund authority; the Stellar wallet remains the account for money actions.
+create table social_identities (
+  provider text not null check (provider in ('google','x','discord')),
+  provider_user_id text not null,
+  user_id uuid not null references users(id) on delete cascade,
+  handle text,
+  display_name text,
+  avatar_url text,
+  linked_at timestamptz not null default now(),
+  primary key (provider, provider_user_id),
+  unique (provider, user_id)
+);
+
 create table role_memberships (
   user_id uuid not null references users(id) on delete cascade,
   role vavia_role not null,
@@ -175,3 +189,4 @@ alter table support_tickets enable row level security;
 alter table support_messages enable row level security;
 alter table disputes enable row level security;
 alter table aggregate_proofs enable row level security;
+alter table social_identities enable row level security;

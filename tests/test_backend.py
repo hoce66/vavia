@@ -30,6 +30,16 @@ class Backend(unittest.TestCase):
             with urllib.request.urlopen(req) as r: return json.loads(r.read())
         except urllib.error.HTTPError as e:
             return {'status':e.code,**json.loads(e.read())}
+    def test_auth_providers_honest_and_wallet_first(self):
+        providers=self.call('GET','/auth/providers')
+        self.assertTrue(providers['wallet_required_for_funds'])
+        self.assertTrue(providers['freighter']['configured'])
+        for name in ['google','x','discord']:
+            self.assertFalse(providers['social'][name]['configured'])
+            self.assertIn('never fund authority',providers['social'][name]['purpose'])
+            self.assertEqual(self.call('POST',f'/auth/oauth/{name}/link-start',{},'buyer')['status'],501)
+            self.assertEqual(self.call('POST',f'/auth/oauth/{name}/link-start',{})['status'],401)
+        self.assertEqual(self.call('GET','/me/identities',role='buyer')['identities'],[])
     def test_roles_and_negative_controls(self):
         c=self.call('POST','/campaigns',{'campaign_id':2,'supplier':self.kp['supplier'].public_key,'arbiter':self.kp['arbiter'].public_key,'title':'Orbit Hoodie, Batch 01','terms_hash':'ab'*32,'soft_units':120,'soft_funds_stroops':5040000000,'hard_units':180,'hard_funds_stroops':7560000000,'phase':'open','variants':[{'name':'Midnight Navy','price':42,'quota':180,'claimed':96}]},'seller')
         self.assertEqual(c['campaign_id'],2)

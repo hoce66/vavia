@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { hoodie, mascot, mascotCelebrate, mascotGuard, mascotHoodie, mascotParcel, mascotPeek, wordmark } from '../assets/images';
 import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
-import { apiConfigured } from '../lib/api';
+import { apiConfigured, apiPost } from '../lib/api';
 import { shortAddress, explorerTx } from '../lib/config';
 import type { LiveAction, WalletState } from '../lib/stellar';
 
@@ -66,6 +66,38 @@ export function WalletButton() {
     </button>
   );
 }
+
+export const socialProviders = [
+  ['google', 'Google', 'G'], ['x', 'X / Twitter', 'X'], ['discord', 'Discord', 'D'],
+] as const;
+export function AuthPanel({ compact = false }: { compact?: boolean }) {
+  const wallet = useWallet();
+  const { say, backendToken } = useStore();
+  const [busy, setBusy] = useState('');
+  return (
+    <div className={compact ? 'auth-panel compact' : 'auth-panel'}>
+      <WalletButton />
+      <p className="auth-rule"><strong>Freighter is your Vavia account.</strong> Wallet signing is required for every fund action.</p>
+      <div className="auth-divider"><span>Link identity for reputation, notifications, and CS</span></div>
+      <div className="auth-providers">
+        {socialProviders.map(([id, label, mark]) => (
+          <button key={id} className="btn auth-provider" disabled={busy === id} onClick={async () => {
+            if (!apiConfigured) { say(`${label} sign-in needs the hosted backend and OAuth credentials. It is not live on this static page yet.`); return; }
+            if (!wallet || !backendToken) { say(`Connect Freighter first, then link ${label}. Social identity never controls funds.`); return; }
+            setBusy(id);
+            try {
+              const r = await apiPost(`/auth/oauth/${id}/link-start`, backendToken, { return_to: window.location.href.split('#')[0] + '#/support' });
+              window.location.assign(r.authorize_url);
+            } catch (e) { say(e instanceof Error ? e.message : `${label} OAuth is not configured yet.`); }
+            finally { setBusy(''); }
+          }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening…' : `Continue with ${label}`}</button>
+        ))}
+      </div>
+      <p className="muted small">Google, X, and Discord are identity only. They cannot join, refund, release, or move money. Production OAuth opens only after hosted backend credentials are configured.</p>
+    </div>
+  );
+}
+
 export const currentWallet = () => walletCache;
 export function DisconnectButton() {
   const { say, setBackendToken } = useStore();
@@ -81,8 +113,8 @@ export function Guard({ title, children }: { title: string; children: ReactNode 
         <Mascot pose="hoodie" className="guard-mascot" />
         <p className="eyebrow">Connect to continue</p>
         <h1 className="page-title">{title}</h1>
-        <p className="muted">The homepage is public. Dashboards and actions open only after Freighter connects on Stellar Testnet. No keys ever touch this page.</p>
-        <WalletButton />
+        <p className="muted">Sign up or log in with Freighter for your wallet account. Then link Google, X, or Discord for identity, reputation, notifications, and CS.</p>
+        <AuthPanel />
         <p className="muted small">No Freighter yet? Install the extension, switch it to Testnet, then connect. Nothing is signed by connecting.</p>
       </div>
     </section>

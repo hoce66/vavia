@@ -4,9 +4,9 @@ Auth: wallet signs a one-time challenge. Private survey/tracking data is
 AES-GCM encrypted with a per-order key wrapped by VAVIA_DATA_KEY (32 bytes hex).
 Production must put the wrapping key in KMS and run behind HTTPS.
 """
-import base64, hashlib, hmac, json, os, secrets, sqlite3, time
+import base64, hashlib, hmac, json, os, secrets, sqlite3, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, urlencode
 from Crypto.Cipher import AES
 from stellar_sdk import Keypair
 
@@ -15,6 +15,22 @@ DB = os.environ.get('VAVIA_DB', 'vavia.db')
 MASTER = bytes.fromhex(os.environ.get('VAVIA_DATA_KEY', '00'*32))
 CORS_ORIGINS = {x.strip() for x in os.environ.get('VAVIA_CORS_ORIGINS', 'https://hoce66.github.io,http://127.0.0.1:5173,http://localhost:5173').split(',') if x.strip()}
 if len(MASTER) != 32: raise SystemExit('VAVIA_DATA_KEY must be 32 bytes hex')
+OAUTH = {
+ 'google': {'authorize':'https://accounts.google.com/o/oauth2/v2/auth','token':'https://oauth2.googleapis.com/token','profile':'https://openidconnect.googleapis.com/v1/userinfo','scope':'openid email profile'},
+ 'x': {'authorize':'https://twitter.com/i/oauth2/authorize','token':'https://api.twitter.com/2/oauth2/token','profile':'https://api.twitter.com/2/users/me','scope':'tweet.read users.read'},
+ 'discord': {'authorize':'https://discord.com/oauth2/authorize','token':'https://discord.com/api/oauth2/token','profile':'https://discord.com/api/users/@me','scope':'identify email'},
+}
+def oauth_config(provider):
+    prefix='VAVIA_'+provider.upper()+'_'
+    return {'client_id':os.environ.get(prefix+'CLIENT_ID',''),'client_secret':os.environ.get(prefix+'CLIENT_SECRET',''),
+            'redirect_uri':os.environ.get(prefix+'REDIRECT_URI','')}
+def oauth_configured(provider):
+    c=oauth_config(provider); return bool(c['client_id'] and c['client_secret'] and c['redirect_uri'])
+def http_json(url, data=None, headers=None):
+    req=urllib.request.Request(url,data=urllib.parse.urlencode(data).encode() if data else None,
+      headers={'Accept':'application/json',**(headers or {})},method='POST' if data else 'GET')
+    with urllib.request.urlopen(req,timeout=15) as r: return json.loads(r.read())
+
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row; return c
@@ -36,6 +52,8 @@ def init():
         create table if not exists audit(id integer primary key autoincrement, actor text, role text, action text, campaign_id int, order_id text, created_at int);
         create table if not exists disputes(order_id text primary key, campaign_id int, opened_by text, status text, opened_at int, resolved_at int, resolution_hash text);
         create table if not exists aggregate_proofs(campaign_id int primary key, buyers int, units int, volume_stroops int, tx_hashes_json text, completed_at int, aggregate_hash text);
+        create table if not exists identities(provider text, provider_user_id text, address text, handle text, display_name text, avatar_url text, linked_at int, primary key(provider,provider_user_id), unique(provider,address));
+        create table if not exists oauth_states(state text primary key, provider text, address text, verifier text, return_to text, expires int);
         ''')
         cols={r[1] for r in c.execute('pragma table_info(campaigns)')}
         extra={
@@ -106,6 +124,8 @@ class Api(BaseHTTPRequestHandler):
     def send_json(self, code, obj):
         b = json.dumps(obj).encode(); self.send_response(code); self.cors()
         self.send_header('Content-Type','application/json'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b)
+    def redirect(self, url):
+        self.send_response(302); self.cors(); self.send_header('Location',url); self.send_header('Content-Length','0'); self.end_headers()
     def body(self):
         return json.loads(self.rfile.read(int(self.headers.get('Content-Length',0))) or b'{}')
     def user(self):
@@ -127,6 +147,38 @@ class Api(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query); me = self.user()
         with db() as _c: purge_expired_private(_c)
+        if u.path == '/auth/providers':
+            return self.send_json(200, {'freighter':{'configured':True,'purpose':'wallet account and all fund actions'},
+              'social':{name:{'configured':oauth_configured(name),'purpose':'identity, reputation, notifications, and support only; never fund authority'} for name in OAUTH},
+              'wallet_required_for_funds':True,'oauth_credentials':'hosted backend environment only'})
+        if u.path.startswith('/auth/oauth/') and u.path.endswith('/callback'):
+            provider=u.path.split('/')[3]
+            if provider not in OAUTH: return self.send_json(404, {'error':'unknown provider'})
+            if not oauth_configured(provider): return self.send_json(501, {'error':f'{provider} OAuth is not configured on the hosted backend yet','wallet_required_for_funds':True})
+            state=q.get('state',[''])[0]; code=q.get('code',[''])[0]
+            with db() as c:
+                row=c.execute('select * from oauth_states where state=? and provider=? and expires>?',(state,provider,int(time.time()))).fetchone()
+                if row: c.execute('delete from oauth_states where state=?',(state,))
+            if not row or not code: return self.send_json(400, {'error':'invalid or expired OAuth state'})
+            cfg=oauth_config(provider)
+            form={'grant_type':'authorization_code','code':code,'redirect_uri':cfg['redirect_uri'],'client_id':cfg['client_id'],'client_secret':cfg['client_secret']}
+            if provider=='x': form['code_verifier']=row['verifier']
+            try:
+                token=http_json(OAUTH[provider]['token'],form,{'Content-Type':'application/x-www-form-urlencoded'})
+                profile=http_json(OAUTH[provider]['profile'],headers={'Authorization':'Bearer '+token['access_token']})
+            except Exception: return self.send_json(502, {'error':f'{provider} OAuth exchange failed'})
+            data=profile.get('data',profile)
+            pid=str(data.get('sub') or data.get('id') or '')
+            if not pid: return self.send_json(502, {'error':f'{provider} profile had no user id'})
+            handle=data.get('username') or data.get('preferred_username') or data.get('email') or ''
+            name=data.get('name') or data.get('global_name') or handle
+            avatar=data.get('picture') or (f"https://cdn.discordapp.com/avatars/{pid}/{data['avatar']}.png" if provider=='discord' and data.get('avatar') else '')
+            with db() as c:
+                c.execute('insert or replace into identities values(?,?,?,?,?,?,?)',(provider,pid,row['address'],handle,name,avatar,int(time.time())))
+            self.audit(row['address'],'identity',f'{provider}_linked')
+            return_to=row['return_to'] if urlparse(row['return_to']).scheme+'://'+urlparse(row['return_to']).netloc in CORS_ORIGINS else 'https://hoce66.github.io/vavia/'
+            sep='&' if '?' in return_to else '?'
+            return self.redirect(return_to+sep+urlencode({'identity_linked':provider}))
         if u.path == '/health': return self.send_json(200, {'ok':True,'funds':'stellar-contract','private_data':'off-chain-encrypted','data_source':'backend-database'})
         if u.path == '/public/featured':
             with db() as c:
@@ -164,6 +216,9 @@ class Api(BaseHTTPRequestHandler):
             if u.path == '/me/roles':
                 rows=[dict(r) for r in c.execute('select role,campaign_id from memberships where address=? order by role,campaign_id',(me,))]
                 return self.send_json(200, {'address':me,'roles':rows})
+            if u.path == '/me/identities':
+                rows=[dict(r) for r in c.execute('select provider,handle,display_name,avatar_url,linked_at from identities where address=? order by provider',(me,))]
+                return self.send_json(200, {'address':me,'identities':rows,'wallet_required_for_funds':True})
             if u.path == '/owner/campaigns':
                 if not self.has_role(me,'owner'): return self.send_json(403, {'error':'owner role required'})
                 rows=[campaign_public(c,r) for r in c.execute('select * from campaigns order by campaign_id')]
@@ -230,6 +285,22 @@ class Api(BaseHTTPRequestHandler):
                 c.execute('insert into sessions values(?,?,?)',(token,address,int(time.time())+86400))
             return self.send_json(200, {'token':token,'address':address})
         me=self.user()
+        if u.path.startswith('/auth/oauth/') and u.path.endswith('/link-start'):
+            provider=u.path.split('/')[3]
+            if provider not in OAUTH: return self.send_json(404, {'error':'unknown provider'})
+            if not me: return self.send_json(401, {'error':'connect and sign in with Freighter first; social identity links to your wallet and never controls funds'})
+            if not oauth_configured(provider):
+                return self.send_json(501, {'error':f'{provider} OAuth needs hosted backend credentials before it can open','configured':False,'wallet_required_for_funds':True})
+            cfg=oauth_config(provider); state=secrets.token_urlsafe(32); verifier=secrets.token_urlsafe(48)
+            return_to=str(data.get('return_to') or 'https://hoce66.github.io/vavia/')
+            if urlparse(return_to).scheme+'://'+urlparse(return_to).netloc not in CORS_ORIGINS:
+                return self.send_json(400, {'error':'return_to origin is not allowed'})
+            with db() as c: c.execute('insert into oauth_states values(?,?,?,?,?,?)',(state,provider,me,verifier,return_to,int(time.time())+600))
+            params={'response_type':'code','client_id':cfg['client_id'],'redirect_uri':cfg['redirect_uri'],'scope':OAUTH[provider]['scope'],'state':state}
+            if provider=='x':
+                params['code_challenge']=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
+                params['code_challenge_method']='S256'
+            return self.send_json(200, {'provider':provider,'authorize_url':OAUTH[provider]['authorize']+'?'+urlencode(params),'purpose':'identity, reputation, notifications, and support only'})
         if u.path.startswith('/public/campaigns/') and u.path.endswith('/seller-key'):
             try: cid=int(u.path.split('/')[3])
             except Exception: return self.send_json(400, {'error':'invalid campaign id'})
