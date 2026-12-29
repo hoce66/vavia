@@ -318,8 +318,8 @@ export default function Home() {
           <p className="hero-lede">Your group's money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
           <div className="btn-row hero-ctas">
             {wallet
-              ? <button className="btn btn-wallet" onClick={() => go('/campaign')}>Open dashboard</button>
-              : <WalletButton />}
+              ? <button className="btn btn-wallet btn-connect-home" onClick={() => go('/campaign')}>Open dashboard</button>
+              : <WalletButton className="btn-connect-home" />}
           </div>
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
             <div className="sticker-stat s-refund"><strong>100%</strong><span>back if the minimum fails</span></div>

@@ -374,8 +374,8 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <header className="topbar">
         <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
         {wallet
-          ? <button className="btn btn-wallet" onClick={() => go('/campaign')}>Open dashboard</button>
-          : <WalletButton />}
+          ? <button className="btn btn-wallet btn-connect-home" onClick={() => go('/campaign')}>Open dashboard</button>
+          : <WalletButton className="btn-connect-home" />}
       </header>
       <main>{children}</main>
       <footer className="footer">
