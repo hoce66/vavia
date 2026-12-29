@@ -42,6 +42,7 @@ function mapCampaign(raw: Record<string, any>): Campaign {
 
 type Store = {
   c: Campaign | null;
+  campaigns: Campaign[];
   backendStatus: BackendStatus;
   backendToken: string;
   roles: RoleMembership[];
@@ -66,6 +67,7 @@ export const fmt = (n: number) => n.toLocaleString('en-US');
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [c, setC] = useState<Campaign | null>(null);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [backendStatus, setBackendStatus] = useState<BackendStatus>(apiConfigured ? 'loading' : 'unconfigured');
   const [backendToken, setBackendTokenState] = useState(''); // memory only, never browser storage
   const [roles, setRoles] = useState<RoleMembership[]>([]);
@@ -75,13 +77,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const say = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast(''), 6200); }, []);
 
   const refresh = useCallback(async () => {
-    if (!apiConfigured) { setBackendStatus('unconfigured'); setC(null); return; }
+    if (!apiConfigured) { setBackendStatus('unconfigured'); setC(null); setCampaigns([]); return; }
     try {
-      const data = await apiGet('/public/featured');
-      setC(data.campaign ? mapCampaign(data.campaign) : null);
+      const [featured, list] = await Promise.all([
+        apiGet('/public/featured').catch(() => ({ campaign: null })),
+        apiGet('/public/campaigns').catch(() => ({ campaigns: [] })),
+      ]);
+      const rows = (Array.isArray(list.campaigns) ? list.campaigns : []).map(mapCampaign);
+      setCampaigns(rows);
+      setC(featured.campaign ? mapCampaign(featured.campaign) : rows[0] || null);
       setBackendStatus('ready');
     } catch {
-      setC(null);
+      setC(null); setCampaigns([]);
       setBackendStatus('unreachable');
     }
   }, []);
@@ -119,8 +126,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [backendToken]);
 
   const store = useMemo<Store>(() => ({
-    c, backendStatus, backendToken, roles, rolesLoaded, orders, toast, say, refresh, setBackendToken, loadOrders,
-  }), [c, backendStatus, backendToken, roles, rolesLoaded, orders, toast, say, refresh, setBackendToken, loadOrders]);
+    c, campaigns, backendStatus, backendToken, roles, rolesLoaded, orders, toast, say, refresh, setBackendToken, loadOrders,
+  }), [c, campaigns, backendStatus, backendToken, roles, rolesLoaded, orders, toast, say, refresh, setBackendToken, loadOrders]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

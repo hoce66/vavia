@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BackendRequired, LivePanel, Stat, useWallet } from '../components/ui';
+import { BackButton, BackendRequired, CampaignCard, LivePanel, Note, PageHead, Stat, go, useWallet } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { decryptSurveyAsSeller, deriveSellerKey } from '../lib/crypto';
 import { feeOf, fmt, productionOf, useStore } from '../lib/state';
@@ -7,7 +7,10 @@ import { safeHttps, toCsv } from '../lib/csv';
 
 export default function Seller() {
   const wallet = useWallet();
-  const { c, backendToken, backendStatus, say, refresh } = useStore();
+  const { campaigns, backendToken, backendStatus, say, refresh } = useStore();
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const mine = wallet ? campaigns.filter((x) => x.seller === wallet.address) : [];
+  const c = mine.find((x) => x.id === selectedId) || null;
   const [orderId, setOrderId] = useState('');
   const [survey, setSurvey] = useState<Record<string, unknown> | null>(null);
   const [courier, setCourier] = useState('');
@@ -15,8 +18,17 @@ export default function Seller() {
   const [url, setUrl] = useState('');
   const [pickupCode, setPickupCode] = useState('');
   const [txHashes, setTxHashes] = useState('');
-  if (backendStatus !== 'ready' || !backendToken || !c) return (
-    <section className="section"><p className="eyebrow">Seller</p><h1 className="page-title">Your campaigns</h1><p className="page-sub">Releases, orders, and delivery in one place.</p><BackendRequired title="No campaigns yet" /></section>
+  if (backendStatus !== 'ready' || !backendToken) return (
+    <section className="section dash-page"><PageHead eyebrow="Selling" title="Your campaigns" sub="Releases, orders, and delivery." /><BackendRequired title="Connect to see your campaigns" /></section>
+  );
+  if (!c) return (
+    <section className="section dash-page">
+      <PageHead eyebrow="Selling" title="Your campaigns" sub="Pick one to manage production, orders, and delivery."
+        action={<button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button>} />
+      {mine.length ? <div className="show-grid">{mine.map((x) => <CampaignCard key={x.id} campaign={x} actionLabel="Manage" onOpen={() => setSelectedId(x.id)} />)}</div>
+        : <div className="panel empty-state"><h3>No campaigns yet</h3><p className="muted">Campaigns from this wallet will show up here.</p>
+          <div className="btn-row empty-actions"><button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button></div></div>}
+    </section>
   );
   const exportCsv = () => {
     const rows = [['variant', 'price_xlm', 'claimed', 'quota'], ...c.variants.map((v) => [v.name, v.price, v.claimed, v.quota])];
@@ -25,8 +37,9 @@ export default function Seller() {
     URL.revokeObjectURL(a.href); say('Aggregate exported. No names, addresses, phone numbers, or tracking.');
   };
   return (
-    <section className="section">
-      <p className="eyebrow">Seller</p><h1 className="page-title">{c.title}</h1>
+    <section className="section dash-page">
+      <BackButton label="Your campaigns" onClick={() => setSelectedId(null)} />
+      <PageHead eyebrow="Selling" title={c.title} sub="Production, orders, and delivery for this campaign." />
       <div className="stats">
         <Stat label="Phase" value={c.phase} /><Stat label="Raised" value={`${fmt(c.raised)} XLM`} />
         <Stat label="Units" value={`${c.units} / ${c.softUnits} minimum`} /><Stat label="Buyers" value={String(c.buyers)} />
@@ -39,7 +52,7 @@ export default function Seller() {
           <h3>Orders by variant</h3>
           {c.variants.map((v) => <div className="row" key={v.name}><span>{v.name}</span><span>{v.claimed} / {v.quota}</span><strong>{v.price} XLM</strong></div>)}
           <button className="btn" onClick={exportCsv}>Export aggregate CSV</button>
-          <p className="muted">CSV carries variant counts only. Personal data never enters exports.</p>
+          <Note>CSV carries variant counts only. Personal data never enters exports.</Note>
           <h3>Complete campaign proof</h3>
           <label>Transaction hashes, one per line<textarea value={txHashes} onChange={(e) => setTxHashes(e.target.value)} rows={3} placeholder="64 character hex hash" /></label>
           <button className="btn btn-primary" onClick={async () => {
@@ -52,8 +65,8 @@ export default function Seller() {
           }}>Save anonymous aggregate</button>
         </div>
         <div className="panel">
-          <h3>Private fulfillment</h3>
-          <p className="muted">Buyer addresses are ciphertext on the server. Only your browser can decrypt them after Varial signs the seller key message. Owner and support cannot read them.</p>
+          <h3>Private fulfillment</h3><Note>Addresses stay encrypted until your browser decrypts them. Owner and support cannot read them.</Note>
+          
           <label>Order ID<input value={orderId} onChange={(e) => setOrderId(e.target.value)} /></label>
           <div className="btn-row">
             <button className="btn btn-primary" disabled={!orderId || !wallet} onClick={async () => {
@@ -96,7 +109,7 @@ export default function Seller() {
           }}>Save private tracking</button>
         </div>
       </div>
-      <LivePanel />
+      <LivePanel campaignId={c.id} />
     </section>
   );
 }

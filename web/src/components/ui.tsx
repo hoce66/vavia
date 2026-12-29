@@ -8,8 +8,8 @@ import { shortAddress, explorerTx } from '../lib/config';
 import type { LiveAction, WalletState } from '../lib/stellar';
 
 export const routes = [
-  ['/', 'Home'], ['/campaign', 'Campaign'], ['/create', 'Create'], ['/seller', 'Seller'],
-  ['/buyer', 'Buyer'], ['/how', 'How it works'], ['/agent', 'Agent'], ['/owner', 'Owner'], ['/overlay', 'Overlay'], ['/support', 'Support'],
+  ['/', 'Home'], ['/campaign', 'Campaigns'], ['/create', 'Create'], ['/seller', 'Selling'],
+  ['/buyer', 'My orders'], ['/how', 'How it works'], ['/agent', 'Agent'], ['/owner', 'Owner'], ['/overlay', 'Overlay'], ['/support', 'Support'],
 ] as const;
 
 
@@ -188,8 +188,8 @@ export function DashFooter() {
         <p>Group preorder escrow on Stellar. Preorder together, or get 100% back.</p>
       </div>
       <nav aria-label="Dashboard footer">
-        <a href="#/campaign">Campaign</a><a href="#/create">Create</a><a href="#/buyer">My orders</a>
-        <a href="#/seller">Seller</a><a href="#/how">How it works</a><a href="#/support">Support</a>
+        <a href="#/campaign">Campaigns</a><a href="#/create">Create</a><a href="#/buyer">My orders</a>
+        <a href="#/seller">Selling</a><a href="#/how">How it works</a><a href="#/support">Support</a>
       </nav>
       <p className="dash-footer-note">Testnet demo, no real funds. Campaigns belong to independent creators. Production funds already released cannot be pulled back.</p>
     </footer>
@@ -200,7 +200,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
   const { toast, roles } = useStore();
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
-  const dashboard = Boolean(wallet) && route !== '/' && route !== '/how';
+  const dashboard = Boolean(wallet) && route !== '/';
   if (dashboard) {
     return (
       <div className="shell dashboard-shell" data-route={route}>
@@ -508,7 +508,7 @@ export function LivePanel({ campaignId, variantId, quantity }: {
     <section className="panel live-panel">
       <p className="eyebrow">Live testnet</p>
       <h3>Review first, then sign with Varial</h3>
-      <p className="muted">This panel reads the real campaign before any signature. Simulation runs before signing, the network fee is capped at 1 XLM, and the wrong network means nothing is signed.</p>
+      <p className="form-note">Simulation runs before signing. Fee capped at 1 XLM, wrong network signs nothing.</p>
       <div className="form-grid">
         <label>Campaign ID<input type="number" min={1} step={1} value={id} onChange={(e) => { setId(Number(e.target.value)); setReview(null); setConfirmed(false); }} /></label>
         <label>Variant<input type="number" min={0} max={7} step={1} value={variant} onChange={(e) => { setVariant(Number(e.target.value)); setConfirmed(false); }} /></label>
@@ -553,6 +553,53 @@ export function LivePanel({ campaignId, variantId, quantity }: {
       {lastTx && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction on explorer</a></p>}
     </section>
   );
+}
+
+
+export function PageHead({ eyebrow, title, sub, action }: { eyebrow: string; title: string; sub?: string; action?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <div><p className="eyebrow">{eyebrow}</p><h1 className="page-title">{title}</h1>{sub && <p className="page-sub">{sub}</p>}</div>
+      {action && <div className="page-head-action">{action}</div>}
+    </div>
+  );
+}
+export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" className="back-btn" onClick={onClick}><span aria-hidden="true">←</span> {label}</button>;
+}
+export function PhasePill({ phase }: { phase: string }) {
+  return <span className={`phase-pill phase-${phase}`}>{phase}</span>;
+}
+export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }: {
+  campaign: Campaign; onOpen: () => void; actionLabel?: string;
+}) {
+  const price = campaign.variants.length ? Math.min(...campaign.variants.map((v) => v.price)) : 0;
+  const pct = campaign.softUnits ? Math.min(100, Math.round((campaign.units / campaign.softUnits) * 100)) : 0;
+  return (
+    <article className="show-card">
+      <button type="button" className="show-card-main" onClick={onOpen} aria-label={`${actionLabel}: ${campaign.title}`}>
+        <span className="show-thumb" aria-hidden="true">
+          {/hoodie|shirt|tee|jacket/i.test(campaign.title)
+            ? <img src={hoodie} alt="" />
+            : <span className="show-initial">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
+          <span className="show-thumb-shade" />
+          <PhasePill phase={campaign.phase} />
+          <span className="show-price">from {price} XLM</span>
+        </span>
+        <span className="show-body">
+          <span className="show-creator">{campaign.identityVerified ? '✓ Verified creator' : `Creator ${shortAddress(campaign.seller)}`}</span>
+          <strong className="show-title">{campaign.title}</strong>
+          <span className="show-desc">{campaign.description || 'Produced only if the group target is reached.'}</span>
+          <span className="show-progress"><span style={{ width: `${pct}%` }} /></span>
+          <span className="show-meta"><strong>{campaign.units}/{campaign.softUnits} units</strong><span>{pct}% of minimum</span><span>{campaign.deadlineDays} days left</span></span>
+          <span className="show-meta dim"><span>{campaign.buyers} buyers</span><span>{fmt(campaign.raised)} XLM locked</span><span className="show-open">{actionLabel} →</span></span>
+        </span>
+      </button>
+    </article>
+  );
+}
+export function Note({ children }: { children: ReactNode }) {
+  return <p className="form-note">{children}</p>;
 }
 
 export function Stat({ label, value }: { label: string; value: string }) {

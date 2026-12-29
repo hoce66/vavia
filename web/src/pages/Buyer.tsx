@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackendRequired, LivePanel, Stat } from '../components/ui';
+import { BackButton, BackendRequired, LivePanel, Note, PageHead, Stat, go } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { encryptSurveyForSeller, makePickupCode } from '../lib/crypto';
 import { fmt, useStore } from '../lib/state';
@@ -13,15 +13,34 @@ export default function Buyer() {
   const [form, setForm] = useState({ name: '', phone: '', address: '', city: '', postcode: '', country: '' });
   const set = (k: string, v: string) => setForm((p) => ({ ...p, [k]: v }));
   useEffect(() => { if (backendToken) loadOrders().catch(() => undefined); }, [backendToken, loadOrders]);
-  useEffect(() => { if (!orderId && orders[0]) setOrderId(orders[0].id); }, [orders, orderId]);
-  if (backendStatus !== 'ready' || !backendToken || !c) return (
-    <section className="section"><p className="eyebrow">Buyer</p><h1 className="page-title">Your orders</h1><p className="page-sub">Preorders you backed, with delivery and receipts in one place.</p><BackendRequired title="No orders yet" /></section>
+  if (backendStatus !== 'ready' || !backendToken) return (
+    <section className="section dash-page"><PageHead eyebrow="My orders" title="Your orders" sub="Delivery, refunds, and receipts." /><BackendRequired title="Connect to see your orders" /></section>
+  );
+  if (!orderId) return (
+    <section className="section dash-page">
+      <PageHead eyebrow="My orders" title="Your orders" sub="Pick one for delivery, tracking, and refunds."
+        action={<button className="btn btn-primary" onClick={() => go('/campaign')}>Browse campaigns</button>} />
+      {orders.length ? (
+        <div className="order-list">{orders.map((o) => (
+          <button type="button" className="order-card" key={o.id} onClick={() => setOrderId(o.id)}>
+            <span className="order-card-main"><strong>{o.title}</strong><small>Receipt {o.receipt}</small></span>
+            <span className="order-card-meta"><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.qty} unit{o.qty === 1 ? '' : 's'} · {o.received_at ? 'Received' : 'In progress'}</small></span>
+            <span className="show-open">Open →</span>
+          </button>
+        ))}</div>
+      ) : <div className="panel empty-state"><h3>No orders yet</h3><p className="muted">Preorders you back will show up here.</p>
+        <div className="btn-row empty-actions"><button className="btn btn-primary" onClick={() => go('/campaign')}>Browse campaigns</button></div></div>}
+    </section>
+  );
+  if (!c) return (
+    <section className="section dash-page"><BackButton label="Your orders" onClick={() => setOrderId('')} /><BackendRequired title="Campaign details are loading" /></section>
   );
   const order = orders.find((o) => o.id === orderId);
   const context = `vavia-order:${orderId}:campaign:${c.id}`;
   return (
-    <section className="section">
-      <p className="eyebrow">Buyer</p><h1 className="page-title">Your orders</h1><p className="page-sub">Preorders you backed, with delivery and receipts in one place.</p>
+    <section className="section dash-page">
+      <BackButton label="Your orders" onClick={() => setOrderId('')} />
+      <PageHead eyebrow="My orders" title={order?.title || 'Your order'} sub="Delivery, tracking, and money actions for this order." />
       <div className="split">
         <div className="panel">
           <div className="stats">
@@ -30,12 +49,6 @@ export default function Buyer() {
             <Stat label="Locked" value={`${fmt(c.raised)} XLM`} />
             <Stat label="Phase" value={c.phase} />
           </div>
-          <label>Your order
-            <select value={orderId} onChange={(e) => setOrderId(e.target.value)}>
-              <option value="">Select an order</option>
-              {orders.map((o) => <option key={o.id} value={o.id}>{o.title}, {o.qty}, {o.receipt}</option>)}
-            </select>
-          </label>
           {order && <p className="receipt">Receipt {order.receipt}, {fmt(order.amount_stroops / 10_000_000)} XLM</p>}
           {tracking && <p className="receipt">Your private tracking: {tracking}</p>}
           <div className="btn-row">
@@ -55,7 +68,7 @@ export default function Buyer() {
               catch (e) { say(e instanceof Error ? e.message : 'Could not open dispute.'); }
             }}>Open dispute</button>
           </div>
-          <p className="muted">Refund, release, and dispute money actions are signed in the live panel below. Vavia never moves your funds.</p>
+          <Note>Refund and dispute money actions are signed in the live panel below. Vavia never moves your funds.</Note>
         </div>
         <form className="panel" onSubmit={async (e) => {
           e.preventDefault();
@@ -74,7 +87,7 @@ export default function Buyer() {
           } catch (err) { say(err instanceof Error ? err.message : 'Could not save encrypted survey.'); }
         }}>
           <h3>Private fulfillment</h3>
-          <p className="muted">Delivery address is encrypted in this browser for the seller only. Vavia owner and support cannot read it. Only the encrypted copy is stored. Or choose pickup and skip your home address.</p>
+          
           <div className="btn-row" role="group" aria-label="Fulfillment mode">
             <button type="button" className={`btn ${mode === 'delivery' ? 'btn-primary' : ''}`} onClick={() => setMode('delivery')}>Delivery</button>
             <button type="button" className={`btn ${mode === 'pickup' ? 'btn-primary' : ''}`} onClick={() => setMode('pickup')}>Pickup code</button>
@@ -91,10 +104,10 @@ export default function Buyer() {
           </div>
           {pickupCode && <p className="receipt">Your pickup code: <strong>{pickupCode}</strong>. It is shown once here and encrypted for the seller.</p>}
           <button className="btn btn-primary btn-wide" type="submit" disabled={!orderId}>{mode === 'pickup' ? 'Encrypt pickup code for seller' : 'Encrypt address for seller'}</button>
-          <p className="muted">Deleted automatically after receipt and the dispute window, or when a dispute is resolved. Only anonymous campaign aggregate proof remains.</p>
+          <Note>Encrypted in this browser for the seller only. Deleted after receipt and the dispute window.</Note>
         </form>
       </div>
-      <LivePanel />
+      <LivePanel campaignId={c.id} />
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { Mascot, go } from '../components/ui';
+import { Mascot, Note, PageHead, go } from '../components/ui';
 const steps = [
   ['Seller opens a preorder', 'Price, variants, soft cap, hard cap, deadline. Terms lock at the first contribution.'],
   ['Buyers chip in', 'Funds lock in the Soroban contract, not the seller account. Progress is public.'],
@@ -8,15 +8,15 @@ const steps = [
   ['Something wrong', 'A dispute freezes what is still locked. The named arbiter splits the remainder.'],
 ];
 export default function How() {
-  return (<section className="section">
-    <p className="eyebrow">How it works</p><h1 className="page-title">Locked until it ships.</h1>
+  return (<section className="section dash-page">
+    <PageHead eyebrow="How it works" title="Locked until it ships" sub="Six steps, no surprises." />
     <div className="split">
       <div className="steps">{steps.map(([t, d], i) => (
         <div className="step" key={t}><span className="step-n">{i + 1}</span><div><h3>{t}</h3><p className="muted">{d}</p></div></div>
       ))}</div>
       <div className="panel center"><Mascot />
         <h3>Money on-chain. Addresses off-chain.</h3>
-        <p className="muted">Targets, fees, releases, and refunds are public on Stellar. Names, addresses, phone numbers, and tracking stay private.</p>
+        <Note>Targets and money are public on Stellar. Names, addresses, and tracking stay private.</Note>
         <button className="btn btn-primary" onClick={() => go('/campaign')}>See a campaign</button>
       </div>
     </div>
