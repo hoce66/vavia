@@ -3,8 +3,26 @@ import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
 import { mascotWaving, mascotPointing, mascotParcel } from '../assets/mascots';
 import { feeOf, fmt, productionOf } from '../lib/state';
 
+const simColours = [
+  ['Midnight Navy', '#1d2a4a'],
+  ['Bone', '#e8e0cf'],
+  ['Moss', '#5c6b4c'],
+  ['Clay', '#b4654a'],
+  ['Stone', '#9aa0a3'],
+  ['Ink Black', '#191b1e'],
+] as const;
+const simSizes = ['S', 'M', 'L', 'XL', '2XL'] as const;
+const simPrints = [
+  ['Screen print', '2 colours'],
+  ['Digital print', 'full colour'],
+  ['Embroidery', 'stitched chest'],
+] as const;
+
 function Simulator() {
   const [units, setUnits] = useState(96);
+  const [colour, setColour] = useState<string>(simColours[0][0]);
+  const [size, setSize] = useState<string>('L');
+  const [printFinish, setPrintFinish] = useState<string>(simPrints[1][0]);
   const price = 42;
   const minimum = 120;
   const maximum = 180;
@@ -44,10 +62,47 @@ function Simulator() {
           <p className="sim-note">Calculator only. It does not save anything and it is not live campaign data.</p>
         </div>
         <div className={`sim-panel ${reached ? 'is-hit' : 'is-miss'}`}>
+          <div className="print-strip" aria-hidden="true">
+            <i className="dot-c" /><i className="dot-m" /><i className="dot-y" /><i className="dot-k" />
+            <span>Print proof · Batch 01</span>
+          </div>
           <div className="sim-panel-head">
             <div><span>Outcome simulator</span><strong>Orbit Hoodie, Batch 01</strong></div>
             <span className="unit-chip">42 XLM / unit</span>
           </div>
+          <div className="sim-variants">
+            <div className="variant-block">
+              <span className="variant-label">Colour <strong>{colour}</strong></span>
+              <div className="swatch-row" role="group" aria-label="Hoodie colour">
+                {simColours.map(([name, hex]) => (
+                  <button key={name} type="button" title={name} aria-label={name} aria-pressed={colour === name}
+                    className={colour === name ? 'selected' : ''} style={{ background: hex }}
+                    onClick={() => setColour(name)} />
+                ))}
+              </div>
+            </div>
+            <div className="variant-block">
+              <span className="variant-label">Size <strong>{size}</strong></span>
+              <div className="chip-row" role="group" aria-label="Hoodie size">
+                {simSizes.map((s) => (
+                  <button key={s} type="button" aria-pressed={size === s}
+                    className={size === s ? 'selected' : ''} onClick={() => setSize(s)}>{s}</button>
+                ))}
+              </div>
+            </div>
+            <div className="variant-block variant-print">
+              <span className="variant-label">Print finish <strong>{printFinish}</strong></span>
+              <div className="chip-row print-row" role="group" aria-label="Print finish">
+                {simPrints.map(([name, note]) => (
+                  <button key={name} type="button" aria-pressed={printFinish === name}
+                    className={printFinish === name ? 'selected' : ''} onClick={() => setPrintFinish(name)}>
+                    {name}<small>{note}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <p className="variant-summary">Your pick: <strong>{colour} · {size} · {printFinish}</strong><span>Same 42 XLM, every variant.</span></p>
           <div className="preset-row" role="group" aria-label="Simulator presets">
             {presets.map(([label, value]) => (
               <button key={label} aria-pressed={units === value} className={units === value ? 'selected' : ''} onClick={() => setUnits(value)}>

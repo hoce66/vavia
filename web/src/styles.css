@@ -969,3 +969,80 @@ main{width:100%;max-width:none;padding:0 0 0}
   .why-face{transition:none;transform:none}
 }
 .why-lede{color:#55606e;max-width:38ch;font-size:1.05rem;line-height:1.65;margin:20px 0 0}
+
+/* Simulator box as a print proof sheet: paper, crop-dash inset, CMYK
+   registration dots, and real variant pickers. Background of the
+   section carries the same print language: registration grid and
+   halftone dots over the navy instrument room. */
+.sim-section{position:relative;overflow:hidden;
+  background:
+    radial-gradient(560px 380px at 88% -6%,rgba(62,207,146,.14),transparent 62%),
+    radial-gradient(720px 460px at -8% 108%,rgba(91,127,166,.22),transparent 60%),
+    linear-gradient(180deg,#0e1729,#0a111f)}
+.sim-section::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(rgba(147,169,196,.09) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(147,169,196,.09) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:linear-gradient(180deg,transparent,#000 14%,#000 86%,transparent)}
+.sim-section::after{content:"";position:absolute;right:-70px;top:-70px;width:340px;height:340px;
+  pointer-events:none;border-radius:50%;
+  background-image:radial-gradient(rgba(147,169,196,.5) 1.6px,transparent 1.7px);
+  background-size:13px 13px;
+  mask-image:radial-gradient(closest-side,#000 30%,transparent 72%)}
+.sim-grid{position:relative;z-index:1}
+.sim-panel{position:relative;border-radius:12px;color:#141a24;
+  background:
+    linear-gradient(rgba(20,26,36,.05) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(20,26,36,.05) 1px,transparent 1px),
+    #fbfaf5;
+  background-size:26px 26px,26px 26px,auto;
+  outline:1.5px dashed rgba(20,26,36,.34);outline-offset:-13px;
+  box-shadow:0 34px 74px rgba(0,0,0,.42),0 3px 0 rgba(255,255,255,.14)}
+.print-strip{display:flex;align-items:center;gap:6px;margin-bottom:18px;
+  font-family:ui-monospace,Menlo,monospace;font-size:.7rem;letter-spacing:.16em;
+  text-transform:uppercase;color:#7a7568}
+.print-strip i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.print-strip .dot-c{background:#19a7ce}.print-strip .dot-m{background:#d6336c}
+.print-strip .dot-y{background:#f2c418}.print-strip .dot-k{background:#141a24}
+.print-strip span{margin-left:8px}
+.sim-variants{display:grid;grid-template-columns:1fr 1fr;gap:18px 26px;margin-top:24px;
+  padding:18px 0 4px;border-top:1.5px dashed rgba(20,26,36,.3)}
+.variant-print{grid-column:1/-1}
+.variant-label{display:block;font-family:ui-monospace,Menlo,monospace;font-size:.72rem;
+  letter-spacing:.13em;text-transform:uppercase;color:#7a7568;margin-bottom:10px}
+.variant-label strong{color:#141a24;letter-spacing:.02em;text-transform:none;font-size:.82rem}
+.swatch-row{display:flex;gap:9px;flex-wrap:wrap}
+.swatch-row button{width:34px;height:34px;border-radius:50%;cursor:pointer;padding:0;
+  border:2px solid rgba(20,26,36,.22);transition:transform .15s ease}
+.swatch-row button:hover{transform:translateY(-2px)}
+.swatch-row button.selected{border-color:#141a24;box-shadow:0 0 0 3px #fbfaf5,0 0 0 5.5px #141a24}
+.chip-row{display:flex;gap:8px;flex-wrap:wrap}
+.chip-row button{font:inherit;font-weight:800;cursor:pointer;color:#2c3542;
+  background:#fff;border:1.5px solid rgba(20,26,36,.3);border-radius:8px;
+  min-width:46px;min-height:40px;padding:7px 12px}
+.chip-row button.selected{background:#141a24;color:#fff;border-color:#141a24}
+.print-row{display:grid;grid-template-columns:repeat(3,1fr)}
+.print-row button{text-align:left;line-height:1.25}
+.print-row button small{display:block;font-family:ui-monospace,Menlo,monospace;
+  font-size:.7rem;font-weight:400;opacity:.72;margin-top:2px}
+.variant-summary{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  margin:16px 0 0;padding:13px 16px;border:1.5px dashed rgba(20,26,36,.34);
+  border-radius:8px;background:rgba(255,255,255,.55);font-size:.94rem}
+.variant-summary span{color:#6d675c;font-family:ui-monospace,Menlo,monospace;font-size:.78rem}
+.sim-panel .preset-row{background:rgba(20,26,36,.07);border-radius:10px;margin-top:20px}
+.sim-panel .preset-row button{border-radius:7px}
+.sim-panel .preset-row button.selected{background:#141a24}
+.sim-panel .ledger-row{box-shadow:none;border-top:1.5px dashed rgba(20,26,36,.26)}
+.sim-panel .ledger-row:last-child{box-shadow:none;border-bottom:1.5px dashed rgba(20,26,36,.26)}
+.sim-panel .unit-chip{background:#141a24;color:#fff!important;border-radius:7px}
+@media (max-width:680px){
+  .sim-variants{grid-template-columns:1fr;gap:16px}
+  .print-row{grid-template-columns:1fr 1fr 1fr}
+  .print-row button{padding:7px 9px;font-size:.86rem}
+  .sim-panel{outline-offset:-9px}
+  .variant-summary{flex-direction:column;gap:4px}
+}
+@media (prefers-reduced-motion:reduce){
+  .swatch-row button{transition:none}
+}
