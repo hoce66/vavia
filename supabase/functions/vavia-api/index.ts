@@ -807,17 +807,29 @@ async function handleCallback(
 }
 
 const AVATAR_COLORS = ["#f04e23", "#d97706", "#15803d", "#0f766e", "#2563eb", "#7c3aed", "#db2777", "#292524"];
+const AVATAR_MASCOTS = ["waving", "pointing", "parcel", "guard", "celebrate", "peek", "courier"];
+// Avatar is either a built-in mascot id or a small resized gallery photo.
+// Anything else is rejected so the public profile can never carry a script
+// or an external tracking image.
+function cleanAvatarImage(v: unknown): string | null {
+  if (v == null || v === "") return "";
+  if (typeof v !== "string" || v.length > 90000) return null;
+  if (v.startsWith("mascot:") && AVATAR_MASCOTS.includes(v.slice(7))) return v;
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)) return v;
+  return null;
+}
 
 async function handleMyProfile(req: Request): Promise<Response> {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
   const { data, error } = await db.from("users")
-    .select("stellar_address, display_name, avatar_color").eq("id", session.userId).maybeSingle();
+    .select("stellar_address, display_name, avatar_color, avatar_image").eq("id", session.userId).maybeSingle();
   if (error || !data) return fail(req, 503, "Profile is unavailable.");
   return json(req, 200, { profile: {
     wallet: data.stellar_address,
     display_name: data.display_name ?? "",
     avatar_color: AVATAR_COLORS.includes(data.avatar_color) ? data.avatar_color : AVATAR_COLORS[0],
+    avatar_image: cleanAvatarImage(data.avatar_image) ?? "",
   } });
 }
 
@@ -831,14 +843,17 @@ async function handleProfileSave(req: Request): Promise<Response> {
     return fail(req, 400, "Display name must be 1 to 40 characters.");
   }
   if (!AVATAR_COLORS.includes(color)) return fail(req, 400, "Pick an avatar color from the list.");
+  const image = cleanAvatarImage(body.avatar_image);
+  if (image === null) return fail(req, 400, "Pick a mascot picture or a small gallery photo.");
   const { data, error } = await db.from("users")
-    .update({ display_name: name, avatar_color: color, updated_at: new Date().toISOString() })
+    .update({ display_name: name, avatar_color: color, avatar_image: image || null, updated_at: new Date().toISOString() })
     .eq("id", session.userId)
-    .select("stellar_address, display_name, avatar_color").maybeSingle();
+    .select("stellar_address, display_name, avatar_color, avatar_image").maybeSingle();
   if (error || !data) return fail(req, 503, "Profile could not be saved.");
   await audit(session.userId, "profile_saved", null, {});
   return json(req, 200, { profile: {
     wallet: data.stellar_address, display_name: data.display_name, avatar_color: data.avatar_color,
+    avatar_image: cleanAvatarImage(data.avatar_image) ?? "",
   } });
 }
 
@@ -1171,7 +1186,7 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
   ];
   const [{ data: users }, { data: orders }, { data: badges }] =
     await Promise.all([
-      db.from("users").select("id, stellar_address, display_name, avatar_color").in("id", userIds),
+      db.from("users").select("id, stellar_address, display_name, avatar_color, avatar_image").in("id", userIds),
       db.from("orders")
         .select("campaign_id, buyer_id, qty, amount_stroops")
         .in("campaign_id", ids),
@@ -1196,6 +1211,7 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       seller_name: userOf.get(row.seller_id)?.display_name ?? "",
       seller_avatar_color: AVATAR_COLORS.includes(userOf.get(row.seller_id)?.avatar_color)
         ? userOf.get(row.seller_id).avatar_color : AVATAR_COLORS[0],
+      seller_avatar_image: cleanAvatarImage(userOf.get(row.seller_id)?.avatar_image) ?? "",
       supplier: row.supplier_id ? addressOf.get(row.supplier_id) ?? "" : "",
       arbiter: addressOf.get(row.arbiter_id) ?? "",
       title: row.title,
@@ -2389,7 +2405,7 @@ async function commentRows(campaignId: number) {
   if (error) throw error;
   const authorIds = [...new Set((data ?? []).map((x) => x.author_id))];
   const [{ data: users }, { data: identities }] = authorIds.length ? await Promise.all([
-    db.from("users").select("id, stellar_address, display_name, avatar_color").in("id", authorIds),
+    db.from("users").select("id, stellar_address, display_name, avatar_color, avatar_image").in("id", authorIds),
     db.from("social_identities").select("user_id, provider, handle, display_name")
       .in("user_id", authorIds).in("provider", ["x", "youtube"]),
   ]) : [{ data: [] }, { data: [] }];
@@ -2406,6 +2422,7 @@ async function commentRows(campaignId: number) {
         (identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}`
           : user?.stellar_address ? `${user.stellar_address.slice(0, 6)}...${user.stellar_address.slice(-4)}` : "Creator"),
       author_avatar_color: AVATAR_COLORS.includes(user?.avatar_color) ? user.avatar_color : AVATAR_COLORS[0],
+      author_avatar_image: cleanAvatarImage(user?.avatar_image) ?? "",
       author_handle: identity?.handle ?? null,
       author_provider: identity?.provider ?? null,
       is_creator: x.author_id === campaign.seller_id,

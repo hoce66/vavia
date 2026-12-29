@@ -33,9 +33,22 @@ export function NavIcon({ route }: { route: string }) {
   );
 }
 
-export function Avatar({ name, color, className = '' }: { name: string; color?: string; className?: string }) {
+export const MASCOT_PPS: [string, string, string][] = [
+  ['mascot:waving', 'Waving', mascotWaving], ['mascot:celebrate', 'Celebrate', mascotCelebrate],
+  ['mascot:parcel', 'Parcel', mascotParcel], ['mascot:courier', 'Courier', mascotCourier],
+  ['mascot:peek', 'Peeking', mascotPeek], ['mascot:pointing', 'Pointing', mascotPointing],
+  ['mascot:guard', 'Guard', mascotGuard],
+];
+export const avatarSrc = (image?: string) =>
+  image?.startsWith('data:image/') ? image : MASCOT_PPS.find(([id]) => id === image)?.[2] || '';
+export function Avatar({ name, color, image, className = '' }: { name: string; color?: string; image?: string; className?: string }) {
   const initial = (name.replace(/^@/, '').trim().charAt(0) || 'V').toUpperCase();
-  return <span className={`avatar-dot ${className}`} style={{ background: color || AVATAR_COLORS[0] }} aria-hidden="true">{initial}</span>;
+  const src = avatarSrc(image);
+  return (
+    <span className={`avatar-dot ${className}`} style={{ background: color || AVATAR_COLORS[0] }} aria-hidden="true">
+      {src ? <img src={src} alt="" /> : initial}
+    </span>
+  );
 }
 export const creatorName = (c: Campaign) => c.sellerName || c.sellerIdentities[0]?.displayName
   || (c.sellerIdentities[0] ? `@${c.sellerIdentities[0].handle.replace(/^@/, '')}` : `Creator ${shortAddress(c.seller)}`);
@@ -214,7 +227,7 @@ export function DashFooter() {
       </div>
       <nav aria-label="Dashboard footer">
         <a href="#/campaign">Campaigns</a><a href="#/create">Create</a><a href="#/buyer">My orders</a>
-        <a href="#/seller">Selling</a><a href="#/how">How it works</a><a href="#/support">Support</a>
+        <a href="#/seller">Selling</a><a href="#/how">How it works</a><a href="#/docs">Docs</a><a href="#/qna">Q&amp;A</a><a href="#/terms">Terms</a><a href="#/support">Support</a>
       </nav>
       <p className="dash-footer-note">Testnet demo, no real funds. Campaigns belong to independent creators. Production funds already released cannot be pulled back.</p>
     </footer>
@@ -286,14 +299,14 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               </button>
               <button type="button" className="profile-btn glass-btn" aria-label="Profile menu" aria-haspopup="menu"
                 aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)}>
-                <Avatar name={shownName} color={profile.avatarColor} className="profile-avatar" />
+                <Avatar name={shownName} color={profile.avatarColor} image={profile.avatarImage} className="profile-avatar" />
                 <span className="profile-btn-wallet">{shownName}</span>
                 <svg className="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
               {profileOpen && (
                 <div className="header-panel glass-panel" role="menu" aria-label="Profile">
                   <div className="glass-panel-head">
-                    <Avatar name={nameDraft || shownName} color={colorDraft} className="profile-avatar-lg" />
+                    <Avatar name={nameDraft || shownName} color={colorDraft} image={profile.avatarImage} className="profile-avatar-lg" />
                     <div>
                       <strong>{profile.displayName || 'Set your name'}</strong>
                       <span>{wallet ? shortAddress(wallet.address) : ''}, Stellar Testnet</span>
@@ -304,7 +317,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
                     e.preventDefault();
                     if (!nameDraft.trim()) { say('Write a display name first.'); return; }
                     setProfileBusy(true);
-                    try { await saveProfile({ displayName: nameDraft, avatarColor: colorDraft }); say('Profile saved.'); }
+                    try { await saveProfile({ displayName: nameDraft, avatarColor: colorDraft, avatarImage: profile.avatarImage }); say('Profile saved.'); }
                     catch (err) { say(err instanceof Error ? err.message : 'Profile could not be saved.'); }
                     finally { setProfileBusy(false); }
                   }}>
@@ -403,13 +416,13 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               <li><strong>2%</strong><span>seller-paid fee</span></li>
             </ul>
           </div>
-          <nav aria-label="Product"><strong>Product</strong><a href="#/how">How it works and fees</a><a href="#/support">Support</a></nav>
+          <nav aria-label="Product"><strong>Product</strong><a href="#/docs">Docs</a><a href="#/how">How it works and fees</a><a href="#/qna">Q&amp;A</a><a href="#/support">Support</a></nav>
           <nav aria-label="Roles"><strong>Inside the dashboard</strong><span>Campaigns and orders</span><span>Selling and delivery</span><span>Live stream card</span><span>Connect a wallet to enter</span></nav>
-          <nav aria-label="Rules"><strong>Rules</strong><span>Terms locked at launch</span><span>Pickup code option</span><span>Private tracking</span><span>Creator responsibility</span></nav>
-          <nav aria-label="Resources"><strong>Resources</strong><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
+          <nav aria-label="Rules"><strong>Rules</strong><a href="#/terms">Terms</a><span>Terms locked at launch</span><span>Pickup code option</span><span>Private tracking</span><span>Creator responsibility</span></nav>
+          <nav aria-label="Resources"><strong>Resources</strong><a href="#/">Homepage</a><a href="#/docs">Product explanation</a><a href="#/qna">Common questions</a><span>Private data deleted after delivery</span></nav>
         </div>
         <p className="footer-disclaimer"><strong>Campaigns belong to independent creators.</strong> Vavia provides the contract and tools, not a guarantee of the creator, product, or delivery. Production funds already released cannot be pulled back.</p>
-        <div className="footer-bar"><span>Built on Stellar</span><span><a href="#/">Home</a>, <a href="#/how">How it works</a>, <a href="#/support">Support</a></span></div>
+        <div className="footer-bar"><span>Built on Stellar</span><span><a href="#/">Home</a>, <a href="#/docs">Docs</a>, <a href="#/qna">Q&amp;A</a>, <a href="#/terms">Terms</a>, <a href="#/support">Support</a></span></div>
       </footer>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
@@ -487,7 +500,7 @@ const exampleCampaign: Campaign = {
   deadlineDays: 2,
   reviewDays: 7,
   shippingEnabled: false, shippingFlat: 0, shippingZones: [], images: [],
-  sellerName: 'Orbit Studio', sellerAvatarColor: '#f04e23',
+  sellerName: 'Orbit Studio', sellerAvatarColor: '#f04e23', sellerAvatarImage: 'mascot:celebrate',
   sellerIdentities: [], identityVerified: false, officialLinkUrl: '', officialLinkStatus: 'not_submitted',
 };
 
@@ -861,7 +874,7 @@ export function CreatorIdentity({ campaign }: { campaign: Campaign }) {
   return (
     <button type="button" className="creator-identity" aria-label={`View public profile of ${name}`}
       onClick={() => { window.location.hash = `/creator?seller=${encodeURIComponent(campaign.seller)}`; }}>
-      <Avatar name={name} color={campaign.sellerAvatarColor} className="creator-pp" />
+      <Avatar name={name} color={campaign.sellerAvatarColor} image={campaign.sellerAvatarImage} className="creator-pp" />
       <div className="creator-identity-text">
         <strong>{name}</strong>
         {campaign.sellerIdentities.length > 0 && (
@@ -988,7 +1001,7 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
         <span className="show-body">
           <span className="show-creator-row">
             <span className="show-creator">
-              <Avatar name={name} color={campaign.sellerAvatarColor} className="chip-avatar" />
+              <Avatar name={name} color={campaign.sellerAvatarColor} image={campaign.sellerAvatarImage} className="chip-avatar" />
               <span>{name}</span>
               {campaign.identityVerified && <i className="show-badge" title="Vavia verified">✓</i>}
             </span>

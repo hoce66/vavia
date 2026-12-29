@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, Guard, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
+import { Avatar, BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, Guard, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
 import { fmt, useStore, type Campaign as CampaignType } from '../lib/state';
 import { apiGet, apiPost } from '../lib/api';
 
@@ -11,7 +11,7 @@ function campaignIdFromHash() {
 
 type Comment = { id: string; parent_id: string | null; body: string; created_at: string;
   author_wallet: string; author_name: string; author_handle: string | null;
-  author_provider: string | null; author_avatar_color?: string; is_creator: boolean };
+  author_provider: string | null; author_avatar_color?: string; author_avatar_image?: string; is_creator: boolean };
 
 function CampaignComments({ campaignId }: { campaignId: number }) {
   const { backendToken, say } = useStore();
@@ -47,7 +47,7 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
   const replies = (id: string) => comments.filter((x) => x.parent_id === id);
   const item = (x: Comment, reply = false) => (
     <article key={x.id} className={`comment-item ${reply ? 'is-reply' : ''}`}>
-      <span className="comment-avatar" style={{ background: x.author_avatar_color || '#f04e23' }} aria-hidden="true">{x.author_name.replace(/^@/, '').charAt(0).toUpperCase()}</span>
+      <Avatar name={x.author_name} color={x.author_avatar_color} image={x.author_avatar_image} className="comment-avatar" />
       <div className="comment-body">
         <p className="comment-meta"><strong>{x.author_name}</strong>
           {x.is_creator && <span className="comment-creator">Creator</span>}

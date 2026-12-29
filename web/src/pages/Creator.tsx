@@ -44,7 +44,7 @@ export default function Creator() {
           : <BackendRequired title="Creator profile is loading" />
       ) : (<>
         <div className="creator-hero">
-          <Avatar name={name} color={first.sellerAvatarColor} className="creator-hero-pp" />
+          <Avatar name={name} color={first.sellerAvatarColor} image={first.sellerAvatarImage} className="creator-hero-pp" />
           <div className="creator-hero-text">
             <strong>{name}</strong>
             <span className="creator-hero-wallet">Wallet {shortAddress(seller)}</span>

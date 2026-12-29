@@ -568,3 +568,18 @@
   .dash-page .lock-actions{flex-wrap:nowrap}
   .dash-page .lock-actions .btn{padding:0 8px;font-size:13px}
 }
+
+/* profile picture picker */
+.avatar-dot{overflow:hidden}
+.avatar-dot img{width:100%;height:100%;object-fit:cover;display:block}
+.dash-page .pp-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:9px}
+.dash-page .pp-choice{display:grid;justify-items:center;gap:5px;padding:8px 4px 7px;border:1.5px solid var(--d-line);border-radius:14px;background:var(--d-surface);color:var(--d-muted);font:inherit;font-size:11.5px;font-weight:750;cursor:pointer}
+.dash-page .pp-choice img{width:46px;height:46px;border-radius:50%;object-fit:cover;background:#fff3ea}
+.dash-page .pp-choice:hover{border-color:#f2b28f}
+.dash-page .pp-choice.selected{border-color:#f04e23;color:var(--d-ink);box-shadow:0 0 0 2px rgba(240,78,35,.18)}
+.dash-page .pp-upload{position:relative}
+.dash-page .pp-upload input{position:absolute;inset:0;opacity:0!important;cursor:pointer}
+.dash-page .pp-upload-plus{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;border:1.5px dashed #e8a37c;color:#f04e23;font-size:24px;font-weight:600;background:#fff8f1}
+.dash-page .pp-letter{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;color:#fff;font-size:19px;font-weight:850}
+.dash-page .social-off-note{margin:0;padding:11px 13px;border:1px solid #f3cf9f;border-radius:12px;background:#fff7e8;color:#7a4a12;font-size:13.5px;line-height:1.5}
+.dash-page .stream-chat-pp{width:26px;height:26px;font-size:12px}

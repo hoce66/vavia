@@ -12,7 +12,7 @@ export type Campaign = {
   feePaid: number; productionPaid: number; finalPaid: number; refunded: number;
   shipsBy: string; deadlineDays: number; reviewDays: number;
   shippingEnabled: boolean; shippingFlat: number; shippingZones: ShippingZone[]; images: string[];
-  sellerName: string; sellerAvatarColor: string;
+  sellerName: string; sellerAvatarColor: string; sellerAvatarImage: string;
   sellerIdentities: { provider: string; handle: string; displayName: string }[];
   identityVerified: boolean; officialLinkUrl: string; officialLinkStatus: string;
 };
@@ -48,13 +48,13 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     shippingFlat: Number(raw.shipping_flat ?? raw.shipping_zones?.[0]?.price ?? 0),
     shippingZones: Array.isArray(raw.shipping_zones) ? raw.shipping_zones.map((z: any) => ({ name: String(z.name || 'Flat'), price: Number(z.price || 0) })) : [],
     images: (Array.isArray(raw.image_urls) ? raw.image_urls : raw.image_url ? [raw.image_url] : []).filter((x: unknown) => typeof x === 'string').slice(0, 3),
-    sellerName: String(raw.seller_name || ''), sellerAvatarColor: String(raw.seller_avatar_color || ''),
+    sellerName: String(raw.seller_name || ''), sellerAvatarColor: String(raw.seller_avatar_color || ''), sellerAvatarImage: String(raw.seller_avatar_image || ''),
     sellerIdentities: Array.isArray(raw.seller_identities) ? raw.seller_identities.map((x: any) => ({ provider: String(x.provider || ''), handle: String(x.handle || ''), displayName: String(x.display_name || '') })) : [],
     identityVerified: Boolean(raw.identity_verified), officialLinkUrl: String(raw.official_link_url || ''), officialLinkStatus: String(raw.official_link_status || 'not_submitted'),
   };
 }
 
-export type Profile = { displayName: string; avatarColor: string };
+export type Profile = { displayName: string; avatarColor: string; avatarImage: string };
 export const AVATAR_COLORS = ['#f04e23', '#d97706', '#15803d', '#0f766e', '#2563eb', '#7c3aed', '#db2777', '#292524'];
 type Store = {
   profile: Profile;
@@ -91,7 +91,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [roles, setRoles] = useState<RoleMembership[]>([]);
   const [rolesLoaded, setRolesLoaded] = useState(false);
   const [orders, setOrders] = useState<BackendOrder[]>([]);
-  const [profile, setProfile] = useState<Profile>({ displayName: '', avatarColor: AVATAR_COLORS[0] });
+  const [profile, setProfile] = useState<Profile>({ displayName: '', avatarColor: AVATAR_COLORS[0], avatarImage: '' });
   const [toast, setToast] = useState('');
   const say = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast(''), 6200); }, []);
 
@@ -124,7 +124,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setBackendTokenState(token);
     setRoles([]);
     setRolesLoaded(false);
-    if (!token) { setOrders([]); setProfile({ displayName: '', avatarColor: AVATAR_COLORS[0] }); }
+    if (!token) { setOrders([]); setProfile({ displayName: '', avatarColor: AVATAR_COLORS[0], avatarImage: '' }); }
   }, []);
 
   useEffect(() => {
@@ -133,15 +133,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     apiGet('/me/profile', backendToken).then((data) => {
       if (!live) return;
       const p = data.profile || {};
-      setProfile({ displayName: String(p.display_name || ''), avatarColor: AVATAR_COLORS.includes(p.avatar_color) ? p.avatar_color : AVATAR_COLORS[0] });
+      setProfile({ displayName: String(p.display_name || ''), avatarColor: AVATAR_COLORS.includes(p.avatar_color) ? p.avatar_color : AVATAR_COLORS[0], avatarImage: String(p.avatar_image || '') });
     }).catch(() => undefined);
     return () => { live = false; };
   }, [backendToken]);
 
   const saveProfile = useCallback(async (p: Profile) => {
-    const data = await apiPost('/me/profile', backendToken, { display_name: p.displayName.trim(), avatar_color: p.avatarColor });
+    const data = await apiPost('/me/profile', backendToken, { display_name: p.displayName.trim(), avatar_color: p.avatarColor, avatar_image: p.avatarImage || '' });
     const saved = data.profile || {};
-    setProfile({ displayName: String(saved.display_name || ''), avatarColor: String(saved.avatar_color || p.avatarColor) });
+    setProfile({ displayName: String(saved.display_name || ''), avatarColor: String(saved.avatar_color || p.avatarColor), avatarImage: String(saved.avatar_image ?? p.avatarImage ?? '') });
     await refresh();
   }, [backendToken, refresh]);
 

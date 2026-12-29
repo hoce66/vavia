@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { BackendRequired, CourierLoader, Note, PageHead, productFallback } from '../components/ui';
+import { Avatar, BackendRequired, CourierLoader, Note, PageHead, productFallback } from '../components/ui';
 import { apiGet } from '../lib/api';
 import { fmt, useStore } from '../lib/state';
 
 type Backdrop = 'studio' | 'midnight' | 'transparent';
-type ChatLine = { id: string; body: string; author_name: string; author_avatar_color?: string; is_creator: boolean };
+type ChatLine = { id: string; body: string; author_name: string; author_avatar_color?: string; author_avatar_image?: string; is_creator: boolean };
 
 export default function Overlay() {
   const { campaigns, c: featured, say } = useStore();
@@ -74,8 +74,7 @@ export default function Overlay() {
           <div className="stream-chat" aria-label="Latest campaign comments">
             {chat.length ? chat.map((m) => (
               <p key={m.id} className={m.is_creator ? 'from-creator' : ''}>
-                <b style={{ background: m.author_avatar_color || '#f04e23' }} aria-hidden="true">
-                  {m.author_name.replace(/^@/, '').charAt(0).toUpperCase()}</b>
+                <Avatar name={m.author_name} color={m.author_avatar_color} image={m.author_avatar_image} className="stream-chat-pp" />
                 <span><strong>{m.author_name}{m.is_creator ? ' · Creator' : ''}</strong>{m.body}</span>
               </p>
             )) : (
