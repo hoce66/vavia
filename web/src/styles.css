@@ -926,3 +926,14 @@ main{width:100%;max-width:none;padding:0 0 0}
 @media (max-width:680px){
   .voices-track{transform:translateX(35px)}
 }
+
+/* Mascot a touch bigger and further right, paws wrapping the card edge.
+   The paws sit at the left edge of the asset, so the image left edge
+   lands just inside the card edge and the body hangs outside. */
+@media (min-width:1021px){
+  .hero-visual{padding-right:168px!important}
+  .peek-mascot{right:-186px!important;top:156px!important;width:208px!important}
+}
+@media (min-width:681px) and (max-width:1020px){
+  .peek-mascot{right:-140px!important;top:140px!important;width:164px!important}
+}
