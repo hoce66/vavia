@@ -111,6 +111,15 @@ export default function Campaign() {
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
   const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };
+  // The hash is the router here, so a plain "#campaign-comments" anchor
+  // would replace the campaign route and land on the homepage. Scroll
+  // to the comments panel directly and leave the route untouched.
+  const scrollToComments = () => {
+    const panel = document.getElementById('campaign-comments');
+    if (!panel) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    panel.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  };
 
   // A shared campaign link stays public. The campaign list is the
   // dashboard showcase, so it opens only after connecting. Vavia is
@@ -183,7 +192,7 @@ export default function Campaign() {
         <div className="detail-side">
           <div className="panel join-panel">
             <CreatorIdentity campaign={selected} />
-            <div className="join-head"><h3>Join this preorder</h3><a className="comment-jump" href="#campaign-comments">Comments</a></div>
+            <div className="join-head"><h3>Join this preorder</h3><button type="button" className="comment-jump" onClick={scrollToComments}>Comments</button></div>
             {v ? (<>
               <span className="join-label">Variant</span>
               <div className="variant-chips" role="group" aria-label="Choose a variant">

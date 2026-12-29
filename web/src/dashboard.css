@@ -209,7 +209,9 @@
 .dash-page .rail-marker{position:absolute;top:-3px;width:3px;height:14px;border-radius:2px;background:var(--d-ink,#201713)}
 .dash-page .progress-sub{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--d-muted,#756a63);font-size:13px}
 /* Comments as conversation */
-.dash-page .comments-panel{margin-top:16px;padding:15px 16px}
+.dash-page .comments-panel{margin-top:16px;padding:15px 16px;scroll-margin-top:76px}
+.dash-page .comment-jump{border:0;background:none;padding:4px 2px;font:inherit;font-size:14px;font-weight:850;color:var(--d-accent-dark,#9a3412);cursor:pointer}
+.dash-page .comment-jump:hover{text-decoration:underline}
 .dash-page .comments-head{display:flex;justify-content:space-between;align-items:center}
 .dash-page .comments-head span{font-size:13px;color:var(--d-muted,#756a63);font-weight:800}
 .dash-page .comment-form{display:grid;gap:7px;margin:9px 0 13px}
