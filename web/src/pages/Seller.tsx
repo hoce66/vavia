@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackButton, BackendRequired, CampaignCard, LivePanel, Note, PageHead, Stat, go, useWallet } from '../components/ui';
+import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, LivePanel, Note, PageHead, Stat, go, useWallet } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { decryptSurveyAsSeller, deriveSellerKey } from '../lib/crypto';
 import { feeOf, fmt, productionOf, useStore, type BackendOrder } from '../lib/state';
@@ -48,7 +48,9 @@ export default function Seller() {
   return (
     <section className="section dash-page">
       <BackButton label="Your campaigns" onClick={() => setSelectedId(null)} />
-      <PageHead eyebrow="Selling" title={c.title} sub="Production, orders, and delivery for this campaign." />
+      <PageHead eyebrow="Selling" title={c.title} sub="Production, orders, and delivery for this campaign."
+        action={<CreatorIdentity campaign={c} />} />
+      <CampaignGallery campaign={c} compact />
       <div className="stats">
         <Stat label="Phase" value={c.phase} /><Stat label="Raised" value={`${fmt(c.raised)} XLM`} />
         <Stat label="Units" value={`${c.units} / ${c.softUnits} minimum`} /><Stat label="Buyers" value={String(c.buyers)} />

@@ -137,7 +137,12 @@ export default function Create() {
                 {photos.map((photo, i) => (
                   <figure key={i}>
                     <img src={photo} alt={`Product photo ${i + 1}`} />
-                    <button type="button" className="btn btn-small" onClick={() => setPhotos((p) => p.filter((_, x) => x !== i))}>Remove</button>
+                    <span className="photo-actions">
+                      {i === 0
+                        ? <span className="cover-tag">Thumbnail</span>
+                        : <button type="button" className="btn btn-small" onClick={() => setPhotos((p) => [p[i], ...p.filter((_, x) => x !== i)])}>Use as thumbnail</button>}
+                      <button type="button" className="btn btn-small" onClick={() => setPhotos((p) => p.filter((_, x) => x !== i))}>Remove</button>
+                    </span>
                   </figure>
                 ))}
               </div>

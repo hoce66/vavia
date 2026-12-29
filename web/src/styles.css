@@ -1990,3 +1990,89 @@ main{width:100%;max-width:none;padding:0 0 0}
 .dashboard-shell[data-theme="dark"] .creator-identity{background:#141922}
 .dashboard-shell[data-theme="dark"] .vavia-badge{background:#3a2f14;color:#f5c86b}
 .dashboard-shell[data-theme="dark"] .vavia-badge.verified{background:linear-gradient(90deg,#f97316,#fbbf24);color:#fff}
+
+/* Dashboard rebuild: the image is the showcase. Cards are product
+   photos with a light overlay, the campaign view is a sliding
+   gallery, and the courier mascot carries progress and purchase
+   loading. Panels stay hairline, text stays short. */
+.dashboard-main .show-grid{grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
+.dashboard-main .show-card{border-radius:20px;border:1px solid var(--line);overflow:hidden;background:#14100c}
+.dashboard-main .show-thumb{height:auto;aspect-ratio:4/3.4;display:block}
+.dashboard-main .show-thumb>img{width:100%;height:100%;object-fit:cover;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.dashboard-main .show-card:hover .show-thumb>img{transform:scale(1.05)}
+.dashboard-main .show-thumb-shade{background:linear-gradient(to top,rgba(12,8,4,.82) 0%,rgba(12,8,4,.34) 42%,transparent 68%)}
+.dashboard-main .show-creator-chip{position:absolute;top:12px;left:12px;z-index:3;display:flex;align-items:center;gap:7px;padding:4px 11px 4px 4px;border-radius:999px;background:rgba(255,255,255,.88);backdrop-filter:blur(8px);font-size:12px;font-weight:800;color:#241a10}
+.dashboard-main .show-creator-chip img{width:24px;height:24px;border-radius:50%;object-fit:cover;object-position:top;background:#ffe9d6}
+.dashboard-main .show-badge{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:linear-gradient(120deg,#f97316,#fbbf24);color:#fff;font-size:10px;font-style:normal}
+.dashboard-main .show-thumb .phase-pill{left:auto;right:12px;top:12px}
+.dashboard-main .show-price{position:absolute;right:12px;top:52px;bottom:auto;z-index:3;padding:5px 11px;border-radius:999px;background:linear-gradient(120deg,#f04e23,#ffb020);color:#fff;font-size:12.5px;font-weight:900;box-shadow:0 6px 16px rgba(240,78,35,.4)}
+.dashboard-main .show-overlay{position:absolute;left:0;right:0;bottom:0;z-index:2;display:grid;gap:7px;padding:16px 18px 15px;color:#fff}
+.dashboard-main .show-title{font-size:19px;line-height:1.2;color:#fff}
+.dashboard-main .show-progress{display:block;height:6px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden}
+.dashboard-main .show-progress>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#ffb020,#f04e23);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.dashboard-main .show-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:rgba(255,255,255,.88)}
+.dashboard-main .show-meta strong{color:#fff}
+.dashboard-main .show-open{margin-left:auto;font-weight:900;color:#ffd9a8}
+.dashboard-main .show-initial{display:grid;place-items:center;width:100%;height:100%;font-size:96px;font-weight:900;color:rgba(255,255,255,.85);background:linear-gradient(150deg,#3a2a1a,#17110b)}
+
+.gallery{display:grid;gap:10px}
+.gallery-stage{position:relative;border-radius:20px;overflow:hidden;aspect-ratio:4/3;background:#17110b;border:1px solid var(--line)}
+.gallery-compact .gallery-stage{aspect-ratio:21/9}
+.gallery-slide{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.04);transition:opacity .8s ease,transform 3.6s ease}
+.gallery-slide.active{opacity:1;transform:scale(1)}
+.gallery-initial{display:grid;place-items:center;width:100%;height:100%;font-size:120px;font-weight:900;color:rgba(255,255,255,.85);background:linear-gradient(150deg,#3a2a1a,#17110b)}
+.gallery-shade{position:absolute;inset:0;background:linear-gradient(to top,rgba(12,8,4,.72),transparent 46%);pointer-events:none}
+.gallery-caption{position:absolute;left:18px;bottom:15px;z-index:2;display:grid;gap:2px;color:#fff}
+.gallery-caption strong{font-size:19px;line-height:1.2}
+.gallery-caption span{font-size:12.5px;color:rgba(255,255,255,.88)}
+.gallery-arrow{position:absolute;top:50%;translate:0 -50%;z-index:3;width:38px;height:38px;border:0;border-radius:50%;background:rgba(255,255,255,.86);backdrop-filter:blur(8px);font-size:24px;line-height:1;cursor:pointer;color:#241a10}
+.gallery-arrow.prev{left:12px}.gallery-arrow.next{right:12px}
+.gallery-arrow:hover{background:#fff}
+.gallery-dots{position:absolute;right:16px;bottom:18px;z-index:2;display:flex;gap:6px}
+.gallery-dots i{width:7px;height:7px;border-radius:99px;background:rgba(255,255,255,.45);transition:all .3s ease}
+.gallery-dots i.active{width:20px;background:linear-gradient(90deg,#ffb020,#f04e23)}
+.gallery-thumbs{display:flex;gap:10px}
+.gallery-thumbs button{width:84px;aspect-ratio:4/3;padding:0;border:2px solid transparent;border-radius:12px;overflow:hidden;cursor:pointer;background:none;opacity:.65;transition:all .25s ease}
+.gallery-thumbs button.active{border-color:#f97316;opacity:1}
+.gallery-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+
+.courier{display:grid;gap:8px;margin:14px 0 4px}
+.courier-track{position:relative;height:64px;margin:0 34px 0 8px}
+.courier-track::before{content:"";position:absolute;left:0;right:0;bottom:10px;height:8px;border-radius:99px;background:var(--soft)}
+.courier-fill{position:absolute;left:0;bottom:10px;height:8px;border-radius:99px;background:linear-gradient(90deg,#ffb020,#f04e23);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.courier-rider{position:absolute;bottom:6px;translate:-50% 0;width:62px;transition:left .8s cubic-bezier(.2,.8,.2,1)}
+.courier-rider img{width:100%;display:block;animation:courier-bob .55s ease-in-out infinite alternate;filter:drop-shadow(0 6px 8px rgba(90,55,20,.25))}
+.courier-rider .puff{position:absolute;left:-6px;bottom:12px;width:11px;height:11px;border-radius:50%;background:rgba(180,160,140,.55);animation:puff-drift 1.15s ease-out infinite}
+.courier-rider .p2{animation-delay:.38s;width:8px;height:8px}
+.courier-rider .p3{animation-delay:.76s;width:6px;height:6px}
+.courier-goal{position:absolute;right:-30px;bottom:4px;width:18px;height:26px;border-radius:3px;background:repeating-conic-gradient(#241a10 0% 25%,#fff 0% 50%) 0 0/9px 9px;border:1px solid var(--line)}
+.courier-label{margin:0;font-size:12.5px;font-weight:750;color:var(--mut2);text-align:center}
+@keyframes courier-bob{from{transform:translateY(0) rotate(-1.2deg)}to{transform:translateY(-4px) rotate(1.2deg)}}
+@keyframes puff-drift{0%{transform:translate(0,0) scale(.6);opacity:.75}100%{transform:translate(-30px,-13px) scale(1.7);opacity:0}}
+
+.dashboard-main .order-thumb{flex:0 0 76px;width:76px;height:60px;border-radius:12px;overflow:hidden;background:#17110b;display:block}
+.dashboard-main .order-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.dashboard-main .order-thumb .show-initial{font-size:30px}
+.photo-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.cover-tag{font-size:11.5px;font-weight:900;padding:6px 11px;border-radius:999px;background:linear-gradient(120deg,#f97316,#fbbf24);color:#fff}
+.dashboard-main .overlay-card{align-items:stretch}
+.overlay-thumb{flex:0 0 168px;border-radius:14px;overflow:hidden;background:#17110b;display:block}
+.overlay-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.overlay-thumb .show-initial{font-size:56px}
+.overlay-main{flex:1;min-width:0;display:grid;align-content:center}
+.dashboard-main .stat{border-top:0;border:1px solid var(--line)}
+.dashboard-shell[data-theme="dark"] .gallery-stage,.dashboard-shell[data-theme="dark"] .show-card{border-color:rgba(255,255,255,.12)}
+.dashboard-shell[data-theme="dark"] .courier-track::before{background:#232b38}
+@media (max-width:760px){
+  .dashboard-main .show-grid{grid-template-columns:1fr}
+  .gallery-stage{aspect-ratio:4/3.2}
+  .gallery-compact .gallery-stage{aspect-ratio:16/10}
+  .overlay-thumb{flex-basis:110px}
+  .dashboard-main .order-thumb{flex-basis:60px;width:60px;height:50px}
+}
+@media (prefers-reduced-motion:reduce){
+  .gallery-slide{transition:none;transform:none}
+  .courier-rider img,.courier-rider .puff{animation:none}
+  .dashboard-main .show-thumb>img{transition:none}
+  .dashboard-main .show-card:hover .show-thumb>img{transform:none}
+}

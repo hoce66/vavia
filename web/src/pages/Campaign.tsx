@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackButton, BackendRequired, CampaignCard, CreatorIdentity, HoodieCard, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
+import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
 import { feeOf, fmt, productionOf, useStore, type Campaign as CampaignType } from '../lib/state';
 
 function campaignIdFromHash() {
@@ -67,7 +67,7 @@ export default function Campaign() {
         action={<CreatorIdentity campaign={selected} />} />
       <div className="detail-grid">
         <div className="detail-main">
-          <HoodieCard campaign={selected} />
+          <CampaignGallery campaign={selected} />
           <div className="panel ledger-scoreboard">
             <Progress campaign={selected} compact />
             <div className="ledger-columns">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { hoodie, wordmark } from '../assets/images';
-import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek } from '../assets/mascots';
+import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
 import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiGet, apiPost } from '../lib/api';
 import { canSeeRoute, hasGlobalRole } from '../lib/roles';
@@ -246,7 +246,6 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <div className="shell dashboard-shell" data-route={route} data-theme={theme}>
         <aside className="sidebar" aria-label="Dashboard">
           <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
-          <p className="side-wallet"><span className="wallet-dot" aria-hidden="true" /><span className="side-wallet-text"><strong>{wallet ? shortAddress(wallet.address) : ''}</strong><small>Stellar Testnet</small></span></p>
           <nav className="side-nav">
             <p className="side-group">Preorders</p>
             {routes.filter(([r]) => ['/campaign', '/create', '/seller', '/buyer'].includes(r)).map(([r, label]) => (
@@ -347,7 +346,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
           ))}
         </nav>
-        {wallet ? <><button className="btn" onClick={() => go('/seller')}>Dashboard</button><DisconnectButton /></> : <><WalletButton /><button className="btn btn-black nav-create" onClick={() => go('/create')}>Create a preorder</button></>}
+        {wallet ? <><button className="btn btn-wallet" onClick={() => go('/seller')}>Open dashboard</button><DisconnectButton /></> : <><WalletButton /><button className="btn btn-black nav-create" onClick={() => go('/create')}>Create a preorder</button></>}
       </header>
       <main>{children}</main>
       <footer className="footer">
@@ -658,6 +657,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZ
       <p className="eyebrow">Stellar Testnet</p>
       <h3>Check first, then sign</h3>
       <p className="form-note">Only actions for your role and this campaign stage are shown. Nothing signs on the wrong network.</p>
+      {busy && <CourierLoader pct={busy === 'review' ? 35 : 70} label={busy === 'review' ? 'Checking the campaign on Stellar Testnet...' : 'Waiting for your Varial signature...'} />}
       {!campaign && (
         <div className="form-grid">
           <label>Campaign number<input type="number" min={1} step={1} value={id || ''} onChange={(e) => { setId(Number(e.target.value)); setReview(null); setConfirmed(false); }} /></label>
@@ -749,11 +749,87 @@ export function BackButton({ label, onClick }: { label: string; onClick: () => v
 export function PhasePill({ phase }: { phase: string }) {
   return <span className={`phase-pill phase-${phase}`}>{phase}</span>;
 }
+// Product gallery for the campaign view. The image is the page, not
+// a box of text: slides advance on their own, pause on hover or
+// focus, and stop entirely for reduced motion.
+export function CampaignGallery({ campaign, compact = false }: { campaign: Campaign; compact?: boolean }) {
+  const slides = campaign.images.length
+    ? campaign.images
+    : /hoodie|shirt|tee|jacket|clothing/i.test(campaign.title) ? [hoodie] : [];
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => { setIndex(0); }, [campaign.id]);
+  useEffect(() => {
+    if (slides.length < 2 || paused) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setInterval(() => setIndex((i) => (i + 1) % slides.length), 3500);
+    return () => window.clearInterval(timer);
+  }, [slides.length, paused]);
+  const current = Math.min(index, Math.max(0, slides.length - 1));
+  return (
+    <div className={`gallery ${compact ? 'gallery-compact' : ''}`}
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+      <div className="gallery-stage">
+        {slides.length ? slides.map((src, i) => (
+          <img key={i} src={src} alt={i === current ? `${campaign.title}, photo ${i + 1} of ${slides.length}` : ''}
+            aria-hidden={i !== current} className={i === current ? 'gallery-slide active' : 'gallery-slide'} />
+        )) : <span className="gallery-initial" aria-hidden="true">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
+        <span className="gallery-shade" aria-hidden="true" />
+        <span className="gallery-caption">
+          <strong>{campaign.title}</strong>
+          <span>{campaign.units}/{campaign.softUnits} units, {campaign.deadlineDays} days left</span>
+        </span>
+        {slides.length > 1 && (<>
+          <button type="button" className="gallery-arrow prev" aria-label="Previous photo"
+            onClick={() => setIndex((current - 1 + slides.length) % slides.length)}>‹</button>
+          <button type="button" className="gallery-arrow next" aria-label="Next photo"
+            onClick={() => setIndex((current + 1) % slides.length)}>›</button>
+          <span className="gallery-dots" aria-hidden="true">
+            {slides.map((_, i) => <i key={i} className={i === current ? 'active' : ''} />)}
+          </span>
+        </>)}
+      </div>
+      {slides.length > 1 && (
+        <div className="gallery-thumbs" role="tablist" aria-label="Product photos">
+          {slides.map((src, i) => (
+            <button key={i} type="button" role="tab" aria-selected={i === current}
+              aria-label={`Photo ${i + 1}`} className={i === current ? 'active' : ''} onClick={() => setIndex(i)}>
+              <img src={src} alt="" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Courier mascot riding the progress track. Used as the purchase
+// loading animation and on the live stream card, so waiting for a
+// signature and watching a batch fill share one picture.
+export function CourierLoader({ pct, label }: { pct: number; label: string }) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return (
+    <div className="courier" role="status" aria-label={label}>
+      <div className="courier-track">
+        <span className="courier-fill" style={{ width: `${clamped}%` }} />
+        <span className="courier-rider" style={{ left: `${clamped}%` }}>
+          <img src={mascotCourier} alt="" aria-hidden="true" />
+          <i className="puff p1" aria-hidden="true" /><i className="puff p2" aria-hidden="true" /><i className="puff p3" aria-hidden="true" />
+        </span>
+        <span className="courier-goal" aria-hidden="true" />
+      </div>
+      <p className="courier-label">{label}</p>
+    </div>
+  );
+}
+
 export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }: {
   campaign: Campaign; onOpen: () => void; actionLabel?: string;
 }) {
   const price = campaign.variants.length ? Math.min(...campaign.variants.map((v) => v.price)) : 0;
   const pct = campaign.softUnits ? Math.min(100, Math.round((campaign.units / campaign.softUnits) * 100)) : 0;
+  const creator = campaign.sellerIdentities[0];
   return (
     <article className="show-card">
       <button type="button" className="show-card-main" onClick={onOpen} aria-label={`${actionLabel}: ${campaign.title}`}>
@@ -764,15 +840,18 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
               ? <img src={hoodie} alt="" />
               : <span className="show-initial">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
           <span className="show-thumb-shade" />
+          <span className="show-creator-chip">
+            <img src={mascotWaving} alt="" />
+            <span>{creator ? `@${creator.handle.replace(/^@/, '')}` : shortAddress(campaign.seller)}</span>
+            {campaign.identityVerified && <i className="show-badge" title="Vavia verified">✓</i>}
+          </span>
           <PhasePill phase={campaign.phase} />
           <span className="show-price">from {price} XLM</span>
-        </span>
-        <span className="show-body">
-          <span className="show-creator">{campaign.identityVerified ? '✓ Verified creator' : `Creator ${shortAddress(campaign.seller)}`}</span>
-          <strong className="show-title">{campaign.title}</strong>
-          <span className="show-progress"><span style={{ width: `${pct}%` }} /></span>
-          <span className="show-meta"><strong>{campaign.units}/{campaign.softUnits} units</strong><span>{pct}% of minimum</span><span>{campaign.deadlineDays} days left</span></span>
-          <span className="show-meta dim"><span>{campaign.buyers} buyers</span><span className="show-open">{actionLabel} →</span></span>
+          <span className="show-overlay">
+            <strong className="show-title">{campaign.title}</strong>
+            <span className="show-progress"><span style={{ width: `${pct}%` }} /></span>
+            <span className="show-meta"><strong>{campaign.units}/{campaign.softUnits} units</strong><span>{pct}% of minimum</span><span>{campaign.deadlineDays} days left</span></span>
+          </span>
         </span>
       </button>
     </article>

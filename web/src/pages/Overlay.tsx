@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { BackendRequired, Mascot, Note, PageHead, Progress } from '../components/ui';
+import { BackendRequired, CourierLoader, Note, PageHead } from '../components/ui';
+import { hoodie } from '../assets/images';
 import { fmt, useStore } from '../lib/state';
 
 export default function Overlay() {
@@ -24,10 +25,15 @@ export default function Overlay() {
       <PageHead eyebrow="Live stream card" title="Show it live" sub="Pick a campaign. Viewers scan the code or open the copied link." />
       {campaigns.length > 1 && <div className="toolbar"><select aria-label="Campaign for stream card" value={c.id} onChange={(e) => setSelectedId(Number(e.target.value))}>{campaigns.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></div>}
       <div className={`overlay-card ${transparent ? 'transparent' : ''}`}>
-        <Mascot className="mini" />
-        <div><p className="eyebrow">Vavia preorder</p><h3>{c.title}</h3>
-        <p>{fmt(c.raised)} XLM, {c.units} units, {c.buyers} buyers</p>
-        <Progress campaign={c} /><p className="muted">Miss the minimum, claim 100% back.</p></div>
+        <span className="overlay-thumb" aria-hidden="true">
+          {c.images[0] ? <img src={c.images[0]} alt="" />
+            : /hoodie|shirt|tee|jacket/i.test(c.title) ? <img src={hoodie} alt="" />
+            : <span className="show-initial">{c.title.replace(/^The /, '').charAt(0)}</span>}
+        </span>
+        <div className="overlay-main"><p className="eyebrow">Vavia preorder</p><h3>{c.title}</h3>
+        <p>{fmt(c.raised)} XLM locked, {c.units}/{c.softUnits} units, {c.buyers} buyers</p>
+        <CourierLoader pct={c.softUnits ? (c.units / c.softUnits) * 100 : 0}
+          label={c.units >= c.softUnits ? 'Minimum reached. The batch is real.' : `${Math.max(0, c.softUnits - c.units)} more units to the minimum. Miss it, claim 100% back.`} /></div>
         {qr && <img src={qr} alt={`QR code linking to ${c.title}`} className="qr" />}
       </div>
       <div className="btn-row">
