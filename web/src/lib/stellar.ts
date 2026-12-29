@@ -33,7 +33,8 @@ async function assertTestnet() {
 
 export type LiveAction =
   | 'contribute' | 'claim_refund' | 'release_production' | 'confirm_received'
-  | 'cancel_contribution' | 'dispute' | 'release_final' | 'finalize_failed';
+  | 'cancel_contribution' | 'cancel_campaign' | 'dispute'
+  | 'release_final' | 'finalize_failed';
 
 function argsFor(action: LiveAction, address: string, campaignId: number, variantId: number, qty: number) {
   const who = new Address(address).toScVal();

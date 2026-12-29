@@ -60,8 +60,8 @@ Stellar testnet, using the XLM SAC as token.
 Three campaigns were run against it. The first missed its target: one buyer
 cancelled early, the other two refunded after the deadline, 3,000,000
 stroops back in total, fee zero, contract empty. The second sold four units
-across three variants for 5,500,000 stroops; production paid 3,217,500 to
-the locked supplier, the fee took 137,500, and the remaining 2,145,000
+across three variants for 5,500,000 stroops; production paid 3,234,000 to
+the locked supplier, the 2 percent fee took 110,000, and the remaining 2,156,000
 released after tracking and confirmations. The third went to dispute after
 production, raised through the MCP tools, and the arbiter split the
 remainder. Six negative controls were rejected along the way, including

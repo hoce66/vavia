@@ -522,11 +522,16 @@ export function Mascot({ className = '', pose = 'key' }: { className?: string; p
   );
 }
 
-export function LivePanel() {
-  const { say } = useStore();
-  const [id, setId] = useState(2);
-  const [variant, setVariant] = useState(0);
-  const [qty, setQty] = useState(1);
+export function LivePanel({ campaignId, variantId, quantity }: {
+  campaignId?: number; variantId?: number; quantity?: number;
+} = {}) {
+  const { say, backendToken, loadOrders, refresh } = useStore();
+  const [id, setId] = useState(campaignId ?? 2);
+  const [variant, setVariant] = useState(variantId ?? 0);
+  const [qty, setQty] = useState(quantity ?? 1);
+  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); } }, [campaignId]);
+  useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); } }, [variantId]);
+  useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); } }, [quantity]);
   const [busy, setBusy] = useState('');
   const [lastTx, setLastTx] = useState('');
   const [review, setReview] = useState<Record<string, unknown> | null>(null);
@@ -554,6 +559,20 @@ export function LivePanel() {
       const { invokeLive } = await import('../lib/stellar');
       const r = await invokeLive(action, wallet.address, id, variant, qty);
       setLastTx(r.hash);
+      if (action === 'contribute') {
+        const amount = typeof r.result === 'number' || typeof r.result === 'bigint'
+          ? Number(r.result) : Math.round(price * qty * 10_000_000);
+        if (backendToken && amount > 0) {
+          const order = await apiPost('/orders', backendToken, {
+            campaign_id: id, variant_id: variant, qty, amount_stroops: amount,
+          });
+          await loadOrders(); await refresh();
+          say(`Order recorded. Receipt ${order.receipt}.`);
+          return;
+        }
+        say('Contribute confirmed on testnet. Backend login is needed to record the order.');
+        return;
+      }
       say(`${action} confirmed on testnet.`);
     } catch (e) { say(e instanceof Error ? e.message : 'Live action failed.'); }
     finally { setBusy(''); }
@@ -603,6 +622,11 @@ export function LivePanel() {
         <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('claim_refund')}>Claim refund</button>
         <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('release_production')}>Release production</button>
         <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('confirm_received')}>Confirm received</button>
+        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('cancel_contribution')}>Cancel my order</button>
+        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('cancel_campaign')}>Cancel campaign</button>
+        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('finalize_failed')}>Finalize failed</button>
+        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('dispute')}>Open dispute</button>
+        <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('release_final')}>Release final</button>
       </div>
       {lastTx && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction on explorer</a></p>}
     </section>

@@ -58,7 +58,7 @@ export default function Campaign() {
           <p className="muted">Phase: <strong>{c.phase}</strong>, Ships by {c.shipsBy} if funded.</p>
         </div>
       </div>
-      {wallet && <LivePanel />}
+      {wallet && <LivePanel campaignId={c.id} variantId={variant} quantity={qty} />}
     </section>
   );
 }

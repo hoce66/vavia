@@ -163,8 +163,13 @@ def _assert_prepared_matches(original, prepared, label):
             raise PreorderError(f"{label}: prepared transaction must contain exactly one operation")
         op = ops[0]
         body = op.to_xdr_object().body
-        # Auth entries are added by prepare; the operation body is the intent.
-        return (tx.transaction.source.account_id, body.to_xdr())
+        # Prepare adds auth entries; the host function is the intent.
+        # Comparing the whole body would reject every prepared call
+        # that needs authorization.
+        invoke_op = getattr(body, "invoke_host_function_op", None)
+        intent = invoke_op.host_function.to_xdr() if invoke_op \
+            else body.type.to_xdr()
+        return (tx.transaction.source.account_id, intent)
     if fingerprint(original) != fingerprint(prepared):
         raise PreorderError(
             f"{label}: prepared transaction does not match the intended "
