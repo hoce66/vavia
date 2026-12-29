@@ -198,6 +198,12 @@ function WhyStack() {
   return (
     <div className="why-track" ref={trackRef}>
       <div className="why-sticky">
+        <div className="why-copy">
+          <p className="plain-eyebrow"><span>03</span> Why it is safe</p>
+          <h2>Safe by contract,<br />not by promise.</h2>
+          <p className="why-lede">Four guardrails sit behind every campaign, before and after the minimum.</p>
+        </div>
+        <div className="why-main">
         <div className={`why-box why-box-${active}`} aria-live="polite">
           {rules.map(([n, title, body, tag, cls], i) => (
             <article key={n} aria-hidden={i !== active}
@@ -219,6 +225,7 @@ function WhyStack() {
           <div className="why-bar" aria-hidden="true"><div style={{ width: `${Math.max(progress, (active + 1) / rules.length) * 100}%` }} /></div>
         </div>
         <p className="why-hint">Keep scrolling, the rules swap in place.</p>
+        </div>
       </div>
     </div>
   );
@@ -333,11 +340,6 @@ export default function Home() {
 
     <section className="home-section why-section">
       <div className="wrap why-grid">
-        <div className="why-copy">
-          <p className="plain-eyebrow"><span>03</span> Why it is safe</p>
-          <h2>Safe by contract,<br />not by promise.</h2>
-          <p className="why-lede">Four guardrails sit behind every campaign, before and after the minimum.</p>
-        </div>
         <WhyStack />
       </div>
     </section>

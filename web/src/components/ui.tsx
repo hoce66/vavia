@@ -78,8 +78,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? 'auth-panel compact' : 'auth-panel'}>
       <WalletButton />
-      <p className="auth-rule"><strong>Freighter is your Vavia account.</strong> Wallet signing is required for every fund action.</p>
-      <div className="auth-divider"><span>Link identity for reputation, notifications, and CS</span></div>
+      <div className="auth-divider"><span>or link identity</span></div>
       <div className="auth-providers">
         {socialProviders.map(([id, label, mark]) => (
           <button key={id} className="btn auth-provider" disabled={busy === id} onClick={async () => {
@@ -94,7 +93,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
           }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening…' : label}</button>
         ))}
       </div>
-      <p className="muted small">Google, X, and Discord are identity only. They cannot join, refund, release, or move money. Production OAuth opens only after hosted backend credentials are configured.</p>
+      <p className="muted small auth-note">Identity only, never funds. Social linking opens with the hosted backend.</p>
     </div>
   );
 }
@@ -105,18 +104,22 @@ export function DisconnectButton() {
   return <button className="btn btn-disconnect" onClick={() => { setWalletGlobal(null); setBackendToken(''); say('Disconnected. Back to the public homepage.'); go('/'); }}>Disconnect</button>;
 }
 
-export function Guard({ title, children }: { title: string; children: ReactNode }) {
+export function Guard({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   const wallet = useWallet();
   if (wallet) return <>{children}</>;
   return (
     <section className="section guard">
       <div className="guard-card">
-        <Mascot pose="hoodie" className="guard-mascot" />
-        <p className="eyebrow">Connect to continue</p>
-        <h1 className="page-title">{title}</h1>
-        <p className="muted">Sign up or log in with Freighter for your wallet account. Then link Google, X, or Discord for identity, reputation, notifications, and CS.</p>
+        <div className="guard-head">
+          <span className="guard-tile"><Mascot pose="hoodie" className="guard-mascot" /></span>
+          <div>
+            <p className="eyebrow">Connect to continue</p>
+            <h1 className="page-title guard-title">{title}</h1>
+            {hint && <p className="guard-hint">{hint}</p>}
+          </div>
+        </div>
         <AuthPanel />
-        <p className="muted small">No Freighter yet? Install the extension, switch it to Testnet, then connect. Nothing is signed by connecting.</p>
+        <p className="guard-foot">No Freighter? Install the extension and switch to Testnet. Connecting signs nothing.</p>
       </div>
     </section>
   );

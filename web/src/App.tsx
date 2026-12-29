@@ -13,14 +13,14 @@ import Support from './pages/Support';
 export default function App() {
   const route = useRoute();
   const page = route === '/campaign' ? <Campaign />
-    : route === '/create' ? <Guard title="Start your preorder"><Create /></Guard>
-    : route === '/seller' ? <Guard title="Seller dashboard"><Seller /></Guard>
-    : route === '/buyer' ? <Guard title="Your preorder"><Buyer /></Guard>
+    : route === '/create' ? <Guard title="Start your preorder" hint="Open a group preorder your buyers can follow."><Create /></Guard>
+    : route === '/seller' ? <Guard title="Seller dashboard" hint="Track campaigns, releases, and orders."><Seller /></Guard>
+    : route === '/buyer' ? <Guard title="Your preorder" hint="Your preorders, refunds, and delivery."><Buyer /></Guard>
     : route === '/how' ? <How />
-    : route === '/agent' ? <Guard title="Agent console"><Agent /></Guard>
-    : route === '/owner' ? <Guard title="Owner console"><Owner /></Guard>
-    : route === '/overlay' ? <Guard title="Stream overlay"><Overlay /></Guard>
-    : route === '/support' ? <Guard title="Support"><Support /></Guard>
+    : route === '/agent' ? <Guard title="Agent console" hint="Read campaigns and prepare transactions."><Agent /></Guard>
+    : route === '/owner' ? <Guard title="Owner console" hint="Aggregate numbers only, no private data."><Owner /></Guard>
+    : route === '/overlay' ? <Guard title="Stream overlay" hint="Live preorder progress for your stream."><Overlay /></Guard>
+    : route === '/support' ? <Guard title="Support" hint="Help, identity, and notifications."><Support /></Guard>
     : <Home />;
   return <Layout route={route}><div key={route} className="page-in">{page}</div></Layout>;
 }
