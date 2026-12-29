@@ -1959,3 +1959,34 @@ main{width:100%;max-width:none;padding:0 0 0}
 @media (max-width:480px){.auth-panel .auth-providers{grid-template-columns:1fr 1fr}}
 .auth-panel .auth-provider>svg{flex:0 0 auto}
 .auth-panel .auth-provider>span{flex:1 1 auto;width:auto;height:auto;min-width:0}
+
+/* Page label: centered, gradient lines fading out at both ends,
+   orange to yellow like the Connect button. Every page head. */
+.page-label{display:flex;align-items:center;gap:18px;margin:2px 0 14px}
+.page-label::before,.page-label::after{content:"";height:1px;flex:1}
+.page-label::before{background:linear-gradient(90deg,transparent,#f59e0b 55%,#f97316)}
+.page-label::after{background:linear-gradient(90deg,#f97316,#fbbf24 45%,transparent)}
+.page-label span{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:12px;font-weight:900;letter-spacing:.42em;text-indent:.42em;text-transform:uppercase;background:linear-gradient(90deg,#f97316,#fbbf24);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
+.page-head-action{padding-top:2px}
+
+/* Hairline panels everywhere. No colored bar on top of any box:
+   stats, panels, and the connect gate share one quiet border. */
+.dashboard-main .stat{border:1px solid var(--line);border-top:1px solid var(--line);background:var(--card);box-shadow:0 1px 2px rgba(22,25,31,.04)}
+.dashboard-main .panel{border:1px solid var(--line)}
+.dashboard-main .panel::before{display:none}
+.guard-card::before,.guard-card::after{display:none}
+.stat span{letter-spacing:.04em}
+
+/* Creator identity, top right of the campaign view. */
+.creator-identity{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 10px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 1px 2px rgba(22,25,31,.05)}
+.creator-pp{width:46px;height:46px;border-radius:50%;object-fit:cover;object-position:top;background:#ffe9d6;border:1px solid var(--line)}
+.creator-identity-text{display:grid;gap:3px;min-width:0}
+.creator-identity-text strong{font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+.creator-socials{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--mut2)}
+.vavia-badge{justify-self:start;font-size:11px;font-weight:850;padding:3px 9px;border-radius:999px;background:#fff0c2;color:#8a5a00}
+.vavia-badge.verified{background:linear-gradient(90deg,#f97316,#fbbf24);color:#fff}
+.official-link-note{font-size:12.5px;color:var(--mut2)}
+@media (max-width:640px){.creator-identity{width:100%}}
+.dashboard-shell[data-theme="dark"] .creator-identity{background:#141922}
+.dashboard-shell[data-theme="dark"] .vavia-badge{background:#3a2f14;color:#f5c86b}
+.dashboard-shell[data-theme="dark"] .vavia-badge.verified{background:linear-gradient(90deg,#f97316,#fbbf24);color:#fff}

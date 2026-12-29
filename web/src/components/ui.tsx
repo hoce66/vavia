@@ -703,9 +703,43 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZ
 
 export function PageHead({ eyebrow, title, sub, action }: { eyebrow: string; title: string; sub?: string; action?: ReactNode }) {
   return (
-    <div className="page-head">
-      <div><p className="eyebrow">{eyebrow}</p><h1 className="page-title">{title}</h1>{sub && <p className="page-sub">{sub}</p>}</div>
-      {action && <div className="page-head-action">{action}</div>}
+    <>
+      <div className="page-label" aria-hidden="true"><span>{eyebrow}</span></div>
+      <div className="page-head">
+        <div><h1 className="page-title">{title}</h1>{sub && <p className="page-sub">{sub}</p>}</div>
+        {action && <div className="page-head-action">{action}</div>}
+      </div>
+    </>
+  );
+}
+
+const providerLabel = (provider: string) =>
+  provider === 'x' ? 'X' : provider.charAt(0).toUpperCase() + provider.slice(1);
+
+// Creator identity for the campaign view, top right: photo, name,
+// connected socials, and the Vavia verification badge. The badge
+// only turns on after OAuth plus official link confirmation, so an
+// unverified creator reads unverified here too.
+export function CreatorIdentity({ campaign }: { campaign: Campaign }) {
+  const primary = campaign.sellerIdentities[0];
+  const name = primary?.displayName || (primary ? `@${primary.handle.replace(/^@/, '')}` : `Creator ${shortAddress(campaign.seller)}`);
+  return (
+    <div className="creator-identity" aria-label="Creator identity">
+      <img src={mascotWaving} alt="" aria-hidden="true" className="creator-pp" />
+      <div className="creator-identity-text">
+        <strong>{name}</strong>
+        {campaign.sellerIdentities.length > 0 && (
+          <span className="creator-socials">
+            {campaign.sellerIdentities.map((id) => (
+              <span key={id.provider}>{providerLabel(id.provider)} @{id.handle.replace(/^@/, '')}</span>
+            ))}
+          </span>
+        )}
+        <span className={campaign.identityVerified ? 'vavia-badge verified' : 'vavia-badge'}>
+          {campaign.identityVerified ? '✓ Vavia verified' : 'Not verified yet'}
+        </span>
+      </div>
+      <PhasePill phase={campaign.phase} />
     </div>
   );
 }

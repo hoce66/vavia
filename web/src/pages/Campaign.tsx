@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackButton, BackendRequired, CampaignCard, HoodieCard, LivePanel, Note, PageHead, PhasePill, Progress, WalletButton, go, useWallet } from '../components/ui';
+import { BackButton, BackendRequired, CampaignCard, CreatorIdentity, HoodieCard, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
 import { feeOf, fmt, productionOf, useStore, type Campaign as CampaignType } from '../lib/state';
 
 function campaignIdFromHash() {
@@ -35,7 +35,6 @@ export default function Campaign() {
       <section className="section dash-page">
         <PageHead eyebrow="Campaigns" title="Preorders open now" sub="Pick one to see the creator, target, price, and join form."
           action={<button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button>} />
-        <div className="campaign-divider" aria-hidden="true"><span>CAMPAIGN</span></div>
         {campaigns.length > 1 && (
           <div className="toolbar"><input aria-label="Search campaigns" placeholder="Search campaigns" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
         )}
@@ -65,8 +64,7 @@ export default function Campaign() {
     <section className="section dash-page">
       <BackButton label="All campaigns" onClick={back} />
       <PageHead eyebrow="Campaign" title={selected.title} sub={selected.description}
-        action={<PhasePill phase={selected.phase} />} />
-      <div className="campaign-divider" aria-hidden="true"><span>CAMPAIGN</span></div>
+        action={<CreatorIdentity campaign={selected} />} />
       <div className="detail-grid">
         <div className="detail-main">
           <HoodieCard campaign={selected} />
@@ -83,14 +81,10 @@ export default function Campaign() {
         <div className="detail-side">
           <div className="panel join-panel">
             <h3>Join this preorder</h3>
-            <div className="identity-proof" aria-label="Creator identity verification">
-              {selected.identityVerified ? <span className="verified-badge">✓ Verified identity</span> : <span className="unverified-badge">Identity not verified yet</span>}
-              {selected.sellerIdentities.map((id) => <span className="official-handle" key={id.provider}>{id.provider === 'x' ? 'X' : id.provider[0].toUpperCase() + id.provider.slice(1)}: <strong>@{id.handle.replace(/^@/, '')}</strong></span>)}
-              <span className={selected.officialLinkStatus === 'confirmed' ? 'link-confirmed' : 'link-pending'}>
-                {selected.officialLinkStatus === 'confirmed' ? '✓ Link confirmed in official bio/post' : 'Official bio/post link not confirmed'}
-              </span>
-              {selected.officialLinkUrl && <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open official bio/post</a>}
-            </div>
+            <p className="official-link-note">
+              {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
+              {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
+            </p>
             {v ? (<>
               <div className="variant-list">
                 {selected.variants.map((x, i) => (
