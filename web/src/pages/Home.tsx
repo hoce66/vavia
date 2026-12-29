@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
 import { feeOf, fmt, productionOf } from '../lib/state';
 import { mascot, mascotHoodie, mascotParcel } from '../assets/images';
@@ -94,6 +94,64 @@ const rules = [
   ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. Not even Vavia’s owner can move them or change locked terms.', 'Held by the contract', 'rule-lavender'],
   ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Every campaign is created and run by its creator, and Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record on social media and in their community.', 'Your judgement call', 'rule-sand'],
 ] as const;
+
+function WhyStack() {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const el = trackRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const span = Math.max(rect.height - window.innerHeight * 0.85, 1);
+      const p = Math.min(Math.max(-rect.top / span, 0), 1);
+      setProgress(p);
+      setActive(Math.min(rules.length - 1, Math.floor(p * rules.length)));
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+  const jump = (i: number) => {
+    const el = trackRef.current;
+    if (!el) return;
+    const span = Math.max(el.offsetHeight - window.innerHeight * 0.85, 1);
+    const top = el.getBoundingClientRect().top + window.scrollY + (span * (i + 0.5)) / rules.length;
+    window.scrollTo({ top, behavior: 'smooth' });
+  };
+  return (
+    <div className="why-track" ref={trackRef}>
+      <div className="why-sticky">
+        <div className="why-box" aria-live="polite">
+          {rules.map(([n, title, body, tag, cls], i) => (
+            <article key={n} aria-hidden={i !== active}
+              className={`why-face ${cls} ${i === active ? 'is-active' : i < active ? 'is-past' : 'is-next'}`}>
+              <strong className="rule-number">{n}</strong>
+              <div><h3>{title}</h3><p>{body}</p></div>
+              <span className="rule-tag">{tag}</span>
+            </article>
+          ))}
+        </div>
+        <div className="why-progress">
+          <div className="why-dots" role="tablist" aria-label="Safety rules">
+            {rules.map(([n, title], i) => (
+              <button key={n} role="tab" aria-selected={i === active} aria-label={`Rule ${n}: ${title}`}
+                className={i === active ? 'selected' : ''} onClick={() => jump(i)}>{n}</button>
+            ))}
+          </div>
+          <span className="why-count">{active + 1} / {rules.length}</span>
+          <div className="why-bar" aria-hidden="true"><div style={{ width: `${Math.max(progress, (active + 1) / rules.length) * 100}%` }} /></div>
+        </div>
+        <p className="why-hint">Keep scrolling, the rules swap in place.</p>
+      </div>
+    </div>
+  );
+}
 
 const testimonials = [
   ['Maya', 'Community organizer', '4.9', 'The minimum rule is the whole point. Nobody is left funding a batch that cannot be made.', '#ffd9a8', '#7c3aed'],
@@ -199,15 +257,7 @@ export default function Home() {
           <h2>Safe by contract,<br />not by promise.</h2>
           <p>The endings you just dragged through are enforced by the Stellar contract itself. Four rules, no exceptions.</p>
         </div>
-        <ol className="rule-list">
-          {rules.map(([n, title, body, tag, cls]) => (
-            <li className={`rule-card ${cls}`} key={n}>
-              <strong className="rule-number">{n}</strong>
-              <div><h3>{title}</h3><p>{body}</p></div>
-              <span className="rule-tag">{tag}</span>
-            </li>
-          ))}
-        </ol>
+        <WhyStack />
       </div>
     </section>
 
