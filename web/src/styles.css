@@ -1195,3 +1195,24 @@ main{width:100%;max-width:none;padding:0 0 0}
   .why-sticky{grid-template-columns:1fr;gap:18px;top:68px;height:calc(100svh - 68px);align-content:center}
   .why-copy{background:transparent;padding:0}
 }
+
+/* Journey section carries the simulator's print language on light:
+   registration grid, halftone corner, soft peach and mint glow. */
+.journey-section{position:relative;overflow:clip;
+  background:
+    radial-gradient(560px 380px at 90% -8%,rgba(255,138,61,.16),transparent 62%),
+    radial-gradient(680px 440px at -6% 110%,rgba(62,207,146,.14),transparent 60%),
+    radial-gradient(520px 360px at 55% 115%,rgba(91,127,166,.10),transparent 62%),
+    #fff}
+.journey-section::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    linear-gradient(rgba(20,26,36,.055) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(20,26,36,.055) 1px,transparent 1px);
+  background-size:44px 44px;
+  mask-image:linear-gradient(180deg,transparent,#000 16%,#000 84%,transparent)}
+.journey-section::after{content:"";position:absolute;right:-70px;top:-70px;width:340px;height:340px;
+  pointer-events:none;border-radius:50%;
+  background-image:radial-gradient(rgba(240,78,35,.34) 1.6px,transparent 1.7px);
+  background-size:13px 13px;
+  mask-image:radial-gradient(closest-side,#000 30%,transparent 72%)}
+.journey-section>*{position:relative;z-index:1}
