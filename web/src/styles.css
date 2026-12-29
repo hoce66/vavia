@@ -376,7 +376,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .btn-white{background:#fff;color:#16191f;box-shadow:0 6px 0 rgba(22,25,31,.14);padding:15px 22px}
 .btn-white:hover{background:#fff;transform:translateY(2px);box-shadow:0 4px 0 rgba(22,25,31,.14)}
 .btn-wallet{background:linear-gradient(120deg,#f04e23,#ff8a3d 55%,#ffb020);color:#fff;padding:13px 18px}
-.hero-band{background:radial-gradient(620px 420px at 92% 0%,rgba(240,78,35,.16),transparent 65%),radial-gradient(520px 380px at 0% 100%,rgba(255,176,32,.16),transparent 65%),linear-gradient(180deg,#fff3ea,#ffeadd);padding:clamp(40px,5.5vw,72px) 0 clamp(52px,6.5vw,84px);overflow:hidden}
+.hero-band{background:radial-gradient(760px 520px at 96% -8%,rgba(240,78,35,.34),rgba(255,138,61,.18) 42%,transparent 68%),radial-gradient(520px 380px at 0% 100%,rgba(255,176,32,.16),transparent 65%),linear-gradient(180deg,#fff3ea,#ffeadd);padding:clamp(40px,5.5vw,72px) 0 clamp(52px,6.5vw,84px);overflow:hidden}
 .hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:clamp(30px,5vw,72px);align-items:center}
 .pill-eyebrow{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#c2410c;border-radius:999px;padding:8px 13px;font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;box-shadow:0 8px 22px rgba(120,60,20,.08);margin:0 0 22px}
 .pill-eyebrow i{width:8px;height:8px;border-radius:50%;background:#137547}
@@ -1490,85 +1490,6 @@ main{width:100%;max-width:none;padding:0 0 0}
   .sidebar .btn-disconnect{font-size:10px;padding:8px 1px}
 }
 
-/* Homepage showcase, Kickstarter shape: product visual left, creator
-   and funding detail right. One neat box, depth kept subtle. This is
-   the labelled example only, dashboard campaign cards stay plain. */
-.hero-visual .hoodie-card.showcase-card{width:100%;max-width:680px}
-.hoodie-card.showcase-card{display:grid;grid-template-columns:44% 56%;background:#fffdf9;
-  border:2px solid #16191f;border-radius:24px;overflow:visible;
-  box-shadow:10px 12px 0 rgba(22,25,31,.88),0 30px 56px rgba(90,55,20,.2);
-  transform:perspective(1200px) rotateY(-1.6deg) rotateX(.6deg);
-  transition:transform .35s ease,box-shadow .35s ease}
-.showcase-card:hover{transform:perspective(1200px) rotateY(0deg) rotateX(0deg) translateY(-3px);
-  box-shadow:12px 16px 0 rgba(22,25,31,.88),0 36px 64px rgba(90,55,20,.24)}
-.showcase-media{position:relative;min-height:100%;border-radius:22px 0 0 22px;overflow:hidden;background:#f3e7d3}
-.showcase-media>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.showcase-media .chip-live{position:absolute;top:14px;left:14px;z-index:2}
-.showcase-batch{position:absolute;left:14px;bottom:14px;z-index:2;background:rgba(22,25,31,.82);color:#fff;
-  font-family:ui-monospace,Menlo,monospace;font-size:.68rem;font-weight:800;letter-spacing:.08em;
-  text-transform:uppercase;border-radius:999px;padding:5px 10px}
-.showcase-detail{padding:22px 22px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
-.showcase-eyebrow{margin:0;font-size:.68rem;font-weight:950;letter-spacing:.14em;text-transform:uppercase;color:#e0441a}
-.showcase-detail h3{margin:-8px 0 0;font-size:1.55rem;line-height:1.12;letter-spacing:-.01em}
-.showcase-detail .showcase-maker{margin:0;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.showcase-detail .showcase-maker-copy strong{font-size:.92rem}
-.showcase-detail .showcase-maker-copy small{color:var(--muted);white-space:normal}
-.showcase-detail .showcase-maker-badge{background:#e4f6ec;color:#14713f;border-color:#bfe6cf}
-.showcase-progress{display:grid;gap:6px}
-.showcase-raised{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.showcase-raised strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:1.9rem;line-height:1;color:#14713f}
-.showcase-raised span{color:var(--muted);font-weight:750;font-size:.85rem}
-.showcase-rail{position:relative;height:12px;margin:4px 0 2px;background:#f0e4d2}
-.showcase-rail .rail-fill{background:linear-gradient(90deg,#1d9e62,#14713f)}
-.showcase-progress-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;
-  color:var(--muted);font-size:.8rem;font-weight:700}
-.showcase-progress-meta strong{color:var(--ink)}
-.showcase-pick{display:grid;gap:8px}
-.showcase-pick-label{font-size:.82rem;font-weight:750;color:var(--muted)}
-.showcase-pick-label strong{color:var(--ink)}
-.showcase-sizes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.showcase-sizes button{appearance:none;font:inherit;cursor:pointer;background:#fff;
-  border:1.5px solid var(--line);border-radius:11px;padding:7px 2px 6px;
-  font-weight:850;font-size:.85rem;color:var(--ink);display:grid;justify-items:center;gap:0;
-  transition:border-color .15s ease,background .15s ease,transform .15s ease}
-.showcase-sizes button small{font-size:.66rem;font-weight:750;color:var(--muted)}
-.showcase-sizes button:hover{border-color:#16191f;transform:translateY(-1px)}
-.showcase-sizes button.selected{background:#16191f;border-color:#16191f;color:#fff}
-.showcase-sizes button.selected small{color:#ffb98a}
-.showcase-colors{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:.85rem}
-.showcase-colors .color-dots button{border-color:rgba(22,25,31,.25)}
-.showcase-colors .color-dots button.selected{border-color:#16191f;box-shadow:0 0 0 3px rgba(240,78,35,.28)}
-.showcase-refund{margin:0;background:#e4f6ec;border:1px solid #bfe6cf;color:#14532d;
-  border-radius:13px;padding:11px 14px;font-size:.86rem;font-weight:700;line-height:1.45}
-.showcase-refund strong{color:#14713f}
-.showcase-cta{margin-top:auto;background:linear-gradient(120deg,#f04e23,#ff8a3d 55%,#ffb020);
-  color:#fff;border-radius:13px;padding:13px 18px;font-size:.95rem;
-  box-shadow:0 10px 22px rgba(240,78,35,.3)}
-.showcase-cta:hover{filter:brightness(1.05)}
-@media (min-width:1021px){
-  .hero-grid{grid-template-columns:.84fr 1.16fr;gap:clamp(24px,3.5vw,48px)}
-  .hero-visual{padding-right:44px!important}
-  .peek-mascot{right:-34px!important;top:-42px!important;width:112px!important}
-}
-@media (min-width:681px) and (max-width:1020px){
-  .hero-visual{width:min(660px,100%)!important;padding-right:36px!important}
-  .hero-visual .hoodie-card.showcase-card{width:100%}
-  .peek-mascot{right:-28px!important;top:-38px!important;width:100px!important}
-}
-@media (max-width:680px){
-  .hoodie-card.showcase-card{grid-template-columns:1fr}
-  .showcase-media{min-height:0;aspect-ratio:4/3;border-radius:22px 22px 0 0}
-  .showcase-detail{padding:18px}
-  .showcase-detail h3{font-size:1.35rem}
-  .showcase-raised strong{font-size:1.6rem}
-  .showcase-detail .showcase-maker-badge{display:inline-block}
-}
-@media (prefers-reduced-motion:reduce){
-  .showcase-card{transform:none;transition:none}
-  .showcase-card:hover{transform:none}
-  .showcase-sizes button{transition:none}
-}
-
 /* Dashboard box system: one grid, one rhythm, every page.
    Gap 14, panel padding 18, radius 14. Split columns stretch to the
    same height, stats sit in fixed columns with equal rows, and text
@@ -1679,4 +1600,38 @@ main{width:100%;max-width:none;padding:0 0 0}
   .dashboard-main .overlay-card{flex-direction:column;align-items:flex-start}
   .dashboard-main .stat{min-height:68px;padding:11px 12px}
   .dashboard-main .stat strong{font-size:16px}
+}
+
+/* Box system, second pass from screenshot review: the campaign card
+   keeps its natural height and sticks, form fields share a six
+   column grid so three shipping prices and three live fields sit in
+   one row, and split panels pin their last action to the bottom. */
+@media (min-width:761px){
+  .dashboard-main .split:has(>.campaign-card){align-items:start}
+  .dashboard-main .split>.campaign-card{height:auto;position:sticky;top:68px}
+}
+.dashboard-main .panel .stat{min-height:0;padding:11px 12px}
+.dashboard-main .panel .stat strong{font-size:15.5px}
+.dashboard-main .split>.panel>:last-child:not(.row){margin-top:auto}
+.dashboard-main .split>.panel>p:last-child{padding-top:12px}
+.dashboard-main .form-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.dashboard-main .form-grid>label{grid-column:span 3}
+.dashboard-main .form-grid>.wide{grid-column:1/-1}
+.dashboard-main .live-panel .form-grid>label{grid-column:span 2}
+.dashboard-main .form-grid:has(.shipping-toggle input:checked)>label:nth-child(13),
+.dashboard-main .form-grid:has(.shipping-toggle input:checked)>label:nth-child(14),
+.dashboard-main .form-grid:has(.shipping-toggle input:checked)>label:nth-child(15){grid-column:span 2}
+.dashboard-main input[type="checkbox"]{width:16px;height:16px;min-height:0;flex:0 0 16px;margin:2px 0 0}
+.dashboard-main .shipping-toggle{display:flex;align-items:flex-start;gap:9px;line-height:1.5}
+.dashboard-main .row:has(>:nth-child(2):last-child)>strong{justify-self:end;text-align:left;width:min(40ch,100%)}
+.dashboard-main .overlay-card .progress-wrap{margin-top:10px}
+.dashboard-main .overlay-card .rail{background:#e9eff4;height:12px}
+.dashboard-main .overlay-card .rail-fill{background:var(--route)}
+.dashboard-main .overlay-card .rail-marker{width:14px;height:14px}
+.dashboard-main .overlay-card .progress-sub{font-size:12.5px}
+.dashboard-main .terminal{flex:1}
+@media (max-width:760px){
+  .dashboard-main .form-grid{grid-template-columns:1fr}
+  .dashboard-main .form-grid>label{grid-column:1/-1}
+  .dashboard-main .split>.panel>:last-child:not(.row){margin-top:12px}
 }
