@@ -260,7 +260,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
         </aside>
         <div className="dashboard-main">
           <header className="dash-header">
-            <div className="dash-crumb"><NavIcon route={route} /><strong>{routes.find(([r]) => r === route)?.[1] || 'Dashboard'}</strong></div>
+            <div className="dash-crumb"><NavIcon route={route} /><strong>{routes.find(([r]) => r === route)?.[1] || (route === '/creator' ? 'Creator' : 'Dashboard')}</strong></div>
             <div className="dash-header-right" ref={headerRightRef}>
               <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Testnet</span>
               <button type="button" className="header-icon-btn glass-btn" aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
@@ -724,7 +724,8 @@ export function CreatorIdentity({ campaign }: { campaign: Campaign }) {
   const primary = campaign.sellerIdentities[0];
   const name = primary?.displayName || (primary ? `@${primary.handle.replace(/^@/, '')}` : `Creator ${shortAddress(campaign.seller)}`);
   return (
-    <div className="creator-identity" aria-label="Creator identity">
+    <button type="button" className="creator-identity" aria-label={`View public profile of ${name}`}
+      onClick={() => { window.location.hash = `/creator?seller=${encodeURIComponent(campaign.seller)}`; }}>
       <img src={mascotWaving} alt="" aria-hidden="true" className="creator-pp" />
       <div className="creator-identity-text">
         <strong>{name}</strong>
@@ -740,7 +741,7 @@ export function CreatorIdentity({ campaign }: { campaign: Campaign }) {
         </span>
       </div>
       <PhasePill phase={campaign.phase} />
-    </div>
+    </button>
   );
 }
 export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {

@@ -9,6 +9,7 @@ import Agent from './pages/Agent';
 import Owner from './pages/Owner';
 import Overlay from './pages/Overlay';
 import Support from './pages/Support';
+import Creator from './pages/Creator';
 
 export default function App() {
   const route = useRoute();
@@ -21,6 +22,7 @@ export default function App() {
     : route === '/owner' ? <Guard requireOwner title="Vavia at a glance" hint="Totals and contract health. No private buyer data."><Owner /></Guard>
     : route === '/overlay' ? <Guard title="Show it live" hint="Put preorder progress on your stream."><Overlay /></Guard>
     : route === '/support' ? <Support />
+    : route === '/creator' ? <Creator />
     : <Home />;
   return <Layout route={route}><div key={route} className="page-in">{page}</div></Layout>;
 }
