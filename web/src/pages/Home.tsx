@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HoodieCard, go } from '../components/ui';
+import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
 import { mascotWaving, mascotPointing, mascotParcel } from '../assets/mascots';
 import { feeOf, fmt, productionOf } from '../lib/state';
 
@@ -267,6 +267,7 @@ const qna = [
 ] as const;
 
 export default function Home() {
+  const wallet = useWallet();
   useEffect(() => {
     const els = Array.from(document.querySelectorAll<HTMLElement>('.home-parity .home-section:not(.why-section), .home-parity .journey-card, .home-parity .rule-card, .home-parity .qna-item'));
     els.forEach((el, i) => { el.classList.add('reveal'); el.style.transitionDelay = `${Math.min(i % 4, 3) * 70}ms`; });
@@ -300,8 +301,10 @@ export default function Home() {
           <h1>Preorder <em>together.</em><br />Or get<br /><span className="hero-highlight">100% back.</span></h1>
           <p className="hero-lede">Your group's money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
           <div className="btn-row hero-ctas">
-            <button className="btn btn-dark" onClick={() => go('/create')}>Create a preorder</button>
-            <button className="btn btn-ghost" onClick={() => go('/campaign')}>See live campaigns</button>
+            {wallet
+              ? <button className="btn btn-wallet" onClick={() => go('/campaign')}>Open dashboard</button>
+              : <WalletButton />}
+            <button className="btn btn-ghost" onClick={() => go('/how')}>How it works</button>
           </div>
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
             <div className="sticker-stat s-refund"><strong>100%</strong><span>back if the minimum fails</span></div>

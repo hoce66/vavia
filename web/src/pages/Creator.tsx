@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Avatar, BackButton, BackendRequired, CampaignCard, Note, PageHead, creatorName, go } from '../components/ui';
+import { Avatar, BackButton, BackendRequired, CampaignCard, Note, PageHead, creatorName, go, useWallet } from '../components/ui';
 import { shortAddress } from '../lib/config';
 import { fmt, useStore } from '../lib/state';
 
@@ -15,6 +15,7 @@ const providerLabel = (provider: string) =>
 // campaign pages: photo, name, connected socials, verification
 // badge, and their campaigns. No private buyer data.
 export default function Creator() {
+  const wallet = useWallet();
   const { campaigns, backendStatus } = useStore();
   const [seller, setSeller] = useState(sellerFromHash);
   useEffect(() => {
@@ -33,13 +34,13 @@ export default function Creator() {
   const locked = mine.reduce((sum, x) => sum + x.raised, 0);
   return (
     <section className="section dash-page">
-      <BackButton label="All campaigns" onClick={() => go('/campaign')} />
+      <BackButton label={wallet ? 'All campaigns' : 'Back to homepage'} onClick={() => go(wallet ? '/campaign' : '/')} />
       <PageHead eyebrow="Creator" title={name} sub="Public profile. Campaigns, socials, and verification." />
       {!first ? (
         backendStatus === 'ready'
           ? <div className="panel empty-state"><h3>No campaigns from this creator yet</h3>
               <p className="muted">When they open a preorder, it will show up here.</p>
-              <div className="btn-row empty-actions"><button className="btn btn-primary" onClick={() => go('/campaign')}>Browse campaigns</button></div></div>
+              <div className="btn-row empty-actions"><button className="btn btn-primary" onClick={() => go(wallet ? '/campaign' : '/')}>{wallet ? 'All campaigns' : 'Back to homepage'}</button></div></div>
           : <BackendRequired title="Creator profile is loading" />
       ) : (<>
         <div className="creator-hero">

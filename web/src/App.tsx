@@ -14,14 +14,14 @@ import Creator from './pages/Creator';
 export default function App() {
   const route = useRoute();
   const page = route === '/campaign' ? <Campaign />
-    : route === '/create' ? <Create />
+    : route === '/create' ? <Guard title="Start a preorder" hint="Your dashboard opens after you connect your wallet."><Create /></Guard>
     : route === '/seller' ? <Guard title="Run your campaigns" hint="Releases, orders, and delivery in one place."><Seller /></Guard>
     : route === '/buyer' ? <Guard title="Orders you backed" hint="Refunds, delivery, and receipts, tied to your wallet."><Buyer /></Guard>
     : route === '/how' ? <How />
     : route === '/agent' ? <Guard title="Assistant tools" hint="Read campaigns and prepare steps. Signing stays with the wallet."><Agent /></Guard>
     : route === '/owner' ? <Guard requireOwner title="Vavia at a glance" hint="Totals and contract health. No private buyer data."><Owner /></Guard>
     : route === '/overlay' ? <Guard title="Show it live" hint="Put preorder progress on your stream."><Overlay /></Guard>
-    : route === '/support' ? <Support />
+    : route === '/support' ? <Guard title="Need a hand?" hint="Support tickets are tied to your wallet, so connect first."><Support /></Guard>
     : route === '/creator' ? <Creator />
     : <Home />;
   return <Layout route={route}><div key={route} className="page-in">{page}</div></Layout>;

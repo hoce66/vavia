@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
+import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, Guard, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
 import { fmt, useStore, type Campaign as CampaignType } from '../lib/state';
 import { apiGet, apiPost } from '../lib/api';
 
@@ -106,9 +106,30 @@ export default function Campaign() {
   useEffect(() => { setVariant(0); setQty(1); setZoneName(''); }, [selectedId]);
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
-  const back = () => { window.location.hash = '/campaign'; };
+  const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };
 
+  // A shared campaign link stays public. The campaign list is the
+  // dashboard showcase, so it opens only after connecting. Vavia is
+  // not a marketplace to browse before entering.
+  if (!selected && selectedId !== null) {
+    return (
+      <section className="section dash-page">
+        <BackButton label={wallet ? 'All campaigns' : 'Back to homepage'} onClick={() => go(wallet ? '/campaign' : '/')} />
+        {backendStatus === 'ready'
+          ? <div className="panel empty-state"><h3>This campaign link does not match a campaign</h3>
+              <p className="muted">Check the link with the creator who shared it.</p></div>
+          : <BackendRequired title="Campaign is loading" />}
+      </section>
+    );
+  }
   if (!selected) {
+    if (!wallet) {
+      return (
+        <Guard title="Your dashboard" hint="Campaigns, orders, and selling live inside. Connect your wallet to enter.">
+          <span />
+        </Guard>
+      );
+    }
     const searching = query.trim().length > 0;
     return (
       <section className="section dash-page">
@@ -141,7 +162,7 @@ export default function Campaign() {
   const joinable = selected.phase === 'open';
   return (
     <section className="section dash-page">
-      <BackButton label="All campaigns" onClick={back} />
+      <BackButton label={wallet ? 'All campaigns' : 'Back to homepage'} onClick={back} />
       <PageHead eyebrow="Campaign" title={selected.title} sub={selected.description} />
       <div className="detail-grid">
         <div className="detail-main">
@@ -194,7 +215,7 @@ export default function Campaign() {
               </div>
             </>) : <Note>No variant is available for this campaign yet.</Note>}
             {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}
-            {joinable && !wallet && <><WalletButton /><Note>Pick your variant and total first. Connect only when you are ready to sign.</Note></>}
+            {joinable && !wallet && <><WalletButton stay /><Note>Pick your variant and total first. Connect only when you are ready to sign.</Note></>}
             <p className="official-link-note">
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
               {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}

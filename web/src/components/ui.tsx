@@ -65,12 +65,12 @@ function setWalletGlobal(w: WalletState) {
   walletCache = w;
   walletListeners.forEach((fn) => fn(w));
 }
-export function WalletButton({ stay = false }: { stay?: boolean } = {}) {
+export function WalletButton({ stay = false, className = '' }: { stay?: boolean; className?: string } = {}) {
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const { say, setBackendToken, refresh } = useStore();
   return (
-    <button type="button" className="btn btn-wallet" disabled={busy} aria-label={wallet ? `Varial connected on Stellar Testnet: ${wallet.address}` : 'Connect Varial wallet on Stellar Testnet'} title={wallet ? wallet.address : 'Connect Varial wallet on Stellar Testnet'} onClick={async () => {
+    <button type="button" className={`btn btn-wallet ${className}`} disabled={busy} aria-label={wallet ? `Varial connected on Stellar Testnet: ${wallet.address}` : 'Connect Varial wallet on Stellar Testnet'} title={wallet ? wallet.address : 'Connect Varial wallet on Stellar Testnet'} onClick={async () => {
       if (wallet) { say(`Connected on testnet: ${wallet.address}`); return; }
       setBusy(true);
       try {
@@ -87,7 +87,7 @@ export function WalletButton({ stay = false }: { stay?: boolean } = {}) {
           say('Wallet connected.');
         }
         await refresh();
-        if (!stay) go('/seller');
+        if (!stay) go('/campaign');
       } catch (e) { setWalletGlobal(null); setBackendToken(''); say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
@@ -131,7 +131,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
   }, []);
   return (
     <div className={compact ? 'auth-panel compact' : 'auth-panel'}>
-      <WalletButton />
+      <WalletButton stay />
       <div className="auth-divider"><span>or link identity</span></div>
       <div className="auth-providers">
         {socialProviders.map(([id, label]) => {
@@ -374,12 +374,12 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <header className="topbar">
         <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
         <nav className="nav" aria-label="Main">
-          {[['/', 'Home'], ['/campaign', 'Campaigns'], ['/create', 'Create'], ['/how', 'How it works'], ['/buyer', 'Buyers'], ['/seller', 'Sellers']].map(([r, label]) => (
+          {[['/', 'Home'], ['/how', 'How it works']].map(([r, label]) => (
             <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
           ))}
         </nav>
         {wallet
-          ? <button className="btn btn-wallet" onClick={() => go('/seller')}>Open dashboard</button>
+          ? <button className="btn btn-wallet" onClick={() => go('/campaign')}>Open dashboard</button>
           : <WalletButton />}
       </header>
       <main>{children}</main>
@@ -390,8 +390,10 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             <p>Set the batch, share your link, and keep every buyer on the same page.</p>
           </div>
           <div className="footer-cta-actions">
-            <button className="btn btn-white" onClick={() => go('/create')}>Create a preorder</button>
-            <button className="btn footer-ghost" onClick={() => go('/campaign')}>Browse campaigns</button>
+            {wallet
+              ? <button className="btn btn-white" onClick={() => go('/campaign')}>Open dashboard</button>
+              : <WalletButton className="btn-white" />}
+            <button className="btn footer-ghost" onClick={() => go('/how')}>How it works</button>
           </div>
         </div>
         <div className="footer-status" aria-label="Status">
@@ -407,8 +409,8 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               <li><strong>2%</strong><span>seller-paid fee</span></li>
             </ul>
           </div>
-          <nav aria-label="Product"><strong>Product</strong><a href="#/campaign">Live campaigns</a><a href="#/how">Money flow</a><a href="#/create">Create a preorder</a><a href="#/overlay">Live stream card</a></nav>
-          <nav aria-label="Roles"><strong>Roles</strong><a href="#/buyer">My order</a><a href="#/seller">Seller dashboard</a><a href="#/agent">Assistant tools</a>{canSeeRoute('/owner', roles) && <a href="#/owner">Owner dashboard</a>}<a href="#/support">Support</a></nav>
+          <nav aria-label="Product"><strong>Product</strong><a href="#/how">How it works</a><a href="#/how">Money flow and fees</a><a href="#/support">Support</a></nav>
+          <nav aria-label="Roles"><strong>Inside the dashboard</strong><span>Campaigns and orders</span><span>Selling and delivery</span><span>Live stream card</span><span>Connect a wallet to enter</span></nav>
           <nav aria-label="Rules"><strong>Rules</strong><span>Terms locked at launch</span><span>Pickup code option</span><span>Private tracking</span><span>Creator responsibility</span></nav>
           <nav aria-label="Resources"><strong>Resources</strong><a href="#/how">How it works &amp; fees</a><a href="#/support">Help and CS</a><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
         </div>
@@ -421,6 +423,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
 }
 
 export function BackendRequired({ title = 'Nothing here yet' }: { title?: string }) {
+  const wallet = useWallet();
   const { backendStatus } = useStore();
   const loading = backendStatus === 'loading';
   return (
@@ -436,7 +439,7 @@ export function BackendRequired({ title = 'Nothing here yet' }: { title?: string
       </p>
       {!loading && (
         <div className="btn-row empty-actions">
-          <button className="btn btn-primary" onClick={() => go('/campaign')}>Browse campaigns</button>
+          <button className="btn btn-primary" onClick={() => go(wallet ? '/campaign' : '/')}>{wallet ? 'All campaigns' : 'Back to homepage'}</button>
         </div>
       )}
     </section>
