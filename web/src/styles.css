@@ -688,3 +688,6 @@ main{width:100%;max-width:none;padding:0 0 0}
 @media (max-width:680px){.peek-mascot{display:none!important}.hero-copy h1{font-size:clamp(2.5rem,13vw,3.4rem)}.hero-actions{flex-wrap:wrap}.stat-sticker{flex:1 1 30%;min-width:96px}.hoodie-card{max-width:100%}}
 @media (max-width:1150px){.topbar .nav a:nth-child(6),.topbar .nav a:nth-child(7){display:none}}
 @media (min-width:900px) and (max-width:1100px){.hero-visual{width:min(380px,100%)!important;padding-right:30px!important}.topbar{gap:10px}.topbar .nav a{padding:7px 8px}}
+.peek-mascot{right:-54px!important;top:98px!important;width:118px!important}
+@media (min-width:681px) and (max-width:1020px){.peek-mascot{right:-44px!important;top:86px!important;width:100px!important}}
+@media (max-width:680px){.peek-mascot{display:none!important}}
