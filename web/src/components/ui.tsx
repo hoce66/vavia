@@ -754,9 +754,17 @@ export function PhasePill({ phase }: { phase: string }) {
 // a box of text: slides advance on their own, pause on hover or
 // focus, and stop entirely for reduced motion.
 export function CampaignGallery({ campaign, compact = false }: { campaign: Campaign; compact?: boolean }) {
-  const slides = campaign.images.length
-    ? campaign.images
-    : /hoodie|shirt|tee|jacket|clothing/i.test(campaign.title) ? [hoodie] : [];
+  const clothing = /hoodie|shirt|tee|jacket|clothing/i.test(campaign.title);
+  const source = campaign.images.length ? campaign.images : clothing ? [hoodie] : [];
+  // One clothing photo still previews like stock: full look, fabric
+  // detail, and the mark, sliding on their own so buyers see the item.
+  const slides = source.length === 1 && clothing
+    ? [
+        { src: source[0], label: 'Full look', view: 'full' },
+        { src: source[0], label: 'Fabric detail', view: 'detail' },
+        { src: source[0], label: 'Chest mark', view: 'mark' },
+      ]
+    : source.map((src, i) => ({ src, label: `Photo ${i + 1}`, view: 'full' }));
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   useEffect(() => { setIndex(0); }, [campaign.id]);
@@ -772,14 +780,15 @@ export function CampaignGallery({ campaign, compact = false }: { campaign: Campa
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       <div className="gallery-stage">
-        {slides.length ? slides.map((src, i) => (
-          <img key={i} src={src} alt={i === current ? `${campaign.title}, photo ${i + 1} of ${slides.length}` : ''}
-            aria-hidden={i !== current} className={i === current ? 'gallery-slide active' : 'gallery-slide'} />
+        {slides.length ? slides.map((slide, i) => (
+          <img key={i} src={slide.src} alt={i === current ? `${campaign.title}, ${slide.label}` : ''}
+            aria-hidden={i !== current}
+            className={`gallery-slide view-${slide.view} ${i === current ? 'active' : ''}`} />
         )) : <span className="gallery-initial" aria-hidden="true">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
         <span className="gallery-shade" aria-hidden="true" />
         <span className="gallery-caption">
           <strong>{campaign.title}</strong>
-          <span>{campaign.units}/{campaign.softUnits} units, {campaign.deadlineDays} days left</span>
+          <span>{slides[current]?.label || 'Preview'}, {campaign.units}/{campaign.softUnits} units, {campaign.deadlineDays} days left</span>
         </span>
         {slides.length > 1 && (<>
           <button type="button" className="gallery-arrow prev" aria-label="Previous photo"
@@ -793,10 +802,10 @@ export function CampaignGallery({ campaign, compact = false }: { campaign: Campa
       </div>
       {slides.length > 1 && (
         <div className="gallery-thumbs" role="tablist" aria-label="Product photos">
-          {slides.map((src, i) => (
+          {slides.map((slide, i) => (
             <button key={i} type="button" role="tab" aria-selected={i === current}
-              aria-label={`Photo ${i + 1}`} className={i === current ? 'active' : ''} onClick={() => setIndex(i)}>
-              <img src={src} alt="" />
+              aria-label={slide.label} className={i === current ? 'active' : ''} onClick={() => setIndex(i)}>
+              <img src={slide.src} alt="" className={`view-${slide.view}`} />
             </button>
           ))}
         </div>

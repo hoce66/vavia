@@ -1,11 +1,91 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
 import { feeOf, fmt, productionOf, useStore, type Campaign as CampaignType } from '../lib/state';
+import { apiGet, apiPost } from '../lib/api';
 
 function campaignIdFromHash() {
   const query = window.location.hash.split('?')[1] || '';
   const id = Number(new URLSearchParams(query).get('id'));
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+type Comment = { id: string; parent_id: string | null; body: string; created_at: string;
+  author_wallet: string; author_name: string; author_handle: string | null;
+  author_provider: string | null; is_creator: boolean };
+
+function CampaignComments({ campaignId }: { campaignId: number }) {
+  const { backendToken, say } = useStore();
+  const wallet = useWallet();
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [draft, setDraft] = useState('');
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let live = true;
+    apiGet(`/campaigns/${campaignId}/comments`)
+      .then((d) => { if (live) setComments(d.comments || []); })
+      .catch(() => { if (live) setComments([]); })
+      .finally(() => { if (live) setLoaded(true); });
+    return () => { live = false; };
+  }, [campaignId]);
+  const post = async (body: string, parentId: string | null) => {
+    if (!wallet || !backendToken) { say('Connect Varial first to comment.'); return; }
+    if (!body.trim()) return;
+    setBusy(true);
+    try {
+      const d = await apiPost(`/campaigns/${campaignId}/comments`, backendToken,
+        { body: body.trim(), parent_id: parentId });
+      setComments(d.comments || []);
+      if (parentId) { setReplyDraft(''); setReplyTo(null); } else setDraft('');
+      say(parentId ? 'Reply posted.' : 'Comment posted.');
+    } catch (e) { say(e instanceof Error ? e.message : 'Comment could not be posted.'); }
+    finally { setBusy(false); }
+  };
+  const roots = comments.filter((x) => !x.parent_id);
+  const replies = (id: string) => comments.filter((x) => x.parent_id === id);
+  const item = (x: Comment, reply = false) => (
+    <article key={x.id} className={`comment-item ${reply ? 'is-reply' : ''}`}>
+      <span className="comment-avatar" aria-hidden="true">{x.author_name.replace(/^@/, '').charAt(0).toUpperCase()}</span>
+      <div className="comment-body">
+        <p className="comment-meta"><strong>{x.author_name}</strong>
+          {x.is_creator && <span className="comment-creator">Creator</span>}
+          {x.author_handle && <span>{x.author_provider === 'x' ? 'X' : 'YouTube'} @{x.author_handle.replace(/^@/, '')}</span>}
+          <time>{new Date(x.created_at).toLocaleDateString()}</time></p>
+        <p>{x.body}</p>
+        {!reply && <button type="button" className="comment-reply-btn"
+          onClick={() => setReplyTo(replyTo === x.id ? null : x.id)}>
+          {replyTo === x.id ? 'Cancel' : `Reply${replies(x.id).length ? ` (${replies(x.id).length})` : ''}`}</button>}
+        {!reply && replies(x.id).map((r) => item(r, true))}
+        {!reply && replyTo === x.id && (
+          <form className="comment-form is-reply-form" onSubmit={(e) => { e.preventDefault(); void post(replyDraft, x.id); }}>
+            <textarea aria-label={`Reply to ${x.author_name}`} maxLength={1000} rows={2}
+              placeholder={`Reply to ${x.author_name}...`} value={replyDraft}
+              onChange={(e) => setReplyDraft(e.target.value)} />
+            <button className="btn btn-primary btn-small" disabled={busy || !replyDraft.trim()}>Post reply</button>
+          </form>)}
+      </div>
+    </article>
+  );
+  return (
+    <section className="panel comments-panel" id="campaign-comments" aria-label="Campaign comments">
+      <div className="comments-head"><h3>Comments</h3><span>{comments.length}</span></div>
+      <form className="comment-form" onSubmit={(e) => { e.preventDefault(); void post(draft, null); }}>
+        <textarea aria-label="Write a comment" maxLength={1000} rows={3}
+          placeholder={wallet ? 'Ask the creator or talk with other buyers...' : 'Connect Varial to join the conversation.'}
+          value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <button className="btn btn-primary" disabled={busy || !draft.trim()}>
+          {wallet ? 'Post comment' : 'Connect to comment'}</button>
+      </form>
+      {!wallet && <WalletButton />}
+      <div className="comment-list">
+        {roots.length ? roots.map((x) => item(x))
+          : <p className="muted">{loaded ? 'No comments yet. Ask about sizing, delivery, or the batch.' : 'Loading comments...'}</p>}
+      </div>
+      <Note>Comments are public. Never post your address or phone number here.</Note>
+    </section>
+  );
 }
 
 export default function Campaign() {
@@ -77,10 +157,11 @@ export default function Campaign() {
               <div><span>Ships by</span><strong>{selected.shipsBy}</strong></div>
             </div>
           </div>
+          <CampaignComments campaignId={selected.id} />
         </div>
         <div className="detail-side">
           <div className="panel join-panel">
-            <h3>Join this preorder</h3>
+            <div className="join-head"><h3>Join this preorder</h3><a className="comment-jump" href="#campaign-comments">Comments</a></div>
             <p className="official-link-note">
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
               {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}

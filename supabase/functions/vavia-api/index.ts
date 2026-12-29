@@ -2284,6 +2284,73 @@ async function handleOwnerCampaigns(req: Request): Promise<Response> {
   });
 }
 
+async function commentRows(campaignId: number) {
+  const { data: campaign } = await db.from("campaign_metadata")
+    .select("campaign_id, seller_id").eq("campaign_id", campaignId).maybeSingle();
+  if (!campaign) return null;
+  const { data, error } = await db.from("campaign_comments")
+    .select("id, campaign_id, author_id, parent_id, body, created_at")
+    .eq("campaign_id", campaignId).order("created_at", { ascending: true }).limit(300);
+  if (error) throw error;
+  const authorIds = [...new Set((data ?? []).map((x) => x.author_id))];
+  const [{ data: users }, { data: identities }] = authorIds.length ? await Promise.all([
+    db.from("users").select("id, stellar_address, display_name").in("id", authorIds),
+    db.from("social_identities").select("user_id, provider, handle, display_name")
+      .in("user_id", authorIds).in("provider", ["x", "youtube"]),
+  ]) : [{ data: [] }, { data: [] }];
+  const userById = new Map((users ?? []).map((x) => [x.id, x]));
+  const identityByUser = new Map((identities ?? []).map((x) => [x.user_id, x]));
+  return (data ?? []).map((x) => {
+    const user = userById.get(x.author_id);
+    const identity = identityByUser.get(x.author_id);
+    return {
+      id: x.id, campaign_id: x.campaign_id, parent_id: x.parent_id,
+      body: x.body, created_at: x.created_at,
+      author_wallet: user?.stellar_address ?? "",
+      author_name: identity?.display_name || user?.display_name ||
+        (identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}` : "Vavia member"),
+      author_handle: identity?.handle ?? null,
+      author_provider: identity?.provider ?? null,
+      is_creator: x.author_id === campaign.seller_id,
+    };
+  });
+}
+
+async function handleCommentsList(req: Request, campaignId: number) {
+  const comments = await commentRows(campaignId);
+  if (!comments) return fail(req, 404, "Campaign not found.");
+  return json(req, 200, { comments });
+}
+
+async function handleCommentCreate(req: Request, campaignId: number) {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  if (!await rateLimit("comment-write", session.wallet, 30, 60)) {
+    return fail(req, 429, "Too many comments. Wait a minute and try again.");
+  }
+  const body = await readJson(req);
+  const text = typeof body.body === "string" ? body.body.trim() : "";
+  if (!text || text.length > 1000) return fail(req, 400, "Write 1 to 1000 characters.");
+  const parentId = typeof body.parent_id === "string" && body.parent_id ? body.parent_id : null;
+  if (parentId && !/^[0-9a-fA-F-]{36}$/.test(parentId)) return fail(req, 400, "Reply target is invalid.");
+  const { data: campaign } = await db.from("campaign_metadata")
+    .select("campaign_id").eq("campaign_id", campaignId).maybeSingle();
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  if (parentId) {
+    const { data: parent } = await db.from("campaign_comments")
+      .select("id, campaign_id, parent_id").eq("id", parentId).maybeSingle();
+    if (!parent || parent.campaign_id !== campaignId) return fail(req, 400, "Reply target is not in this campaign.");
+    if (parent.parent_id) return fail(req, 400, "Reply to the main comment so the thread stays readable.");
+  }
+  const { error } = await db.from("campaign_comments").insert({
+    campaign_id: campaignId, author_id: session.userId, parent_id: parentId, body: text,
+  });
+  if (error) return fail(req, 503, "Comment could not be saved.");
+  await audit(session.userId, parentId ? "comment_replied" : "comment_posted", campaignId, {});
+  return json(req, 201, { comments: await commentRows(campaignId) });
+}
+
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders(req) });
@@ -2384,6 +2451,14 @@ Deno.serve(async (req) => {
     }
     if (req.method === "GET" && path === "/owner/campaigns") {
       return handleOwnerCampaigns(req);
+    }
+
+    const comments = path.match(/^\/campaigns\/(\d+)\/comments$/);
+    if (req.method === "GET" && comments) {
+      return handleCommentsList(req, Number(comments[1]));
+    }
+    if (req.method === "POST" && comments) {
+      return handleCommentCreate(req, Number(comments[1]));
     }
     const sellerKey = path.match(/^\/public\/campaigns\/(\d+)\/seller-key$/);
     if (req.method === "GET" && sellerKey) {
