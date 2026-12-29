@@ -1038,6 +1038,10 @@ async function handleOfficialLinkReview(
 
 const DEFAULT_CONTRACT_ID =
   "CBOCI2GLXU7HOAK4JBYYBSKCGDQBQEG4Z7L4NZM2HUMUVFG3QK756C2A";
+// Testnet referee for campaigns created from the simple website form. A
+// production deployment overrides this with VAVIA_DEFAULT_ARBITER.
+const DEFAULT_ARBITER_ADDRESS =
+  "GCO6ULXBOCAKW2WCOXLWE5CHMJIRGWAV5O3JAUHEFYACY4KG6KSH2C6O";
 
 function asInt(value: unknown, min: number, max: number): number | null {
   const n = typeof value === "number" ? value : Number(value);
@@ -1356,26 +1360,38 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     return fail(req, 429, "Too many campaign writes. Try again shortly.");
   }
   const body = await readJson(req);
-  const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
+  const requestedCampaignId = body.campaign_id === undefined || body.campaign_id === null
+    ? null
+    : asInt(body.campaign_id, 1, 9_007_199_254_740_991);
   const title = asText(body.title, 200);
-  const arbiter = String(body.arbiter ?? "");
-  const supplier = body.supplier ? String(body.supplier) : null;
-  const termsHash = hexToBytes(body.terms_hash);
-  if (campaignId === null || !title || !stellarPublicKey(arbiter) ||
-    (supplier !== null && !stellarPublicKey(supplier)) ||
-    !termsHash || termsHash.length !== 32) {
-    return fail(
-      req,
-      400,
-      "Campaign needs an id, title, valid arbiter address, and a 64 character hex terms hash.",
-    );
+  const arbiter = String(
+    body.arbiter || env("VAVIA_DEFAULT_ARBITER") || DEFAULT_ARBITER_ADDRESS,
+  );
+  const supplier = body.supplier ? String(body.supplier) : session.wallet;
+  const suppliedTermsHash = body.terms_hash ? hexToBytes(body.terms_hash) : null;
+  if ((body.campaign_id !== undefined && body.campaign_id !== null &&
+      requestedCampaignId === null) || !title || !stellarPublicKey(arbiter) ||
+    !stellarPublicKey(supplier) ||
+    (body.terms_hash && (!suppliedTermsHash || suppliedTermsHash.length !== 32))) {
+    return fail(req, 400, "Campaign details are incomplete or invalid.");
+  }
+  let campaignId = requestedCampaignId;
+  if (campaignId === null) {
+    const { data: latest, error: latestError } = await db
+      .from("campaign_metadata")
+      .select("campaign_id")
+      .order("campaign_id", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestError) return fail(req, 503, "Campaign could not be saved.");
+    campaignId = Number(latest?.campaign_id || 0) + 1;
   }
   const contractId = asText(body.contract_id, 56) ??
     (env("VAVIA_CONTRACT_ID") || DEFAULT_CONTRACT_ID);
   if (!/^C[A-Z2-7]{55}$/.test(contractId)) {
     return fail(req, 400, "Invalid contract id.");
   }
-  const existing = await fetchCampaign(campaignId);
+  const existing = requestedCampaignId === null ? null : await fetchCampaign(campaignId);
   if (existing && existing.seller_id !== session.userId) {
     return fail(req, 403, "Campaign belongs to another seller.");
   }
@@ -1407,6 +1423,17 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   if (imageUrl && !imageUrl.startsWith("https://")) {
     return fail(req, 400, "Image URL must be https.");
   }
+  const termsHash = suppliedTermsHash ?? await sha256(JSON.stringify({
+    seller: session.wallet,
+    title,
+    description: asText(body.description, 4000) ?? "",
+    variants,
+    soft_units: asInt(body.soft_units, 0, 10_000_000),
+    hard_units: asInt(body.hard_units, 0, 10_000_000),
+    deadline: deadlineSeconds,
+    shipping_enabled: shippingEnabled,
+    shipping_zones: shippingZones,
+  }));
   const supplierId = supplier ? await ensureUser(supplier) : null;
   const arbiterId = await ensureUser(arbiter);
   if (!arbiterId || (supplier && !supplierId)) {
@@ -1434,7 +1461,7 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     deadline: deadlineSeconds
       ? new Date(deadlineSeconds * 1000).toISOString()
       : existing?.deadline ?? null,
-    ships_by: asText(body.ships_by, 100),
+    ships_by: asText(body.ships_by, 100) ?? "14 days after target",
     phase: asText(body.phase, 30) ?? existing?.phase ?? "open",
     variants_json: variants,
     product_kind: productKind,
@@ -1455,10 +1482,28 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     row.official_link_url = asText(body.official_link_url, 500);
     row.official_link_status = "pending";
   }
-  const { error } = await db.from("campaign_metadata").upsert(row, {
-    onConflict: "campaign_id",
-  });
-  if (error) return fail(req, 503, "Campaign could not be saved.");
+  let saveError: unknown = null;
+  if (requestedCampaignId !== null) {
+    const { error } = await db.from("campaign_metadata").upsert(row, {
+      onConflict: "campaign_id",
+    });
+    saveError = error;
+  } else {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      row.campaign_id = campaignId;
+      const { error } = await db.from("campaign_metadata").insert(row);
+      saveError = error;
+      if (!error) break;
+      const { data: latest } = await db
+        .from("campaign_metadata")
+        .select("campaign_id")
+        .order("campaign_id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      campaignId = Number(latest?.campaign_id || campaignId) + 1;
+    }
+  }
+  if (saveError) return fail(req, 503, "Campaign could not be saved.");
   await grantRole(session.userId, "seller", campaignId);
   if (supplierId) await grantRole(supplierId, "supplier", campaignId);
   await grantRole(arbiterId, "arbiter", campaignId);

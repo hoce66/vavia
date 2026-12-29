@@ -26,9 +26,9 @@ export default function Create() {
   const [step, setStep] = useState(0);
   const [photos, setPhotos] = useState<string[]>([]);
   const [f, setF] = useState({
-    campaignId: '', title: '', description: '', supplier: '', arbiter: '', price: '',
-    softUnits: '', hardUnits: '', variant: '', deadline: '', shipsBy: '', reviewDays: '7',
-    termsHash: '', shippingOn: false, shipLocal: '', shipRegional: '', shipInternational: '', officialLinkUrl: '',
+    title: '', description: '', price: '',
+    softUnits: '', hardUnits: '', variant: '', deadline: '',
+    shippingOn: false, shipLocal: '', shipRegional: '', shipInternational: '',
   });
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const num = (v: string) => Number(v) || 0;
@@ -39,9 +39,8 @@ export default function Create() {
   const connected = backendStatus === 'ready' && Boolean(backendToken && wallet);
   const valid = [
     Boolean(f.title.trim() && f.variant.trim() && num(f.price) > 0),
-    Boolean(num(f.campaignId) >= 1 && num(f.softUnits) >= 1 && num(f.hardUnits) >= num(f.softUnits)
-      && f.arbiter.trim() && /^[0-9a-fA-F]{64}$/.test(f.termsHash.trim()) && f.deadline),
-    Boolean(f.shipsBy.trim() && (!f.shippingOn || (f.shipLocal !== '' && f.shipRegional !== '' && f.shipInternational !== ''))),
+    Boolean(num(f.softUnits) >= 1 && num(f.hardUnits) >= num(f.softUnits) && f.deadline),
+    Boolean(!f.shippingOn || (f.shipLocal !== '' && f.shipRegional !== '' && f.shipInternational !== '')),
     connected,
   ][step];
   const addPhotos = async (files: FileList | null) => {
@@ -68,14 +67,12 @@ export default function Create() {
       const price = num(f.price);
       const softUnits = num(f.softUnits);
       const hardUnits = num(f.hardUnits);
-      await apiPost('/campaigns', backendToken, {
-        campaign_id: num(f.campaignId), supplier: f.supplier || null, arbiter: f.arbiter.trim(),
-        title: f.title.trim(), description: f.description.trim(), terms_hash: f.termsHash.trim(),
+      const saved = await apiPost('/campaigns', backendToken, {
+        title: f.title.trim(), description: f.description.trim(),
         soft_units: softUnits, soft_funds_stroops: Math.round(softUnits * price * 10_000_000),
         hard_units: hardUnits, hard_funds_stroops: Math.round(hardUnits * price * 10_000_000),
         deadline: Math.floor(new Date(`${f.deadline}T23:59:59`).getTime() / 1000),
-        ships_by: f.shipsBy.trim(), review_days: num(f.reviewDays) || 7, phase: 'open',
-        official_link_url: f.officialLinkUrl.trim() || null,
+        phase: 'open',
         image_urls: photos,
         variants: [{
           name: f.variant.trim(), price, quota: hardUnits, claimed: 0,
@@ -95,7 +92,7 @@ export default function Create() {
       });
       await refresh();
       say('Campaign page saved. Share its link with your buyers.');
-      go(`/campaign?id=${num(f.campaignId)}`);
+      go(`/campaign?id=${Number(saved.campaign_id)}`);
     } catch (err) { say(err instanceof Error ? err.message : 'Could not save this campaign page.'); }
     finally { setBusy(false); }
   };
@@ -125,11 +122,13 @@ export default function Create() {
             {field('Price (XLM)', 'price', 'number', 'XLM amount')}
           </div>
           <div className="photo-upload">
-            <label className="btn photo-pick">
-              Add product photos, up to 3
-              <input type="file" accept="image/*" multiple disabled={photos.length >= 3}
-                onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }} />
-            </label>
+            {photos.length < 3 ? (
+              <label className="btn photo-pick">
+                Add product photos, up to 3
+                <input className="photo-file-input" type="file" accept="image/*" multiple
+                  onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }} />
+              </label>
+            ) : <span className="btn photo-pick is-full" aria-disabled="true">3 photos added</span>}
             <span className="muted small">{photos.length} of 3 added. Buyers slide through these on your campaign page.</span>
             {photos.length > 0 && (
               <div className="photo-preview-row">
@@ -150,28 +149,21 @@ export default function Create() {
           <Note>Photos are resized in this browser before saving. Do not upload private documents.</Note>
         </>)}
         {step === 1 && (<>
-          <h3>Target and people</h3>
+          <h3>Target</h3>
           <div className="form-grid">
-            {field('On-chain campaign number', 'campaignId', 'number', 'From the contract')}
-            {field('Minimum units', 'softUnits', 'number', '0')}
-            {field('Maximum units', 'hardUnits', 'number', '0')}
+            {field('Minimum units', 'softUnits', 'number', '20')}
+            {field('Maximum units', 'hardUnits', 'number', '100')}
             {field('Order deadline', 'deadline', 'date')}
-            {field('Dispute review days', 'reviewDays', 'number', '7')}
-            {field('Supplier Stellar address, optional', 'supplier', 'text', 'G...')}
-            {field('Dispute referee Stellar address', 'arbiter', 'text', 'G...')}
-            <label className="wide">Terms fingerprint, 64 hex characters<input value={f.termsHash} placeholder="64 character hex" onChange={(e) => set('termsHash', e.target.value)} /></label>
           </div>
-          <Note>Honest limit: this page saves the public campaign page. It does not create the Stellar contract campaign for you yet, so use the number from a campaign already created in the contract. Miss the minimum: zero fee, full refunds.</Note>
+          <Note>Miss the minimum and buyers get 100% back. Vavia takes no fee on a failed campaign.</Note>
         </>)}
         {step === 2 && (<>
           <h3>Delivery</h3>
           <div className="form-grid">
-            {field('Ships by', 'shipsBy', 'text', 'Month and year, or a date')}
             <label className="wide shipping-toggle"><input type="checkbox" checked={f.shippingOn} onChange={(e) => set('shippingOn', e.target.checked)} /> Charge shipping by zone. Leave off for digital goods or pickup.</label>
             {f.shippingOn && <>{field('Local (XLM)', 'shipLocal', 'number', '0')}{field('Regional (XLM)', 'shipRegional', 'number', '0')}{field('International (XLM)', 'shipInternational', 'number', '0')}</>}
-            <label className="wide">Official bio/post URL, optional<input value={f.officialLinkUrl} placeholder="https://x.com/yourhandle/status/..." onChange={(e) => set('officialLinkUrl', e.target.value)} /></label>
           </div>
-          <Note>Buyer addresses are encrypted in the buyer browser for you only. The official link helps prove the campaign is really yours.</Note>
+          <Note>Buyer addresses are encrypted in the buyer browser for you only.</Note>
         </>)}
         {step === 3 && (<>
           <h3>Review</h3>
@@ -181,11 +173,10 @@ export default function Create() {
             <div className="row"><span>Price</span><strong>{f.price || '0'} XLM{f.shippingOn ? ` + shipping ${f.shipLocal || 0}/${f.shipRegional || 0}/${f.shipInternational || 0}` : ', shipping off'}</strong></div>
             <div className="row"><span>Target</span><strong>{f.softUnits || 0} to {f.hardUnits || 0} units</strong></div>
             <div className="row"><span>Deadline</span><strong>{f.deadline || 'Not set'}</strong></div>
-            <div className="row"><span>Ships by</span><strong>{f.shipsBy || 'Not set'}</strong></div>
             <div className="row"><span>Fee</span><strong>2% on success, paid by seller</strong></div>
           </div>
           {!connected && <><WalletButton stay /><Note>Connect to save. Your entries and photos stay on this page.</Note></>}
-          <Note>Saving registers this page and your seller encryption public key. It does not create a new contract campaign.</Note>
+          <Note>Saving creates your campaign page. Technical details are filled in automatically.</Note>
         </>)}
         <div className="wizard-actions">
           {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>Back</button>}
