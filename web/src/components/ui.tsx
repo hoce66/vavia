@@ -670,9 +670,10 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   const [review, setReview] = useState<Record<string, unknown> | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [ticket, setTicket] = useState<PreorderTicketData | null>(null);
-  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); } }, [campaignId]);
-  useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); } }, [variantId]);
-  useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); } }, [quantity]);
+  const [lockError, setLockError] = useState('');
+  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); } }, [campaignId]);
+  useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); setLockError(''); } }, [variantId]);
+  useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); setLockError(''); } }, [quantity]);
   useEffect(() => { setConfirmed(false); }, [shippingPerUnit]);
   const valid = Number.isInteger(id) && id >= 1 && Number.isInteger(variant)
     && variant >= 0 && variant <= 7 && Number.isInteger(qty) && qty >= 1 && qty <= 100;
@@ -721,21 +722,37 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   ];
   const visibleActions = actions.filter((a) => a.show);
 
+  const friendlyError = (e: unknown) => {
+    const raw = e instanceof Error ? e.message : String(e || '');
+    const low = raw.toLowerCase();
+    if (low.includes('not installed')) return 'Varial is not installed in this browser. Install Varial, switch to Stellar Testnet, then connect again.';
+    if (low.includes('testnet') || low.includes('network')) return 'Varial is not on Stellar Testnet. Switch network in Varial, then try again. Nothing was signed.';
+    if (low.includes('declined') || low.includes('rejected') || low.includes('user')) return 'Signing was declined in Varial. Nothing was submitted and no money moved.';
+    if (low.includes('insufficient') || low.includes('balance') || low.includes('underfunded')) return 'Your testnet wallet does not have enough XLM for this preorder plus the network fee. Top up testnet XLM, then try again.';
+    if (low.includes('not found') || low.includes('missing') || low.includes('nonexistent')) return 'This campaign was not found on the Stellar contract. The page data and contract may not match yet, so locking is stopped for safety.';
+    if (low.includes('deadline') || low.includes('expired') || low.includes('closed')) return 'This campaign deadline has passed or joining is closed, so the contract will not accept a new preorder.';
+    if (low.includes('quota') || low.includes('sold') || low.includes('maximum') || low.includes('full')) return 'This variant or campaign is already full, so the contract will not accept more units.';
+    if (low.includes('seller') || low.includes('party') || low.includes('arbiter') || low.includes('supplier')) return 'This wallet is the seller, supplier, or referee for this campaign. Use a different buyer wallet to lock a preorder.';
+    if (low.includes('simulation') || low.includes('hosterror') || low.includes('contract')) return 'The Stellar contract rejected this lock during its safety check. Nothing was signed or submitted. Check the variant, quantity, wallet balance, and campaign stage, then tap Check campaign again.';
+    return raw || 'Locking failed. Nothing was submitted. Tap Check campaign and read the reason shown here.';
+  };
   const reviewLive = async () => {
-    if (!wallet) { say('Connect Varial on Stellar Testnet first.'); return; }
-    if (!valid) { say('Pick a campaign, variant, and quantity first.'); return; }
-    setBusy('review'); setConfirmed(false);
+    if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; setLockError(m); say(m); return; }
+    if (!valid) { const m='Pick a campaign, variant, and quantity first.'; setLockError(m); say(m); return; }
+    setLockError(''); setBusy('review'); setConfirmed(false);
     try {
       const { readCampaign } = await import('../lib/stellar');
       setReview(await readCampaign(id, wallet.address));
       say('Campaign checked. Read the summary before signing.');
-    } catch (e) { setReview(null); say(e instanceof Error ? e.message : 'Could not read this campaign.'); }
+    } catch (e) { setReview(null); const m=friendlyError(e); setLockError(m); say(m); }
     finally { setBusy(''); }
   };
   const run = async (action: LiveAction) => {
-    if (!wallet) { say('Connect Varial on Stellar Testnet first.'); return; }
-    if (!valid || !review || !confirmed) { say('Check the campaign and confirm the summary first.'); return; }
-    setBusy(action);
+    if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; setLockError(m); say(m); return; }
+    if (!valid) { const m='Pick a variant and quantity first.'; setLockError(m); say(m); return; }
+    if (!review) { const m='Lock is not ready yet. Tap Check campaign first, read the summary, then tick the confirmation.'; setLockError(m); say(m); return; }
+    if (!confirmed) { const m='Tick the confirmation box first. It confirms you trust the creator or saw the official post, and understand Vavia is not responsible for the creator or delivery.'; setLockError(m); say(m); return; }
+    setLockError(''); setBusy(action);
     try {
       const { invokeLive } = await import('../lib/stellar');
       const r = await invokeLive(action, wallet.address, id, variant, qty);
@@ -762,7 +779,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
       }
       await refresh();
       say('Done on testnet.');
-    } catch (e) { say(e instanceof Error ? e.message : 'That action failed.'); }
+    } catch (e) { const m=friendlyError(e); setLockError(m); say(m); }
     finally { setBusy(''); }
   };
   const line = (label: string, v: unknown) => (
@@ -773,6 +790,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
       <p className="eyebrow">Stellar Testnet</p>
       <h3>Check first, then sign</h3>
       <p className="form-note">Only actions for your role and this campaign stage are shown. Nothing signs on the wrong network.</p>
+      {context === 'campaign' && <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia.</span></div>}
+      {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
       {busy && <CourierLoader pct={busy === 'review' ? 35 : 70} label={busy === 'review' ? 'Checking the campaign on Stellar Testnet...' : 'Waiting for your Varial signature...'} />}
       {!campaign && (
         <div className="form-grid">
@@ -797,20 +816,21 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
           {line('Maximum', `${String(review.max_units)} units`)}
           {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleString() : 'not set')}
           <label className="confirm-line">
-            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-            I checked the seller, total, deadline, and terms.
+            <input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setLockError(''); }} />
+            I checked the seller, total, deadline, and terms. I trust this creator or saw this campaign in their official post or bio, and I understand Vavia is not responsible for the creator, product, production, or delivery.
           </label>
         </div>
       )}
       {visibleActions.length ? (
         <div className="btn-row">
           {visibleActions.map((a) => (
-            <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy || !review || !confirmed} onClick={() => run(a.id)}>
+            <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy} aria-describedby={!review || !confirmed ? 'lock-ready-hint' : undefined} onClick={() => run(a.id)}>
               {busy === a.id ? 'Signing...' : a.label}
             </button>
           ))}
         </div>
       ) : <Note>No money action is available for this wallet at this stage.</Note>}
+      {visibleActions.length > 0 && (!review || !confirmed) && <p className="lock-ready-hint" id="lock-ready-hint">{!review ? 'Step 1: tap Check campaign. Step 2: tick the confirmation. Then Lock my preorder can sign.' : 'Almost ready: tick the confirmation box, then tap Lock my preorder.'}</p>}
       {ticket && <PreorderTicket data={ticket} />}
       {lastTx && !ticket && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a></p>}
     </section>

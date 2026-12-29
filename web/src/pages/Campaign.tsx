@@ -210,7 +210,7 @@ export default function Campaign() {
               </div>
               <p className="variant-price" aria-live="polite">
                 <span>{v.name} price</span>
-                <strong><svg className="xlm-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m8 8 8 8M16 8l-8 8" /></svg>{fmt(v.price)} XLM</strong>
+                <strong><svg className="xlm-icon" viewBox="0 0 24 24" role="img" aria-label="XLM"><circle cx="12" cy="12" r="9" /><path d="M4.8 15.2 15.2 4.8M8.8 19.2 19.2 8.8" /></svg>{fmt(v.price)} XLM</strong>
                 <small>{v.claimed} of {v.quota} claimed</small>
               </p>
               <div className="join-qty-row">
@@ -228,7 +228,7 @@ export default function Campaign() {
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
               {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
             </p>
-            <Note>Miss the minimum: 100% back. Know your creator first, released production money cannot be pulled back.</Note>
+            <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia. Miss the minimum and buyers get 100% back. Money released for production cannot be pulled back.</span></div>
           </div>
           {wallet && <LivePanel campaign={selected} campaignId={selected.id} variantId={variant} quantity={qty}
             shippingPerUnit={shippingPerUnit} context="campaign" />}

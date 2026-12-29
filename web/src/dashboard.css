@@ -547,3 +547,12 @@
 .gallery .gallery-slide.view-detail.active,.gallery .gallery-slide.view-mark.active,
 .gallery-thumbs img.view-detail,.gallery-thumbs img.view-mark{
   transform:none;animation:none;object-position:center}
+
+/* XLM mark, creator alert, and clear lock errors. */
+.dash-page .xlm-icon{width:20px;height:20px;flex:0 0 20px}
+.dash-page .xlm-icon circle{fill:#111827}
+.dash-page .xlm-icon path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round}
+.dash-page .creator-alert{display:grid;gap:4px;margin:12px 0;padding:12px 13px;border:1px solid #f3c48b;border-radius:12px;background:#fff7e8;color:#6b3a12;font-size:13px;line-height:1.45}
+.dash-page .creator-alert strong{color:#8a3b12}
+.dash-page .lock-error{display:grid;gap:4px;margin:12px 0;padding:12px 13px;border:1px solid #f0a3a3;border-radius:12px;background:#fff1f1;color:#7f1d1d;font-size:13px;line-height:1.45}
+.dash-page .lock-ready-hint{margin:8px 0 0;color:var(--d-muted,#756a63);font-size:12.5px;line-height:1.45}
