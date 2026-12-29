@@ -57,7 +57,7 @@ function Simulator() {
     <section className="home-section sim-section">
       <div className="wrap sim-grid">
         <div className="sim-copy">
-          <p className="plain-eyebrow"><span>02</span> Try it · No wallet needed</p>
+          <p className="plain-eyebrow"><span>02</span> Try it, No wallet needed</p>
           <h2>Drag the target.<br />See every ending.</h2>
           <p>Size {size} is <strong>{price} XLM</strong>, larger sizes cost a little more. The batch needs <strong>120 units</strong> to exist and stops at <strong>180</strong>. Move the count and watch where the money goes.</p>
           <div className="sim-legend">
@@ -69,7 +69,7 @@ function Simulator() {
         <div className={`sim-panel ${reached ? 'is-hit' : 'is-miss'}`}>
           <div className="print-strip" aria-hidden="true">
             <i className="dot-c" /><i className="dot-m" /><i className="dot-y" /><i className="dot-k" />
-            <span>Print proof · Batch 01</span>
+            <span>Print proof, Batch 01</span>
           </div>
           <div className="sim-panel-head">
             <div><span>Outcome simulator</span><strong>Orbit Hoodie, Batch 01</strong></div>
@@ -116,7 +116,7 @@ function Simulator() {
               </div>
             </div>
           </div>
-          <p className="variant-summary">Your pick: <strong>{colour} · {size} · {printFinish}</strong><span>{price} XLM product{shippingOn ? ` + ${shipping} XLM ${zone} shipping` : ', shipping off'} = {unitTotal} XLM locked per unit.</span></p>
+          <p className="variant-summary">Your pick: <strong>{colour}, {size}, {printFinish}</strong><span>{price} XLM product{shippingOn ? ` + ${shipping} XLM ${zone} shipping` : ', shipping off'} = {unitTotal} XLM locked per unit.</span></p>
           <div className="preset-row" role="group" aria-label="Simulator presets">
             {presets.map(([label, value]) => (
               <button key={label} aria-pressed={units === value} className={units === value ? 'selected' : ''} onClick={() => setUnits(value)}>
@@ -159,8 +159,8 @@ const journey = [
 
 const rules = [
   ['1', 'No success, no fee', 'Vavia earns only when a campaign reaches its minimum. A failed batch costs the seller nothing.', 'Success only', 'rule-mint'],
-  ['2', 'Your address stays private', 'Encrypted, visible only to your campaign’s seller. Never on-chain, never in analytics, never to the owner.', 'Seller-only access', 'rule-periwinkle'],
-  ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. Not even Vavia’s owner can move them or change locked terms.', 'Contract enforced', 'rule-lavender'],
+  ['2', 'Your address stays private', 'Encrypted, and only the seller of your campaign can open it. It never goes on-chain or into analytics, and the owner cannot read it.', 'Seller-only access', 'rule-periwinkle'],
+  ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. The owner of Vavia cannot move them or change locked terms either.', 'Contract enforced', 'rule-lavender'],
   ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Every campaign is created and run by its creator, and Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record on social media and in their community.', 'Check the creator', 'rule-sand'],
 ] as const;
 
@@ -297,14 +297,14 @@ export default function Home() {
     <section className="hero-band">
       <div className="wrap hero-grid">
         <div className="hero-copy">
-          <p className="pill-eyebrow"><i />Group preorder escrow · Stellar</p>
+          <p className="pill-eyebrow"><i />Group preorder escrow, Stellar</p>
           <h1>Preorder <em>together.</em><br />Or get<br /><span className="hero-highlight">100% back.</span></h1>
           <p className="hero-lede">Your group's money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
           <div className="btn-row hero-ctas">
             {wallet
               ? <button className="btn btn-black" onClick={() => go('/seller')}>Open your dashboard</button>
               : <WalletButton />}
-            <button className="btn btn-white" onClick={() => go('/campaign')}>See the example campaign →</button>
+            <button className="btn btn-white" onClick={() => go('/campaign')}>See the example campaign</button>
           </div>
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
             <div className="sticker-stat s-refund"><strong>100%</strong><span>back if the minimum fails</span></div>
@@ -323,7 +323,7 @@ export default function Home() {
     <section className="home-section journey-section">
       <div className="wrap">
         <div className="section-head">
-          <div><p className="pill-eyebrow">01 · How it flows</p><h2>Lock. Make. Delivered.</h2></div>
+          <div><p className="pill-eyebrow">01, How it flows</p><h2>Lock. Make. Delivered.</h2></div>
           <p>From the first shared link to the parcel at the door.</p>
         </div>
         <div className="journey-grid">
@@ -349,9 +349,9 @@ export default function Home() {
       <div className="wrap">
         <div className="section-head qna-head">
           <div>
-            <p className="pill-eyebrow">04 · Q&amp;A</p>
+            <p className="pill-eyebrow">04, Q&amp;A</p>
             <h2>Quick answers, no fine print.</h2>
-            <button className="btn btn-white" onClick={() => go('/how')}>How it works &amp; fees →</button>
+            <button className="btn btn-white" onClick={() => go('/how')}>How it works &amp; fees</button>
           </div>
           <p>Before you lock money in, or open a preorder of your own.</p>
         </div>

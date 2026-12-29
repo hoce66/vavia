@@ -21,7 +21,7 @@ export default function Buyer() {
   const context = `vavia-order:${orderId}:campaign:${c.id}`;
   return (
     <section className="section">
-      <p className="eyebrow">Buyer order · backend database</p><h1 className="page-title">Your preorder.</h1>
+      <p className="eyebrow">Buyer order, backend database</p><h1 className="page-title">Your preorder.</h1>
       <div className="split">
         <div className="panel">
           <div className="stats">
@@ -33,14 +33,14 @@ export default function Buyer() {
           <label>Your order
             <select value={orderId} onChange={(e) => setOrderId(e.target.value)}>
               <option value="">Select an order</option>
-              {orders.map((o) => <option key={o.id} value={o.id}>{o.title} · {o.qty} · {o.receipt}</option>)}
+              {orders.map((o) => <option key={o.id} value={o.id}>{o.title}, {o.qty}, {o.receipt}</option>)}
             </select>
           </label>
-          {order && <p className="receipt">Receipt {order.receipt} · {fmt(order.amount_stroops / 10_000_000)} XLM</p>}
+          {order && <p className="receipt">Receipt {order.receipt}, {fmt(order.amount_stroops / 10_000_000)} XLM</p>}
           {tracking && <p className="receipt">Your private tracking: {tracking}</p>}
           <div className="btn-row">
             <button className="btn" disabled={!orderId} onClick={async () => {
-              try { const r = await apiGet(`/tracking?order_id=${encodeURIComponent(orderId)}`, backendToken); setTracking(`${r.carrier} · ${r.data}`); }
+              try { const r = await apiGet(`/tracking?order_id=${encodeURIComponent(orderId)}`, backendToken); setTracking(`${r.carrier}, ${r.data}`); }
               catch (e) { say(e instanceof Error ? e.message : 'Tracking unavailable.'); }
             }}>Read private tracking</button>
             <button className="btn btn-primary" disabled={!orderId} onClick={async () => {

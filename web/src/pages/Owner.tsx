@@ -10,10 +10,10 @@ export default function Owner() {
   const { backendToken, backendStatus, say } = useStore();
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState<{campaigns:number;orders:number;tickets_open:number}|null>(null);
-  const [health, setHealth] = useState('Checking contract TTL…');
+  const [health, setHealth] = useState('Checking contract TTL...');
   const [error, setError] = useState('');
   useEffect(() => {
-    import('../lib/stellar').then((m) => m.contractHealth()).then((h) => setHealth(`Instance live until ledger ${fmt(h.liveUntilLedger)} · latest ${fmt(h.latestLedger)}`))
+    import('../lib/stellar').then((m) => m.contractHealth()).then((h) => setHealth(`Instance live until ledger ${fmt(h.liveUntilLedger)}, latest ${fmt(h.latestLedger)}`))
       .catch(() => setHealth('Contract health check unavailable right now.'));
   }, []);
   useEffect(() => {
@@ -35,7 +35,7 @@ export default function Owner() {
   };
   return (
     <section className="section">
-      <p className="eyebrow">Owner console · read-only · backend database</p>
+      <p className="eyebrow">Owner console, read-only, backend database</p>
       <h1 className="page-title">See everything public. Touch nothing.</h1>
       <p className="muted">Owner cannot move funds, edit campaigns, or read buyer names, addresses, phone numbers, surveys, pickup codes, or tracking. Survey ciphertext is seller-browser only.</p>
       {error && <p className="warn-box">{error}</p>}

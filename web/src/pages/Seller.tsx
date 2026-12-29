@@ -26,7 +26,7 @@ export default function Seller() {
   };
   return (
     <section className="section">
-      <p className="eyebrow">Seller dashboard · backend database</p><h1 className="page-title">{c.title}</h1>
+      <p className="eyebrow">Seller dashboard, backend database</p><h1 className="page-title">{c.title}</h1>
       <div className="stats">
         <Stat label="Phase" value={c.phase} /><Stat label="Raised" value={`${fmt(c.raised)} XLM`} />
         <Stat label="Units" value={`${c.units} / ${c.softUnits} minimum`} /><Stat label="Buyers" value={String(c.buyers)} />
@@ -85,7 +85,7 @@ export default function Seller() {
           <div className="form-grid">
             <label>Carrier<input value={courier} onChange={(e) => setCourier(e.target.value)} /></label>
             <label>Tracking number<input value={tracking} onChange={(e) => setTracking(e.target.value)} /></label>
-            <label className="wide">Tracking link, optional<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" /></label>
+            <label className="wide">Tracking link, optional<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." /></label>
           </div>
           <button className="btn btn-primary" disabled={!orderId || !courier || !tracking} onClick={async () => {
             if (url && !safeHttps(url)) { say('Tracking link must start with https://'); return; }

@@ -17,7 +17,7 @@ export default function Campaign() {
   const v = c.variants[variant] || c.variants[0];
   return (
     <section className="section">
-      <p className="eyebrow">Campaign · backend database</p>
+      <p className="eyebrow">Campaign, backend database</p>
       <h1 className="page-title">{wallet ? 'Fund it together.' : 'Look first. Connect to join.'}</h1>
       <div className="split">
         <HoodieCard />
@@ -48,14 +48,14 @@ export default function Campaign() {
             <p className="muted">Use the live panel below to review the on-chain campaign and sign with Freighter. The backend records order metadata; it never holds funds.</p>
           </>) : <WalletButton />}
           <div className="stats">
-            <Stat label="Already preordered" value={`${c.units} units · ${c.buyers} buyers`} />
+            <Stat label="Already preordered" value={`${c.units} units, ${c.buyers} buyers`} />
             <Stat label="Locked" value={`${fmt(c.raised)} XLM`} />
-            <Stat label="Soft cap" value={`${fmt(c.softFunds)} XLM · ${c.softUnits} units`} />
-            <Stat label="Hard cap" value={`${fmt(c.hardFunds)} XLM · ${c.hardUnits} units`} />
+            <Stat label="Soft cap" value={`${fmt(c.softFunds)} XLM, ${c.softUnits} units`} />
+            <Stat label="Hard cap" value={`${fmt(c.hardFunds)} XLM, ${c.hardUnits} units`} />
             <Stat label="Fee if funded" value={`${fmt(feeOf(c.raised))} XLM`} />
             <Stat label="Production release" value={`${fmt(productionOf(c.raised))} XLM`} />
           </div>
-          <p className="muted">Phase: <strong>{c.phase}</strong> · Ships by {c.shipsBy} if funded.</p>
+          <p className="muted">Phase: <strong>{c.phase}</strong>, Ships by {c.shipsBy} if funded.</p>
         </div>
       </div>
       {wallet && <LivePanel />}

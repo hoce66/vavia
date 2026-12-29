@@ -63,7 +63,7 @@ export function WalletButton() {
       } catch (e) { setWalletGlobal(null); setBackendToken(''); say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
-      {busy ? 'Opening Freighter…' : wallet ? `Connected · ${shortAddress(wallet.address)}` : 'Connect Freighter · Testnet'}
+      {busy ? 'Opening Freighter...' : wallet ? `Connected, ${shortAddress(wallet.address)}` : 'Connect Freighter, Testnet'}
     </button>
   );
 }
@@ -90,7 +90,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
               window.location.assign(r.authorize_url);
             } catch (e) { say(e instanceof Error ? e.message : `${label} OAuth is not configured yet.`); }
             finally { setBusy(''); }
-          }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening…' : label}</button>
+          }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening...' : label}</button>
         ))}
       </div>
       <p className="muted small auth-note">Identity only, never funds. X and YouTube can verify creator identity.</p>
@@ -199,7 +199,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
           <nav aria-label="Resources"><strong>Resources</strong><a href="#/how">How it works &amp; fees</a><a href="#/support">Help and CS</a><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
         </div>
         <p className="footer-disclaimer"><strong>Campaigns belong to independent creators.</strong> Vavia provides the contract and tools, not a guarantee of the creator, product, or delivery. Production funds already released cannot be pulled back.</p>
-        <div className="footer-bar"><span>Built on Stellar</span><span><a href="#/">Home</a> · <a href="#/how">How it works</a> · <a href="#/support">Support</a></span></div>
+        <div className="footer-bar"><span>Built on Stellar</span><span><a href="#/">Home</a>, <a href="#/how">How it works</a>, <a href="#/support">Support</a></span></div>
       </footer>
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
@@ -283,7 +283,7 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
     <article className={`hoodie-card ${compact ? 'compact' : ''} ${example ? 'example-card' : ''}`}>
       <div className="hoodie-visual">
         <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
-        <span className="chip chip-live">{example ? 'Example · demo' : c ? 'Live campaign' : 'Backend not hosted'}</span>
+        <span className="chip chip-live">{example ? 'Example, demo' : c ? 'Live campaign' : 'Backend not hosted'}</span>
         {c && (
           <div className="hoodie-overlay">
             <div className="hoodie-overlay-top"><strong>{c.title}</strong><span>{c.variants[0]?.price ?? 0} XLM</span></div>
@@ -299,7 +299,7 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
       {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
       {!example && <div className="hoodie-body">
         {c ? (<>
-          <p className="eyebrow">{example ? 'Example only · not a live campaign' : `Creator wallet ${shortAddress(c.seller)}`}</p>
+          <p className="eyebrow">{example ? 'Example only, not a live campaign' : `Creator wallet ${shortAddress(c.seller)}`}</p>
           <h3>{c.title}</h3>
           <p className="muted">{c.description || 'Produced only if the group target is reached.'}</p>
           <div className="card-facts">
@@ -383,7 +383,7 @@ export function LivePanel() {
         <label>Quantity<input type="number" min={1} max={100} step={1} value={qty} onChange={(e) => { setQty(Number(e.target.value)); setConfirmed(false); }} /></label>
       </div>
       <div className="btn-row">
-        <button className="btn" disabled={!!busy || !valid} onClick={reviewLive}>{busy === 'review' ? 'Reading…' : 'Review live campaign'}</button>
+        <button className="btn" disabled={!!busy || !valid} onClick={reviewLive}>{busy === 'review' ? 'Reading...' : 'Review live campaign'}</button>
       </div>
       {review && (
         <div className="review-box">
@@ -394,7 +394,7 @@ export function LivePanel() {
           {line('Supplier', review.supplier)}
           {line('Variant price', price ? `${price} XLM` : 'unknown variant')}
           {line('Your total', price ? `${price * qty} XLM for ${qty}` : 'unknown')}
-          {line('Soft cap', `${String(review.min_units)} units · ${Number(review.min_raised) / 10_000_000} XLM`)}
+          {line('Soft cap', `${String(review.min_units)} units, ${Number(review.min_raised) / 10_000_000} XLM`)}
           {line('Hard cap', `${String(review.max_units)} units`)}
           {line('Deadline (unix)', review.deadline)}
           {line('Production share', `${Number(review.production_bps) / 100}% of net`)}
@@ -408,7 +408,7 @@ export function LivePanel() {
         </div>
       )}
       <div className="btn-row">
-        <button className="btn btn-primary" disabled={!!busy || !review || !confirmed} onClick={() => run('contribute')}>{busy === 'contribute' ? 'Signing…' : 'Contribute live'}</button>
+        <button className="btn btn-primary" disabled={!!busy || !review || !confirmed} onClick={() => run('contribute')}>{busy === 'contribute' ? 'Signing...' : 'Contribute live'}</button>
         <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('claim_refund')}>Claim refund</button>
         <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('release_production')}>Release production</button>
         <button className="btn" disabled={!!busy || !review || !confirmed} onClick={() => run('confirm_received')}>Confirm received</button>

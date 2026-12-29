@@ -10,11 +10,11 @@ export default function Overlay() {
   if (!c) return <section className="section narrow"><p className="eyebrow">Overlay</p><h1 className="page-title">Backend campaign required.</h1><BackendRequired /></section>;
   return (
     <section className="section narrow">
-      <p className="eyebrow">Overlay · backend database</p><h1 className="page-title">For streams and community screens.</h1>
+      <p className="eyebrow">Overlay, backend database</p><h1 className="page-title">For streams and community screens.</h1>
       <div className={`overlay-card ${transparent ? 'transparent' : ''}`}>
         <Mascot className="mini" />
         <div><p className="eyebrow">Vavia overlay</p><h3>{c.title}</h3>
-        <p>{fmt(c.raised)} XLM · {c.units} units · {c.buyers} buyers</p>
+        <p>{fmt(c.raised)} XLM, {c.units} units, {c.buyers} buyers</p>
         <Progress /><p className="muted">Miss the minimum, claim 100% of principal back.</p></div>
         {qr && <img src={qr} alt="QR code to the campaign" className="qr" />}
       </div>

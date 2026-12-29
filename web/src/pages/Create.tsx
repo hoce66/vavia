@@ -22,7 +22,7 @@ export default function Create() {
   );
   return (
     <section className="section narrow">
-      <p className="eyebrow">Seller · backend database</p><h1 className="page-title">Register a preorder.</h1>
+      <p className="eyebrow">Seller, backend database</p><h1 className="page-title">Register a preorder.</h1>
       <p className="muted">Create the campaign in the Stellar contract first with the CLI or MCP, then register its public metadata here. Your seller encryption public key is registered too. The private key is derived in memory from Freighter and never stored.</p>
       <form className="panel" onSubmit={async (e) => {
         e.preventDefault();
@@ -61,7 +61,7 @@ export default function Create() {
           <label className="wide">Terms hash<input value={f.termsHash} onChange={(e) => set('termsHash', e.target.value)} placeholder="64 character hex" /></label>
         </div>
         <p className="muted">{f.shippingOn ? `Each buyer locks ${f.price} XLM product plus their zone shipping (${f.shipLocal} / ${f.shipRegional} / ${f.shipInternational} XLM). ` : `Each buyer locks ${f.price} XLM, shipping off. `}Fee 2% only on success, paid by the seller. Failed target: zero fee, full refunds. Buyer addresses are encrypted in the buyer browser for you only.</p>
-        <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>{busy ? 'Registering…' : 'Register campaign in backend'}</button>
+        <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>{busy ? 'Registering...' : 'Register campaign in backend'}</button>
       </form>
     </section>
   );
