@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { hoodie, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek } from '../assets/mascots';
 import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
@@ -203,14 +203,31 @@ export function DashFooter() {
 }
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { toast, roles } = useStore();
+  const { toast, roles, say, setBackendToken } = useStore();
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [headerPanel, setHeaderPanel] = useState<'profile' | 'settings' | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const headerRightRef = useRef<HTMLDivElement>(null);
   const dashboard = Boolean(wallet) && route !== '/';
+  useEffect(() => { setProfileOpen(false); setMenuOpen(false); }, [route]);
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (headerRightRef.current && !headerRightRef.current.contains(e.target as Node)) setProfileOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setProfileOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [profileOpen]);
+  const logout = () => {
+    setProfileOpen(false); setWalletGlobal(null); setBackendToken('');
+    say('Logged out. Back to the public homepage.'); go('/');
+  };
   if (dashboard) {
     return (
-      <div className="shell dashboard-shell" data-route={route}>
+      <div className="shell dashboard-shell" data-route={route} data-theme={theme}>
         <aside className="sidebar" aria-label="Dashboard">
           <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
           <p className="side-wallet"><span className="wallet-dot" aria-hidden="true" /><span className="side-wallet-text"><strong>{wallet ? shortAddress(wallet.address) : ''}</strong><small>Stellar Testnet</small></span></p>
@@ -229,32 +246,59 @@ export function Layout({ route, children }: { route: string; children: ReactNode
         <div className="dashboard-main">
           <header className="dash-header">
             <div className="dash-crumb"><NavIcon route={route} /><strong>{routes.find(([r]) => r === route)?.[1] || 'Dashboard'}</strong></div>
-            <div className="dash-header-right">
+            <div className="dash-header-right" ref={headerRightRef}>
               <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Testnet</span>
-              <span className="dash-wallet">{wallet ? shortAddress(wallet.address) : ''}</span>
-              <button type="button" className="header-icon-btn" aria-label="Profile" title="Profile" aria-expanded={headerPanel === 'profile'}
-                onClick={() => setHeaderPanel(headerPanel === 'profile' ? null : 'profile')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6" /><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8" /></svg>
+              <button type="button" className="header-icon-btn glass-btn" aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
+                title={theme === 'light' ? 'Dark theme' : 'Light theme'} aria-pressed={theme === 'dark'}
+                onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
+                {theme === 'light' ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.6 14.2A8.6 8.6 0 1 1 9.8 3.4a7 7 0 0 0 10.8 10.8Z" /></svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19" /></svg>
+                )}
               </button>
-              <button type="button" className="header-icon-btn" aria-label="Settings" title="Settings" aria-expanded={headerPanel === 'settings'}
-                onClick={() => setHeaderPanel(headerPanel === 'settings' ? null : 'settings')}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" /></svg>
+              <button type="button" className="profile-btn glass-btn" aria-label="Profile menu" aria-haspopup="menu"
+                aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)}>
+                <img src={mascotParcel} alt="" aria-hidden="true" />
+                <span className="profile-btn-wallet">{wallet ? shortAddress(wallet.address) : ''}</span>
+                <svg className="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
-              <DisconnectButton compact />
-              {headerPanel && (
-                <div className="header-panel" role="dialog" aria-label={headerPanel === 'profile' ? 'Profile' : 'Settings'}>
-                  {headerPanel === 'profile' ? (<>
-                    <strong>Profile</strong>
-                    <p className="header-panel-wallet">{wallet?.address}</p>
-                    <p className="muted small">{roles.length ? `Roles: ${[...new Set(roles.map((r) => r.role))].join(', ')}` : 'Buyer and seller by activity. No special role.'}</p>
-                    <button type="button" className="btn" onClick={() => { setHeaderPanel(null); go('/support'); }}>Linked identity</button>
-                  </>) : (<>
-                    <strong>Settings</strong>
-                    <button type="button" className="header-panel-link" onClick={() => { setHeaderPanel(null); go('/support'); }}>Identity and notifications</button>
-                    <button type="button" className="header-panel-link" onClick={() => { setHeaderPanel(null); go('/overlay'); }}>Stream overlay</button>
-                    <button type="button" className="header-panel-link" onClick={() => { setHeaderPanel(null); go('/how'); }}>How Vavia works</button>
-                    <p className="muted small">Network: Stellar Testnet. Wallet signs every money action.</p>
-                  </>)}
+              {profileOpen && (
+                <div className="header-panel glass-panel" role="menu" aria-label="Profile">
+                  <div className="glass-panel-head">
+                    <img src={mascotParcel} alt="" aria-hidden="true" />
+                    <div>
+                      <strong>Your wallet</strong>
+                      <span>{wallet ? shortAddress(wallet.address) : ''}, Stellar Testnet</span>
+                    </div>
+                    <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Live</span>
+                  </div>
+                  <p className="header-panel-wallet">{wallet?.address}</p>
+                  <p className="muted small">{roles.length ? `Roles: ${[...new Set(roles.map((r) => r.role))].join(', ')}` : 'Buyer and seller by activity. No special role.'}</p>
+                  <div className="glass-divider" />
+                  <p className="glass-label">Appearance</p>
+                  <div className="theme-switch" role="group" aria-label="Theme">
+                    <button type="button" aria-pressed={theme === 'light'} className={theme === 'light' ? 'active' : ''} onClick={() => setTheme('light')}>Light</button>
+                    <button type="button" aria-pressed={theme === 'dark'} className={theme === 'dark' ? 'active' : ''} onClick={() => setTheme('dark')}>Dark</button>
+                  </div>
+                  <p className="glass-label">Settings</p>
+                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/support'); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6" /><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8" /></svg>
+                    Identity and notifications
+                  </button>
+                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/overlay'); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M9 20h6" /></svg>
+                    Stream overlay
+                  </button>
+                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/how'); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9h.01" /></svg>
+                    How Vavia works
+                  </button>
+                  <div className="glass-divider" />
+                  <button type="button" role="menuitem" className="header-panel-link glass-logout" onClick={logout}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" /></svg>
+                    Log out
+                  </button>
                 </div>
               )}
             </div>

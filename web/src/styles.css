@@ -1743,3 +1743,164 @@ main{width:100%;max-width:none;padding:0 0 0}
   font:inherit;font-size:13.5px;font-weight:700;color:var(--ink2);text-align:left;cursor:pointer}
 .header-panel-link:hover{background:var(--route-soft);color:var(--route)}
 @media (max-width:760px){.net-pill{display:none}}
+
+/* Glass header and profile menu. The header floats as frosted glass
+   over the dashboard, the profile dropdown is the same material one
+   layer up, and the theme toggle sits beside the profile button.
+   Settings and log out live inside the dropdown. */
+.dash-header{background:linear-gradient(180deg,rgba(255,253,249,.78),rgba(247,245,240,.62));
+  backdrop-filter:blur(18px) saturate(180%);-webkit-backdrop-filter:blur(18px) saturate(180%);
+  border-bottom:1px solid rgba(255,255,255,.65);
+  box-shadow:0 8px 28px rgba(22,25,31,.06),inset 0 1px 0 rgba(255,255,255,.7)}
+.glass-btn{background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.7);
+  backdrop-filter:blur(14px) saturate(170%);-webkit-backdrop-filter:blur(14px) saturate(170%);
+  box-shadow:0 4px 14px rgba(22,25,31,.07),inset 0 1px 0 rgba(255,255,255,.85)}
+.glass-btn:hover{background:rgba(255,255,255,.82)}
+.profile-btn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:3px 10px 3px 3px;
+  border-radius:999px;font:inherit;cursor:pointer;color:var(--ink2);
+  transition:background .14s ease,transform .14s ease}
+.profile-btn:active{transform:scale(.98)}
+.profile-btn img{width:29px;height:29px;border-radius:50%;object-fit:cover;object-position:center 18%;
+  background:linear-gradient(140deg,#ffe3c2,#ffc9a3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7)}
+.profile-btn-wallet{font-size:12.5px;font-weight:800;letter-spacing:.01em;white-space:nowrap}
+.profile-chevron{width:15px;height:15px;transition:transform .18s ease}
+.profile-btn[aria-expanded="true"] .profile-chevron{transform:rotate(180deg)}
+.profile-btn:focus-visible{outline:3px solid color-mix(in srgb,var(--route) 35%,transparent);outline-offset:2px}
+.header-panel.glass-panel{top:46px;width:min(330px,calc(100vw - 32px));gap:6px;padding:14px;
+  border-radius:18px;background:linear-gradient(160deg,rgba(255,253,249,.94),rgba(255,248,238,.88));
+  backdrop-filter:blur(28px) saturate(190%);-webkit-backdrop-filter:blur(24px) saturate(190%);
+  border:1px solid rgba(255,255,255,.75);
+  box-shadow:0 24px 56px rgba(22,25,31,.18),inset 0 1px 0 rgba(255,255,255,.9);
+  transform-origin:top right;animation:glassIn .18s cubic-bezier(.2,.9,.3,1.2) both}
+@keyframes glassIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
+.glass-panel-head{display:flex;align-items:center;gap:11px}
+.glass-panel-head img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:center 18%;
+  background:linear-gradient(140deg,#ffe3c2,#ffc9a3);box-shadow:0 6px 16px rgba(228,87,46,.22),inset 0 0 0 2px rgba(255,255,255,.75)}
+.glass-panel-head>div{display:grid;gap:1px;min-width:0;flex:1}
+.glass-panel-head strong{font-size:14.5px}
+.glass-panel-head span{color:var(--mut2);font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.glass-panel .header-panel-wallet{padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.5);
+  border:1px solid rgba(255,255,255,.65)}
+.glass-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(22,25,31,.14),transparent);margin:6px 0 2px}
+.glass-label{margin:4px 2px 2px;font-size:10.5px;font-weight:850;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--mut2)}
+.theme-switch{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:11px;
+  background:rgba(22,25,31,.07);border:1px solid rgba(255,255,255,.55)}
+.theme-switch button{border:0;background:none;font:inherit;font-size:13px;font-weight:800;
+  color:var(--mut2);padding:7px 10px;border-radius:8px;cursor:pointer;transition:background .14s ease,color .14s ease}
+.theme-switch button.active{background:rgba(255,255,255,.92);color:#16191f;
+  box-shadow:0 3px 10px rgba(22,25,31,.12),inset 0 1px 0 #fff}
+.glass-panel .header-panel-link{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px}
+.glass-panel .header-panel-link svg{width:17px;height:17px;flex:0 0 17px;color:var(--route)}
+.glass-panel .header-panel-link:hover{background:rgba(255,255,255,.65)}
+.glass-panel .glass-logout{color:#b42318}
+.glass-panel .glass-logout svg{color:#b42318}
+.glass-panel .glass-logout:hover{background:rgba(253,236,236,.8);color:#b42318}
+@media (max-width:760px){.profile-btn-wallet{display:none}.profile-btn{padding-right:7px}}
+@media (prefers-reduced-motion:reduce){
+  .header-panel.glass-panel{animation:none}
+  .profile-chevron,.profile-btn{transition:none}
+}
+@media (prefers-reduced-transparency:reduce){
+  .dash-header,.glass-btn,.header-panel.glass-panel{background:#fffdf9;backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+
+/* Dark theme for the whole dashboard, not only the header. Route
+   colors brighten so function coding stays readable on dark. */
+.dashboard-shell[data-theme="dark"]{--line:#2a303c;--ink2:#c9d1de;--mut2:#8f99ab;
+  --paper:#0f1218;--paper2:#141922;--card:#171c26;--ink:#eef1f7;--soft:#1e242f;--soft2:#28303f;
+  --route-soft:color-mix(in srgb,var(--route) 20%,#171c26);
+  background:#0f1218;color:#eef1f7;color-scheme:dark}
+.dashboard-shell[data-theme="dark"][data-route="/buyer"]{--route:#2dd4a7}
+.dashboard-shell[data-theme="dark"][data-route="/seller"],
+.dashboard-shell[data-theme="dark"][data-route="/campaign"]{--route:#fb923c}
+.dashboard-shell[data-theme="dark"][data-route="/create"]{--route:#fbbf24}
+.dashboard-shell[data-theme="dark"][data-route="/owner"]{--route:#60a5fa}
+.dashboard-shell[data-theme="dark"][data-route="/support"]{--route:#a78bfa}
+.dashboard-shell[data-theme="dark"][data-route="/agent"]{--route:#4ade80}
+.dashboard-shell[data-theme="dark"][data-route="/overlay"]{--route:#e879f9}
+.dashboard-shell[data-theme="dark"] .sidebar{background:#12161f;border-right-color:var(--line)}
+.dashboard-shell[data-theme="dark"] .sidebar .brand img,
+.dashboard-shell[data-theme="dark"] .dash-footer-brand img{filter:brightness(0) invert(1)}
+.dashboard-shell[data-theme="dark"] .side-wallet{background:#171c26}
+.dashboard-shell[data-theme="dark"] .side-group{color:#697386}
+.dashboard-shell[data-theme="dark"] .side-nav a:hover{background:#1c222d;color:#eef1f7}
+.dashboard-shell[data-theme="dark"] .sidebar .btn-disconnect{background:#171c26;color:var(--ink2)}
+.dashboard-shell[data-theme="dark"] .sidebar .btn-disconnect:hover{background:#1e242f;color:#eef1f7}
+.dashboard-shell[data-theme="dark"] .dash-header{
+  background:linear-gradient(180deg,rgba(23,28,38,.78),rgba(15,18,24,.62));
+  border-bottom-color:rgba(255,255,255,.09);
+  box-shadow:0 8px 28px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.08)}
+.dashboard-shell[data-theme="dark"] .glass-btn{background:rgba(255,255,255,.07);
+  border-color:rgba(255,255,255,.14);color:var(--ink2);
+  box-shadow:0 4px 14px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.12)}
+.dashboard-shell[data-theme="dark"] .glass-btn:hover{background:rgba(255,255,255,.13);color:#eef1f7}
+.dashboard-shell[data-theme="dark"] .net-pill{background:rgba(45,212,167,.14);color:#5eead4}
+.dashboard-shell[data-theme="dark"] .header-panel.glass-panel{
+  background:linear-gradient(160deg,rgba(34,41,54,.95),rgba(20,25,34,.91));
+  border-color:rgba(255,255,255,.14);
+  box-shadow:0 24px 56px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.14)}
+.dashboard-shell[data-theme="dark"] .glass-panel .header-panel-wallet{
+  background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1);color:var(--ink2)}
+.dashboard-shell[data-theme="dark"] .glass-divider{background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent)}
+.dashboard-shell[data-theme="dark"] .theme-switch{background:rgba(0,0,0,.32);border-color:rgba(255,255,255,.09)}
+.dashboard-shell[data-theme="dark"] .theme-switch button.active{background:rgba(255,255,255,.16);color:#eef1f7;
+  box-shadow:0 3px 10px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)}
+.dashboard-shell[data-theme="dark"] .glass-panel .header-panel-link{color:var(--ink2)}
+.dashboard-shell[data-theme="dark"] .glass-panel .header-panel-link:hover{background:rgba(255,255,255,.09);color:#eef1f7}
+.dashboard-shell[data-theme="dark"] .glass-panel .glass-logout{color:#fda4a4}
+.dashboard-shell[data-theme="dark"] .glass-panel .glass-logout svg{color:#fda4a4}
+.dashboard-shell[data-theme="dark"] .glass-panel .glass-logout:hover{background:rgba(180,35,24,.22);color:#fecaca}
+.dashboard-shell[data-theme="dark"] .dashboard-main{background-color:#0f1218}
+.dashboard-shell[data-theme="dark"] .dashboard-main .panel,
+.dashboard-shell[data-theme="dark"] .dashboard-main .stat,
+.dashboard-shell[data-theme="dark"] .show-card,
+.dashboard-shell[data-theme="dark"] .order-card,
+.dashboard-shell[data-theme="dark"] .dashboard-main .overlay-card,
+.dashboard-shell[data-theme="dark"] .dashboard-main .step,
+.dashboard-shell[data-theme="dark"] .campaign-card,
+.dashboard-shell[data-theme="dark"] .guard-card{
+  background:#171c26;border-color:var(--line);color:#eef1f7;
+  box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.dashboard-shell[data-theme="dark"] .show-card:hover,
+.dashboard-shell[data-theme="dark"] .order-card:hover{box-shadow:0 14px 30px rgba(0,0,0,.42)}
+.dashboard-shell[data-theme="dark"] .dashboard-main input,
+.dashboard-shell[data-theme="dark"] .dashboard-main select,
+.dashboard-shell[data-theme="dark"] .dashboard-main textarea,
+.dashboard-shell[data-theme="dark"] .toolbar input,
+.dashboard-shell[data-theme="dark"] .toolbar select{
+  background:#11151d;border-color:#2e3644;color:#eef1f7}
+.dashboard-shell[data-theme="dark"] .dashboard-main input::placeholder,
+.dashboard-shell[data-theme="dark"] .dashboard-main textarea::placeholder{color:#697386}
+.dashboard-shell[data-theme="dark"] .dashboard-main .variant,
+.dashboard-shell[data-theme="dark"] .wizard-steps button,
+.dashboard-shell[data-theme="dark"] .dashboard-main .tool{
+  background:#11151d;border-color:var(--line);color:var(--ink2)}
+.dashboard-shell[data-theme="dark"] .wizard-steps button span{background:#232b38;color:var(--ink2)}
+.dashboard-shell[data-theme="dark"] .wizard-steps li.active button{background:var(--route-soft);color:var(--route)}
+.dashboard-shell[data-theme="dark"] .dashboard-main .row,
+.dashboard-shell[data-theme="dark"] .dashboard-main td{border-bottom-color:#232b38}
+.dashboard-shell[data-theme="dark"] .dashboard-main tbody tr:hover{background:#1a2029}
+.dashboard-shell[data-theme="dark"] .show-progress{background:#232b38}
+.dashboard-shell[data-theme="dark"] .phase-pill{background:var(--route-soft);color:var(--route)}
+.dashboard-shell[data-theme="dark"] .phase-failed,
+.dashboard-shell[data-theme="dark"] .phase-disputed{background:rgba(180,35,24,.24);color:#fda4a4}
+.dashboard-shell[data-theme="dark"] .phase-funded,
+.dashboard-shell[data-theme="dark"] .phase-completed,
+.dashboard-shell[data-theme="dark"] .phase-resolved{background:rgba(14,124,91,.26);color:#5eead4}
+.dashboard-shell[data-theme="dark"] .card-facts span{background:#1e242f;color:var(--ink2)}
+.dashboard-shell[data-theme="dark"] .dash-footer{background:#12161f;border-top-color:var(--line)}
+.dashboard-shell[data-theme="dark"] .dash-footer-note{color:#697386;border-top-color:#232b38}
+.dashboard-shell[data-theme="dark"] .dock{background:rgba(23,28,38,.86);border-color:rgba(255,255,255,.12)}
+.dashboard-shell[data-theme="dark"] .fab-menu{background:rgba(23,28,38,.92);border-color:rgba(255,255,255,.12);
+  backdrop-filter:blur(18px) saturate(170%);-webkit-backdrop-filter:blur(18px) saturate(170%)}
+.dashboard-shell[data-theme="dark"] .auth-provider{background:#11151d;border-color:var(--line);color:#eef1f7}
+.dashboard-shell[data-theme="dark"] .dashboard-main .receipt{background:var(--route-soft);color:var(--ink2)}
+@media (prefers-reduced-transparency:reduce){
+  .dashboard-shell[data-theme="dark"] .dash-header,
+  .dashboard-shell[data-theme="dark"] .glass-btn,
+  .dashboard-shell[data-theme="dark"] .header-panel.glass-panel{background:#171c26;backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+
+.dashboard-shell[data-theme="dark"] .side-wallet-text strong{color:#eef1f7}
+.dashboard-shell[data-theme="dark"] .dashboard-main .btn-primary{color:#10131a}
