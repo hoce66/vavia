@@ -450,4 +450,4 @@ class Api(BaseHTTPRequestHandler):
         return self.send_json(404, {'error':'not found'})
 
 if __name__=='__main__':
-    init(); ThreadingHTTPServer(('127.0.0.1',int(os.environ.get('PORT','8787'))),Api).serve_forever()
+    init(); ThreadingHTTPServer((os.environ.get('HOST','0.0.0.0'),int(os.environ.get('PORT','8787'))),Api).serve_forever()
