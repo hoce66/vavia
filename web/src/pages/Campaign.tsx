@@ -57,29 +57,34 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
         {!reply && <button type="button" className="comment-reply-btn"
           onClick={() => setReplyTo(replyTo === x.id ? null : x.id)}>
           {replyTo === x.id ? 'Cancel' : `Reply${replies(x.id).length ? ` (${replies(x.id).length})` : ''}`}</button>}
-        {!reply && replies(x.id).map((r) => item(r, true))}
-        {!reply && replyTo === x.id && (
-          <form className="comment-form is-reply-form" onSubmit={(e) => { e.preventDefault(); void post(replyDraft, x.id); }}>
-            <textarea aria-label={`Reply to ${x.author_name}`} maxLength={1000} rows={2}
-              placeholder={`Reply to ${x.author_name}...`} value={replyDraft}
-              onChange={(e) => setReplyDraft(e.target.value)} />
-            <button className="btn btn-primary btn-small" disabled={busy || !replyDraft.trim()}>Post reply</button>
-          </form>)}
       </div>
     </article>
+  );
+  const thread = (x: Comment) => (
+    <div key={x.id} className="comment-thread">
+      {item(x)}
+      {replies(x.id).map((r) => item(r, true))}
+      {replyTo === x.id && (
+        <form className="comment-form is-reply-form" onSubmit={(e) => { e.preventDefault(); void post(replyDraft, x.id); }}>
+          <textarea aria-label={`Reply to ${x.author_name}`} maxLength={1000} rows={2}
+            placeholder={`Reply to ${x.author_name}...`} value={replyDraft}
+            onChange={(e) => setReplyDraft(e.target.value)} />
+          <button className="btn btn-primary btn-small" disabled={busy || !replyDraft.trim()}>Post reply</button>
+        </form>)}
+    </div>
   );
   return (
     <section className="panel comments-panel" id="campaign-comments" aria-label="Campaign comments">
       <div className="comments-head"><h3>Comments</h3><span>{comments.length}</span></div>
       <form className="comment-form" onSubmit={(e) => { e.preventDefault(); void post(draft, null); }}>
-        <textarea aria-label="Write a comment" maxLength={1000} rows={3} disabled={!wallet || busy}
+        <textarea aria-label="Write a comment" maxLength={1000} rows={2} disabled={!wallet || busy}
           placeholder={wallet ? 'Ask the creator or talk with other buyers...' : 'Connect Varial to join the conversation.'}
           value={draft} onChange={(e) => setDraft(e.target.value)} />
         <button className="btn btn-primary btn-small" disabled={busy || !draft.trim() || !wallet}>
           {wallet ? 'Post comment' : 'Connect in the join panel to comment'}</button>
       </form>
       <div className="comment-list">
-        {roots.length ? roots.map((x) => item(x))
+        {roots.length ? roots.map((x) => thread(x))
           : <p className="muted">{loaded ? 'No comments yet. Ask about sizing, delivery, or the batch.' : 'Loading comments...'}</p>}
       </div>
       <Note>Comments are public. Never post your address or phone number here.</Note>
