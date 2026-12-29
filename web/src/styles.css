@@ -376,7 +376,7 @@ main{width:100%;max-width:none;padding:0 0 0}
 .btn-white{background:#fff;color:#16191f;box-shadow:0 6px 0 rgba(22,25,31,.14);padding:15px 22px}
 .btn-white:hover{background:#fff;transform:translateY(2px);box-shadow:0 4px 0 rgba(22,25,31,.14)}
 .btn-wallet{background:linear-gradient(120deg,#f04e23,#ff8a3d 55%,#ffb020);color:#fff;padding:13px 18px}
-.hero-band{background:radial-gradient(760px 520px at 96% -8%,rgba(240,78,35,.34),rgba(255,138,61,.18) 42%,transparent 68%),radial-gradient(520px 380px at 0% 100%,rgba(255,176,32,.16),transparent 65%),linear-gradient(180deg,#fff3ea,#ffeadd);padding:clamp(40px,5.5vw,72px) 0 clamp(52px,6.5vw,84px);overflow:hidden}
+.hero-band{background:radial-gradient(620px 420px at 92% 0%,rgba(240,78,35,.16),transparent 65%),radial-gradient(520px 380px at 0% 100%,rgba(255,176,32,.16),transparent 65%),linear-gradient(180deg,#fff3ea,#ffeadd);padding:clamp(40px,5.5vw,72px) 0 clamp(52px,6.5vw,84px);overflow:hidden}
 .hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:clamp(30px,5vw,72px);align-items:center}
 .pill-eyebrow{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#c2410c;border-radius:999px;padding:8px 13px;font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;box-shadow:0 8px 22px rgba(120,60,20,.08);margin:0 0 22px}
 .pill-eyebrow i{width:8px;height:8px;border-radius:50%;background:#137547}
@@ -1634,4 +1634,13 @@ main{width:100%;max-width:none;padding:0 0 0}
   .dashboard-main .form-grid{grid-template-columns:1fr}
   .dashboard-main .form-grid>label{grid-column:1/-1}
   .dashboard-main .split>.panel>:last-child:not(.row){margin-top:12px}
+}
+
+/* Hero visual sits further right, mascot and hoodie box together so
+   the paw grip on the card edge does not change. */
+@media (min-width:1021px){
+  .hero-visual{transform:translateX(24px)}
+}
+@media (min-width:681px) and (max-width:1020px){
+  .hero-visual{transform:translateX(12px)}
 }
