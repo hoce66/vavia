@@ -1216,3 +1216,30 @@ main{width:100%;max-width:none;padding:0 0 0}
   background-size:13px 13px;
   mask-image:radial-gradient(closest-side,#000 30%,transparent 72%)}
 .journey-section>*{position:relative;z-index:1}
+
+/* Why stage must fit one viewport at every width: title and box are
+   one pinned unit, never taller than the stage that holds them. */
+.why-section{overflow:visible;transform:none}
+.why-track{height:320svh}
+.why-sticky{position:sticky;top:54px;height:calc(100svh - 54px);max-height:calc(100svh - 54px)}
+@media (max-width:900px){
+  .why-sticky{top:64px;height:calc(100svh - 64px);max-height:calc(100svh - 64px)}
+}
+@media (max-width:680px){
+  .why-track{height:300svh}
+  .why-sticky{top:56px;height:calc(100svh - 56px);max-height:calc(100svh - 56px);
+    grid-template-rows:auto minmax(0,1fr);align-content:start;gap:12px;padding:10px 0 14px}
+  .why-copy h2{font-size:1.72rem;line-height:1.08;margin:6px 0 0}
+  .why-lede{font-size:.9rem;line-height:1.45;margin-top:6px}
+  .why-main{display:flex;flex-direction:column;min-height:0}
+  .why-box,.why-box-0,.why-box-1,.why-box-2,.why-box-3{
+    height:min(384px,calc(100svh - 330px));min-height:280px}
+  .why-progress{margin-top:14px}
+}
+@media (max-width:680px){
+  .why-sticky{top:112px;height:calc(100svh - 112px);max-height:calc(100svh - 112px);
+    align-items:stretch}
+  .why-main{justify-content:flex-start}
+  .why-box,.why-box-0,.why-box-1,.why-box-2,.why-box-3{
+    height:min(384px,calc(100svh - 386px));min-height:260px}
+}

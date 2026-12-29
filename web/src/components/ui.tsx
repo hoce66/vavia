@@ -190,7 +190,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             <ul className="footer-terms" aria-label="Vavia terms">
               <li><strong>100%</strong><span>refund if missed</span></li>
               <li><strong>60 / 40</strong><span>staged release</span></li>
-              <li><strong>2.5%</strong><span>seller-paid fee</span></li>
+              <li><strong>2%</strong><span>seller-paid fee</span></li>
             </ul>
           </div>
           <nav aria-label="Product"><strong>Product</strong><a href="#/campaign">Example campaign</a><a href="#/how">Money flow</a><a href="#/create">Create a preorder</a><a href="#/overlay">Stream overlay</a></nav>

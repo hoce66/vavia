@@ -3,7 +3,7 @@ const steps = [
   ['Seller opens a preorder', 'Price, variants, soft cap, hard cap, deadline. Terms lock at the first contribution.'],
   ['Buyers chip in', 'Funds lock in the Soroban contract, not the seller account. Progress is public.'],
   ['Target missed', 'Every buyer claims back 100% of principal. Vavia fee: zero.'],
-  ['Target reached', 'Production share releases to the supplier. Fee 2.5% comes from the seller side.'],
+  ['Target reached', 'Production share releases to the supplier. Fee 2% comes from the seller side.'],
   ['Shipped and confirmed', 'Private tracking per buyer. Final release on confirmation or review expiry.'],
   ['Something wrong', 'A dispute freezes what is still locked. The named arbiter splits the remainder.'],
 ];

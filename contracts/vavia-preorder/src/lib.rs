@@ -9,7 +9,7 @@ use soroban_sdk::{
     BytesN, Env, Vec,
 };
 
-pub const FEE_BPS: u32 = 250; // 2.5 percent, successful campaigns only
+pub const FEE_BPS: u32 = 200; // 2 percent, successful campaigns only
 // Bounds keep staged release real: some funds for production,
 // at least 30 percent locked until delivery or a timeout path.
 pub const MIN_PRODUCTION_BPS: u32 = 1_000;

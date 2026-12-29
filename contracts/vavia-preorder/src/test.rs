@@ -154,12 +154,12 @@ fn successful_campaign_staged_release_fee_and_confirm_final() {
         .client
         .try_release_production(&f.buyers[0], &id)
         .is_err());
-    // total 4_000_000; fee 2.5% = 100_000; net 3_900_000;
-    // production 60% of net = 2_340_000; remaining 1_560_000.
-    assert_eq!(f.client.release_production(&f.seller, &id), 2_340_000);
-    assert_eq!(f.token.balance(&f.fee), 100_000);
-    assert_eq!(f.token.balance(&f.seller), 2_340_000);
-    assert_eq!(f.token.balance(&f.client.address), 1_560_000);
+    // total 4_000_000; fee 2% = 80_000; net 3_920_000;
+    // production 60% of net = 2_352_000; remaining 1_568_000.
+    assert_eq!(f.client.release_production(&f.seller, &id), 2_352_000);
+    assert_eq!(f.token.balance(&f.fee), 80_000);
+    assert_eq!(f.token.balance(&f.seller), 2_352_000);
+    assert_eq!(f.token.balance(&f.client.address), 1_568_000);
     assert!(f.client.try_release_production(&f.seller, &id).is_err());
     assert!(f
         .client
@@ -173,10 +173,10 @@ fn successful_campaign_staged_release_fee_and_confirm_final() {
     assert!(f.client.try_release_final(&id).is_err());
     f.client.confirm_received(&f.buyers[0], &id);
     assert!(f.client.try_confirm_received(&f.buyers[0], &id).is_err());
-    assert_eq!(f.token.balance(&f.client.address), 1_560_000);
+    assert_eq!(f.token.balance(&f.client.address), 1_568_000);
     f.client.confirm_received(&f.buyers[1], &id);
     f.client.confirm_received(&f.buyers[2], &id);
-    assert_eq!(f.token.balance(&f.seller), 2_340_000 + 1_560_000);
+    assert_eq!(f.token.balance(&f.seller), 2_352_000 + 1_568_000);
     assert_eq!(f.token.balance(&f.client.address), 0);
     let c = f.client.get_campaign(&id);
     assert_eq!(c.status, Status::Completed);
@@ -194,9 +194,9 @@ fn review_window_expiry_releases_final_without_confirms() {
     f.client.release_production(&f.seller, &id);
     f.client.mark_shipped(&f.seller, &id, &hash(&f.env, 3));
     f.env.ledger().set_timestamp(2_001 + 86_400);
-    // total 3_000_000 fee 75_000 net 2_925_000 production 1_755_000
-    // remaining 1_170_000
-    assert_eq!(f.client.release_final(&id), 1_170_000);
+    // total 3_000_000 fee 60_000 net 2_940_000 production 1_764_000
+    // remaining 1_176_000
+    assert_eq!(f.client.release_final(&id), 1_176_000);
     assert!(f.client.try_release_final(&id).is_err());
     assert_eq!(f.token.balance(&f.client.address), 0);
 }
@@ -223,20 +223,20 @@ fn dispute_freezes_remainder_arbiter_splits_buyers_claim() {
         .client
         .try_resolve_dispute(&f.arbiter, &id, &10_001)
         .is_err());
-    // remaining 1_560_000; seller 25% = 390_000; buyer pool 1_170_000,
-    // each buyer 2 of 4 units = 585_000.
+    // remaining 1_568_000; seller 25% = 392_000; buyer pool 1_176_000,
+    // each buyer 2 of 4 units = 588_000.
     let seller_before = f.token.balance(&f.seller);
-    assert_eq!(f.client.resolve_dispute(&f.arbiter, &id, &2_500), 390_000);
-    assert_eq!(f.token.balance(&f.seller), seller_before + 390_000);
-    assert_eq!(f.client.claim_dispute_share(&f.buyers[0], &id), 585_000);
+    assert_eq!(f.client.resolve_dispute(&f.arbiter, &id, &2_500), 392_000);
+    assert_eq!(f.token.balance(&f.seller), seller_before + 392_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[0], &id), 588_000);
     assert!(f
         .client
         .try_claim_dispute_share(&f.buyers[0], &id)
         .is_err());
-    assert_eq!(f.client.claim_dispute_share(&f.buyers[1], &id), 585_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[1], &id), 588_000);
     assert_eq!(f.token.balance(&f.client.address), 0);
-    assert_eq!(f.token.balance(&f.fee), 100_000);
-    assert_eq!(f.client.get_campaign(&id).fee_paid, 100_000);
+    assert_eq!(f.token.balance(&f.fee), 80_000);
+    assert_eq!(f.client.get_campaign(&id).fee_paid, 80_000);
 }
 
 #[test]
@@ -362,22 +362,22 @@ fn seller_cannot_dispute_open_and_resolve_pre_production_cuts_fee() {
     f.env.ledger().set_timestamp(2_000 + 7 * 86_400 + 1);
     assert!(f.client.try_dispute(&f.seller, &id).is_err());
     f.client.dispute(&f.buyers[0], &id);
-    // Arbiter gives the seller everything: fee 2.5% of the seller
-    // share is still cut, seller nets 97.5% of the 3_000_000 raise.
+    // Arbiter gives the seller everything: fee 2% of the seller
+    // share is still cut, seller nets 98% of the 3_000_000 raise.
     assert_eq!(
         f.client.resolve_dispute(&f.arbiter, &id, &10_000),
-        2_925_000
+        2_940_000
     );
-    assert_eq!(f.token.balance(&f.seller), 2_925_000);
-    assert_eq!(f.token.balance(&f.fee), 75_000);
+    assert_eq!(f.token.balance(&f.seller), 2_940_000);
+    assert_eq!(f.token.balance(&f.fee), 60_000);
     let c = f.client.get_campaign(&id);
-    assert_eq!(c.fee_paid, 75_000);
-    assert_eq!(c.dispute_seller_paid, 2_925_000);
+    assert_eq!(c.fee_paid, 60_000);
+    assert_eq!(c.dispute_seller_paid, 2_940_000);
     assert_eq!(c.dispute_buyer_pool, 0);
     assert_eq!(f.client.claim_dispute_share(&f.buyers[0], &id), 0);
     assert_eq!(f.token.balance(&f.client.address), 0);
 
-    // Partial split: seller gross 50% of 3_000_000, fee 2.5% of that
+    // Partial split: seller gross 50% of 3_000_000, fee 2% of that
     let g = setup();
     let id = create(&g);
     for b in &g.buyers {
@@ -385,8 +385,8 @@ fn seller_cannot_dispute_open_and_resolve_pre_production_cuts_fee() {
     }
     g.env.ledger().set_timestamp(2_000 + 7 * 86_400 + 1);
     g.client.dispute(&g.buyers[1], &id);
-    assert_eq!(g.client.resolve_dispute(&g.arbiter, &id, &5_000), 1_462_500);
-    assert_eq!(g.token.balance(&g.fee), 37_500);
+    assert_eq!(g.client.resolve_dispute(&g.arbiter, &id, &5_000), 1_470_000);
+    assert_eq!(g.token.balance(&g.fee), 30_000);
     for b in &g.buyers {
         assert_eq!(g.client.claim_dispute_share(b, &id), 500_000);
     }
@@ -430,26 +430,26 @@ fn ship_deadline_timeout_returns_remainder_pro_rata() {
     f.client.contribute(&f.buyers[1], &id, &0, &1);
     f.client.contribute(&f.buyers[2], &id, &0, &1);
     f.env.ledger().set_timestamp(2_001);
-    assert_eq!(f.client.release_production(&f.seller, &id), 2_340_000);
+    assert_eq!(f.client.release_production(&f.seller, &id), 2_352_000);
     assert!(f.client.try_finalize_ship_timeout(&id).is_err());
     f.env.ledger().set_timestamp(2_001 + 604_800 + 1);
     assert!(f
         .client
         .try_mark_shipped(&f.seller, &id, &hash(&f.env, 5))
         .is_err());
-    assert_eq!(f.client.finalize_ship_timeout(&id), 1_560_000);
+    assert_eq!(f.client.finalize_ship_timeout(&id), 1_568_000);
     assert!(f.client.try_finalize_ship_timeout(&id).is_err());
     assert!(f.client.try_dispute(&f.seller, &id).is_err());
-    assert_eq!(f.client.claim_dispute_share(&f.buyers[0], &id), 780_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[0], &id), 784_000);
     assert!(f
         .client
         .try_claim_dispute_share(&f.buyers[0], &id)
         .is_err());
-    assert_eq!(f.client.claim_dispute_share(&f.buyers[1], &id), 390_000);
-    assert_eq!(f.client.claim_dispute_share(&f.buyers[2], &id), 390_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[1], &id), 392_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[2], &id), 392_000);
     assert_eq!(f.token.balance(&f.client.address), 0);
-    assert_eq!(f.token.balance(&f.seller), 2_340_000);
-    assert_eq!(f.token.balance(&f.fee), 100_000);
+    assert_eq!(f.token.balance(&f.seller), 2_352_000);
+    assert_eq!(f.token.balance(&f.fee), 80_000);
 }
 
 #[test]
@@ -464,12 +464,12 @@ fn seller_dispute_after_production_and_arbiter_timeout() {
     f.client.dispute(&f.seller, &id);
     assert!(f.client.try_finalize_dispute_timeout(&id).is_err());
     f.env.ledger().set_timestamp(2_001 + 30 * 86_400);
-    assert_eq!(f.client.finalize_dispute_timeout(&id), 1_170_000);
+    assert_eq!(f.client.finalize_dispute_timeout(&id), 1_176_000);
     for b in &f.buyers {
-        assert_eq!(f.client.claim_dispute_share(b, &id), 390_000);
+        assert_eq!(f.client.claim_dispute_share(b, &id), 392_000);
     }
     assert_eq!(f.token.balance(&f.client.address), 0);
-    assert_eq!(f.token.balance(&f.fee), 75_000);
+    assert_eq!(f.token.balance(&f.fee), 60_000);
 }
 
 #[test]
@@ -482,7 +482,7 @@ fn buyer_dispute_open_waits_for_production_release_window() {
     }
     f.env.ledger().set_timestamp(2_000 + 7 * day);
     assert!(f.client.try_dispute(&f.buyers[0], &id).is_err());
-    assert_eq!(f.client.release_production(&f.seller, &id), 1_755_000);
+    assert_eq!(f.client.release_production(&f.seller, &id), 1_764_000);
     f.client.dispute(&f.buyers[0], &id);
     assert_eq!(f.client.get_campaign(&id).status, Status::Disputed);
 
@@ -576,12 +576,12 @@ fn variants_soft_cap_units_and_raise_supplier_survey_update_export() {
     assert!(f.client.try_contribute(&f.buyers[0], &id, &2, &2).is_err());
 
     f.env.ledger().set_timestamp(2_001);
-    // total 5_500_000 fee 137_500 net 5_362_500 production 60% of
-    // net 3_217_500 to the supplier, remaining 2_145_000.
-    assert_eq!(f.client.release_production(&f.seller, &id), 3_217_500);
-    assert_eq!(f.token.balance(&f.supplier), 3_217_500);
+    // total 5_500_000 fee 110_000 net 5_392_000 production 60% of
+    // net 3_234_000 to the supplier, remaining 2_156_000.
+    assert_eq!(f.client.release_production(&f.seller, &id), 3_234_000);
+    assert_eq!(f.token.balance(&f.supplier), 3_234_000);
     assert_eq!(f.token.balance(&f.seller), 0);
-    assert_eq!(f.token.balance(&f.fee), 137_500);
+    assert_eq!(f.token.balance(&f.fee), 110_000);
     f.client.submit_survey(&f.buyers[0], &id, &hash(&f.env, 7));
     let contrib = f.client.get_contribution(&id, &f.buyers[0]);
     assert_eq!(contrib.survey_hash, Some(hash(&f.env, 7)));
@@ -615,7 +615,7 @@ fn variants_soft_cap_units_and_raise_supplier_survey_update_export() {
     for b in &f.buyers {
         f.client.confirm_received(b, &id);
     }
-    assert_eq!(f.token.balance(&f.seller), 2_145_000);
+    assert_eq!(f.token.balance(&f.seller), 2_156_000);
     assert_eq!(f.token.balance(&f.client.address), 0);
     assert_eq!(f.client.get_campaign(&id).status, Status::Completed);
 }

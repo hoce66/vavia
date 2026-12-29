@@ -14,7 +14,7 @@ buyers for anyone. Sellers bring their own people through their campaign
 link. It is not a token presale either; the products are things like hoodies,
 books, vinyl, class kits, and harvest boxes.
 
-Our fee is 2.5 percent of a successful campaign, taken from the seller side.
+Our fee is 2 percent of a successful campaign, taken from the seller side.
 Buyers pay the listed price and nothing on top.
 
 ## How a campaign runs
@@ -28,7 +28,7 @@ Buyers pay the listed price and nothing on top.
    Anyone can cancel for a full refund while the soft cap is still unmet.
 3. Deadline passes. Below target, refunds open. At target, production
    release pays the supplier (or seller) their share of the net, plus our
-   2.5 percent. The rest stays locked.
+   2 percent. The rest stays locked.
 4. The seller posts production updates and private tracking per buyer.
    Buyers confirm receipt, or the remainder releases when the review
    window expires.

@@ -20,7 +20,7 @@ channels. Once production money is released, the contract cannot
 pull it back.
 
 **What does it cost?**
-2.5% of a successful campaign, paid by the seller side. Failed
+2% of a successful campaign, paid by the seller side. Failed
 campaigns have zero fee and full principal refunds.
 
 **Who sees my address?**

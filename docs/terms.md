@@ -17,7 +17,7 @@ social channels. A campaign page on Vavia is not an endorsement.
 2. If the soft cap fails, buyers claim back 100% of principal and
    Vavia charges no fee. Each buyer signs their own claim and pays
    its small network fee.
-3. If the soft cap succeeds, Vavia charges 2.5% of the campaign,
+3. If the soft cap succeeds, Vavia charges 2% of the campaign,
    paid by the seller side. Production funds release first; the
    remainder releases after buyer confirmation or review expiry.
 4. Delivery cost is outside the contract or included in the seller

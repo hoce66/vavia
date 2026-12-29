@@ -57,7 +57,7 @@ export const useStore = () => {
   if (!s) throw new Error('store missing');
   return s;
 };
-export const feeOf = (raised: number) => Math.round(raised * 0.025);
+export const feeOf = (raised: number) => Math.round(raised * 0.02);
 export const productionOf = (raised: number) => Math.round((raised - feeOf(raised)) * 0.6);
 export const fmt = (n: number) => n.toLocaleString('en-US');
 

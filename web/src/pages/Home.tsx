@@ -258,6 +258,7 @@ function CartoonAvatar({ bg, hair }: { bg: string; hair: string }) {
 
 const qna = [
   ['Can buyers choose variants?', 'Yes. Campaigns can offer sizes, colours, or editions, each with its own stock limit.'],
+  ['What does Vavia charge?', '2% of a successful campaign, paid by the seller. If the minimum fails, the fee is zero and buyers are refunded in full.'],
   ['Can the seller change the terms later?', 'Price, targets, deadline, fee, and destination wallets lock before the first buyer joins.'],
   ['How does tracking work?', 'The seller enters the carrier, tracking number, and optional tracking link. Each buyer sees only their own details.'],
   ['What if delivery is disputed?', 'The remaining locked funds can go to the campaign arbiter, who decides how that remainder is split.'],
@@ -268,7 +269,7 @@ const qna = [
 export default function Home() {
   const wallet = useWallet();
   useEffect(() => {
-    const els = Array.from(document.querySelectorAll<HTMLElement>('.home-parity .home-section, .home-parity .journey-card, .home-parity .rule-card, .home-parity .qna-item'));
+    const els = Array.from(document.querySelectorAll<HTMLElement>('.home-parity .home-section:not(.why-section), .home-parity .journey-card, .home-parity .rule-card, .home-parity .qna-item'));
     els.forEach((el, i) => { el.classList.add('reveal'); el.style.transitionDelay = `${Math.min(i % 4, 3) * 70}ms`; });
     if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       els.forEach((el) => el.classList.add('in'));
@@ -308,7 +309,7 @@ export default function Home() {
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
             <div className="sticker-stat s-refund"><strong>100%</strong><span>back if the minimum fails</span></div>
             <div className="sticker-stat s-split"><strong>60 / 40</strong><span>production first, delivery last</span></div>
-            <div className="sticker-stat s-fee"><strong>2.5%</strong><span>seller-paid success fee</span></div>
+            <div className="sticker-stat s-fee"><strong>2%</strong><span>seller-paid success fee</span></div>
           </div>
         </div>
         <div className="hero-visual"><HoodieCard compact peek example /></div>

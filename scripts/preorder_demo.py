@@ -372,8 +372,8 @@ def main():
     fee_delta = bal(fee.public_key) - fee_before2
     supplier_delta = bal(supplier.public_key) - supplier_before2
     contract_after_prod = bal(cid)
-    assert prod["result_stroops"] == 3_217_500
-    assert supplier_delta == 3_217_500
+    assert prod["result_stroops"] == 3_234_000
+    assert supplier_delta == 3_234_000
     # Private surveys: payloads with salt stay in this process,
     # only salted hashes go on-chain. Evidence records hashes only.
     surveys = []
@@ -453,19 +453,19 @@ def main():
         "contract_balance_final_stroops": bal(cid),
         "expected": {"total_units": 4,
                      "total_raised_stroops": 5_500_000,
-                     "fee_stroops": 137_500,
-                     "production_stroops": 3_217_500,
+                     "fee_stroops": 110_000,
+                     "production_stroops": 3_234_000,
                      "production_payee": "supplier",
-                     "remaining_after_production_stroops": 2_145_000,
-                     "final_stroops": 2_145_000,
+                     "remaining_after_production_stroops": 2_156_000,
+                     "final_stroops": 2_156_000,
                      "variant_totals": [2, 1, 1]},
     }
     assert status2["status"] == "Completed"
-    assert fee_delta == 137_500
-    assert contract_after_prod == 2_145_000
-    assert status2["fee_paid_stroops"] == 137_500
-    assert status2["production_paid_stroops"] == 3_217_500
-    assert status2["final_paid_stroops"] == 2_145_000
+    assert fee_delta == 110_000
+    assert contract_after_prod == 2_156_000
+    assert status2["fee_paid_stroops"] == 110_000
+    assert status2["production_paid_stroops"] == 3_234_000
+    assert status2["final_paid_stroops"] == 2_156_000
     assert bal(cid) == 0
     print("successful campaign completed, contract empty")
 
@@ -585,7 +585,7 @@ def main():
             "cancel before first contribution + create validation",
             "terms immutable + contribution record",
             "create bounds production 1000-7000 bps, review 1-14 days, ship 1-45 days, deadline max 45 days",
-            "seller cannot dispute Open; pre-production resolve cuts 2.5 percent fee from seller share",
+            "seller cannot dispute Open; pre-production resolve cuts 2 percent fee from seller share",
             "production release window 7 days; arbiter timeout 30 days returns remainder to buyers, late resolve rejected",
             "ship deadline timeout returns remainder pro-rata",
             "seller dispute after production; arbiter timeout returns remainder",

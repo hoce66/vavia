@@ -613,7 +613,7 @@ def op_resolve(signer, campaign_id, seller_bps, cid=None):
                 "arbiter": signer.public_key,
                 "seller_bps": seller_bps,
                 "seller_amount_stroops": value,
-                "seller_amount_note": "net of the 2.5 percent fee when "
+                "seller_amount_note": "net of the 2 percent fee when "
                 "the dispute resolved before production release"})
     return out
 
@@ -823,7 +823,7 @@ def op_receipt(campaign_id, buyer, source=None, cid=None):
             "soft_cap_units": campaign["min_units"],
             "soft_cap_raised_stroops": campaign["min_raised_stroops"],
             "deadline": campaign["deadline"],
-            "fee": "2.5 percent of a successful campaign, paid by "
+            "fee": "2 percent of a successful campaign, paid by "
                    "the seller side; zero fee and 100 percent "
                    "refund if the soft cap is missed",
             "production_bps_of_net": campaign["production_bps"],
@@ -1160,7 +1160,7 @@ TOOLS = [
          "campaign_id": {"type": "integer"}},
          "required": ["campaign_id"]}},
     {"name": "vavia_preorder_release_production",
-     "description": "Seller releases production funds after the deadline with the minimum met: 2.5 percent fee to the fee recipient, production share of the net to the seller, remainder stays locked.",
+     "description": "Seller releases production funds after the deadline with the minimum met: 2 percent fee to the fee recipient, production share of the net to the seller, remainder stays locked.",
      "inputSchema": {"type": "object", "properties": {
          "campaign_id": {"type": "integer"}},
          "required": ["campaign_id"]}},
@@ -1188,7 +1188,7 @@ TOOLS = [
                   "default": "buyer"}},
          "required": ["campaign_id"]}},
     {"name": "vavia_preorder_resolve",
-     "description": "Arbiter splits the frozen remainder: seller_bps is the seller share (the 2.5 percent fee is cut from it if production never released), the rest is a buyer pool claimed pro-rata. Signs with the configured arbiter key file.",
+     "description": "Arbiter splits the frozen remainder: seller_bps is the seller share (the 2 percent fee is cut from it if production never released), the rest is a buyer pool claimed pro-rata. Signs with the configured arbiter key file.",
      "inputSchema": {"type": "object", "properties": {
          "campaign_id": {"type": "integer"},
          "seller_bps": {"type": "integer"}},
