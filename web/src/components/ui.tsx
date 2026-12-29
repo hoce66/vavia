@@ -69,7 +69,7 @@ export function WalletButton() {
 }
 
 export const socialProviders = [
-  ['google', 'Google', 'G'], ['x', 'X / Twitter', 'X'], ['discord', 'Discord', 'D'],
+  ['google', 'Google', 'G'], ['x', 'X / Twitter', 'X'], ['youtube', 'YouTube', 'Y'], ['discord', 'Discord', 'D'],
 ] as const;
 export function AuthPanel({ compact = false }: { compact?: boolean }) {
   const wallet = useWallet();
@@ -93,7 +93,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
           }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening…' : label}</button>
         ))}
       </div>
-      <p className="muted small auth-note">Identity only, never funds. Social linking opens with the hosted backend.</p>
+      <p className="muted small auth-note">Identity only, never funds. X and YouTube can verify creator identity.</p>
     </div>
   );
 }

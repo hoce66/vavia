@@ -1,0 +1,22 @@
+project_id = "vavia"
+
+[api]
+enabled = true
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[auth]
+enabled = true
+site_url = "https://hoce66.github.io/vavia"
+additional_redirect_urls = [
+  "https://hoce66.github.io/vavia",
+  "http://127.0.0.1:5173",
+  "http://localhost:5173",
+]
+
+# Wallet challenge/login and OAuth callbacks cannot send a Supabase Auth JWT.
+# The function verifies Freighter SEP-53 signatures, HMAC wallet sessions,
+# and one-time OAuth state itself.
+[functions.vavia-api]
+verify_jwt = false

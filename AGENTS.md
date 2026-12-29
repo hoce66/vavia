@@ -2,7 +2,7 @@
 
 Group preorder escrow on Stellar. Buyers fund a real product together;
 money locks in the `vavia-preorder` Soroban contract, refunds in full if
-the target fails, and releases in stages if it succeeds. Fee is 2.5
+the target fails, and releases in stages if it succeeds. Fee is 2
 percent of successful campaigns, paid by the seller. Not a marketplace,
 not a token presale.
 
