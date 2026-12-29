@@ -273,19 +273,11 @@ const exampleCampaign: Campaign = {
 export function HoodieCard({ compact = false, peek = false, example = false }: { compact?: boolean; peek?: boolean; example?: boolean }) {
   const { c: liveCampaign, backendStatus } = useStore();
   const c = example ? exampleCampaign : liveCampaign;
-  const [tilt, setTilt] = useState('');
   const [color, setColor] = useState(0);
   const colors = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
   return (
-    <article className={`hoodie-card ${compact ? 'compact' : ''} ${example ? 'example-card' : ''}`}
-      onMouseMove={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        const x = ((e.clientX - r.left) / r.width - 0.5) * 8;
-        const y = ((e.clientY - r.top) / r.height - 0.5) * -8;
-        setTilt(`perspective(900px) rotateX(${y}deg) rotateY(${x}deg)`);
-      }}
-      onMouseLeave={() => setTilt('')}>
-      <div className="hoodie-visual" style={{ transform: tilt }}>
+    <article className={`hoodie-card ${compact ? 'compact' : ''} ${example ? 'example-card' : ''}`}>
+      <div className="hoodie-visual">
         <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
         <span className="chip chip-live">{example ? 'Example · demo' : c ? 'Live campaign' : 'Backend not hosted'}</span>
         {c && (

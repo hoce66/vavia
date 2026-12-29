@@ -855,3 +855,48 @@ main{width:100%;max-width:none;padding:0 0 0}
   .why-face{padding:26px 22px}
 }
 @media (prefers-reduced-motion:reduce){.why-box{transition:none}}
+
+/* Hero box: bigger, level with the copy column, mascot gripping its edge.
+   No mouse tilt on the clothing card, it covered the mascot. */
+.hero-grid{align-items:center}
+.hero-visual{padding-right:158px!important;display:flex;align-items:center}
+.hero-visual .hoodie-card{width:min(520px,100%);max-width:520px;margin-left:auto}
+.hoodie-card.example-card .hoodie-visual{aspect-ratio:4/4.85}
+.peek-mascot{right:-152px!important;top:96px!important;width:190px!important;z-index:5}
+@media (min-width:681px) and (max-width:1020px){
+  .hero-visual{padding-right:124px!important}
+  .hero-visual .hoodie-card{width:min(440px,100%)}
+  .peek-mascot{right:-118px!important;top:76px!important;width:148px!important}
+}
+@media (max-width:899px){
+  .hero-visual{padding-right:0!important;justify-content:center}
+  .hero-visual .hoodie-card{width:min(460px,100%);margin-inline:auto}
+}
+@media (max-width:680px){
+  .peek-mascot{display:none!important}
+  .hero-visual .hoodie-card{width:min(420px,100%)}
+  .hoodie-card.example-card .hoodie-visual{aspect-ratio:4/4.55}
+}
+
+/* Hero box level with copy; mascot lower so it never covers the price.
+   Why runway trimmed again, less empty space below the box. */
+@media (min-width:1021px){
+  .hero-grid{grid-template-columns:1fr 1.06fr;gap:clamp(24px,3.5vw,52px)}
+  .hero-visual{padding-right:138px!important}
+  .hero-visual .hoodie-card{width:100%;max-width:560px}
+  .peek-mascot{right:-140px!important;top:168px!important;width:190px!important}
+}
+@media (min-width:681px) and (max-width:1020px){
+  .peek-mascot{top:150px!important}
+}
+.why-section{padding:38px 0 26px}
+.why-track{height:112vh}
+@media (max-width:900px){.why-track{height:128vh}}
+@media (max-width:680px){.why-section{padding:34px 0 22px}.why-track{height:148vh}}
+
+/* Why opening: the sticky stage fills the viewport and centres the box,
+   so rule 1 does not sit over a vast white void. Rule 4 unchanged. */
+.why-sticky{min-height:calc(100svh - 104px);display:flex;flex-direction:column;justify-content:center}
+.why-progress{flex:none}
+@media (max-width:900px){.why-sticky{min-height:calc(100svh - 92px)}}
+@media (prefers-reduced-motion:reduce){.why-sticky{min-height:0}}
