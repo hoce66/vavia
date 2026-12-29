@@ -135,9 +135,15 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
 }
 
 export const currentWallet = () => walletCache;
-export function DisconnectButton() {
+export function DisconnectButton({ compact = false }: { compact?: boolean }) {
   const { say, setBackendToken } = useStore();
-  return <button className="btn btn-disconnect" onClick={() => { setWalletGlobal(null); setBackendToken(''); say('Disconnected. Back to the public homepage.'); go('/'); }}>Disconnect</button>;
+  const logout = () => { setWalletGlobal(null); setBackendToken(''); say('Logged out. Back to the public homepage.'); go('/'); };
+  if (compact) return (
+    <button type="button" className="header-icon-btn header-logout" aria-label="Log out" title="Log out" onClick={logout}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" /></svg>
+    </button>
+  );
+  return <button className="btn btn-disconnect" onClick={logout}>Log out</button>;
 }
 
 export function Guard({ title, hint, requireOwner = false, children }: { title: string; hint?: string; requireOwner?: boolean; children: ReactNode }) {
@@ -200,6 +206,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
   const { toast, roles } = useStore();
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [headerPanel, setHeaderPanel] = useState<'profile' | 'settings' | null>(null);
   const dashboard = Boolean(wallet) && route !== '/';
   if (dashboard) {
     return (
@@ -225,6 +232,31 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             <div className="dash-header-right">
               <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Testnet</span>
               <span className="dash-wallet">{wallet ? shortAddress(wallet.address) : ''}</span>
+              <button type="button" className="header-icon-btn" aria-label="Profile" title="Profile" aria-expanded={headerPanel === 'profile'}
+                onClick={() => setHeaderPanel(headerPanel === 'profile' ? null : 'profile')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6" /><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8" /></svg>
+              </button>
+              <button type="button" className="header-icon-btn" aria-label="Settings" title="Settings" aria-expanded={headerPanel === 'settings'}
+                onClick={() => setHeaderPanel(headerPanel === 'settings' ? null : 'settings')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" /></svg>
+              </button>
+              <DisconnectButton compact />
+              {headerPanel && (
+                <div className="header-panel" role="dialog" aria-label={headerPanel === 'profile' ? 'Profile' : 'Settings'}>
+                  {headerPanel === 'profile' ? (<>
+                    <strong>Profile</strong>
+                    <p className="header-panel-wallet">{wallet?.address}</p>
+                    <p className="muted small">{roles.length ? `Roles: ${[...new Set(roles.map((r) => r.role))].join(', ')}` : 'Buyer and seller by activity. No special role.'}</p>
+                    <button type="button" className="btn" onClick={() => { setHeaderPanel(null); go('/support'); }}>Linked identity</button>
+                  </>) : (<>
+                    <strong>Settings</strong>
+                    <button type="button" className="header-panel-link" onClick={() => { setHeaderPanel(null); go('/support'); }}>Identity and notifications</button>
+                    <button type="button" className="header-panel-link" onClick={() => { setHeaderPanel(null); go('/overlay'); }}>Stream overlay</button>
+                    <button type="button" className="header-panel-link" onClick={() => { setHeaderPanel(null); go('/how'); }}>How Vavia works</button>
+                    <p className="muted small">Network: Stellar Testnet. Wallet signs every money action.</p>
+                  </>)}
+                </div>
+              )}
             </div>
           </header>
           <main>{children}</main><DashFooter /></div>
