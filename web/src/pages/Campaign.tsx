@@ -24,6 +24,14 @@ export default function Campaign() {
         <div className="panel">
           <h3>{c.title}</h3>
           <p className="muted">{c.description}</p>
+          <div className="identity-proof" aria-label="Creator identity verification">
+            {c.identityVerified ? <span className="verified-badge">✓ Verified identity</span> : <span className="unverified-badge">Identity not verified yet</span>}
+            {c.sellerIdentities.map((id) => <span className="official-handle" key={id.provider}>{id.provider === 'x' ? 'X' : id.provider[0].toUpperCase() + id.provider.slice(1)}: <strong>@{id.handle.replace(/^@/, '')}</strong></span>)}
+            <span className={c.officialLinkStatus === 'confirmed' ? 'link-confirmed' : 'link-pending'}>
+              {c.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in official bio/post' : c.officialLinkStatus === 'pending' ? 'Official bio/post link awaiting confirmation' : 'Official bio/post link not confirmed'}
+            </span>
+            {c.officialLinkUrl && <a href={c.officialLinkUrl} target="_blank" rel="noreferrer">Open official bio/post</a>}
+          </div>
           <p className="muted"><strong>Know your creator first.</strong> Vavia provides the contract and tools. It does not run this campaign or guarantee the creator, product, quality, production, shipping, or promises made outside Vavia. Join only if you trust the creator, know them beyond this page, or have checked their public track record. Once production money is released, it cannot be pulled back.</p>
           {wallet && v ? (<>
             <div className="variant-list">

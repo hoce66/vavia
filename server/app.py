@@ -59,7 +59,7 @@ def init():
         extra={
           'soft_units':'int','soft_funds_stroops':'int','hard_units':'int','hard_funds_stroops':'int',
           'deadline':'int','ships_by':'text','phase':'text','variants_json':'text',
-          'fee_paid_stroops':'int','production_paid_stroops':'int','final_paid_stroops':'int','refunded_stroops':'int','review_days':'int'
+          'fee_paid_stroops':'int','production_paid_stroops':'int','final_paid_stroops':'int','refunded_stroops':'int','review_days':'int','official_link_url':'text','official_link_status':'text','official_link_checked_at':'int'
         }
         for name,typ in extra.items():
             if name not in cols: c.execute(f'alter table campaigns add column {name} {typ}')
@@ -88,6 +88,7 @@ def campaign_public(c,row):
     agg=c.execute('select coalesce(sum(qty),0) units,count(distinct buyer) buyers,coalesce(sum(amount_stroops),0) raised from orders where campaign_id=?',(row['campaign_id'],)).fetchone()
     try: variants=json.loads(row['variants_json'] or '[]')
     except Exception: variants=[]
+    identities=[dict(r) for r in c.execute('select provider,handle,display_name,avatar_url,linked_at from identities where address=? order by provider',(row['seller'],))]
     return {
       'campaign_id':row['campaign_id'],'seller':row['seller'],'supplier':row['supplier'],'arbiter':row['arbiter'],
       'title':row['title'],'description':row['description'],'image_url':row['image_url'],'terms_hash':row['terms_hash'],
@@ -96,7 +97,7 @@ def campaign_public(c,row):
       'phase':row['phase'] or 'open','variants':variants,'units':agg['units'],'buyers':agg['buyers'],
       'raised_stroops':agg['raised'],'fee_paid_stroops':row['fee_paid_stroops'] or 0,
       'production_paid_stroops':row['production_paid_stroops'] or 0,'final_paid_stroops':row['final_paid_stroops'] or 0,
-      'refunded_stroops':row['refunded_stroops'] or 0,'source':'backend-database'
+      'refunded_stroops':row['refunded_stroops'] or 0,'seller_identities':identities,'identity_verified':bool(identities),'official_link_url':row['official_link_url'],'official_link_status':row['official_link_status'] or 'not_submitted','official_link_checked_at':row['official_link_checked_at'],'source':'backend-database'
     }
 
 def enc(plain: bytes):
@@ -328,8 +329,8 @@ class Api(BaseHTTPRequestHandler):
                     if addr:
                         try: Keypair.from_public_key(addr)
                         except Exception: return self.send_json(400, {'error':'invalid Stellar address'})
-                c.execute('''insert or replace into campaigns(campaign_id,seller,supplier,arbiter,title,description,image_url,terms_hash,soft_units,soft_funds_stroops,hard_units,hard_funds_stroops,deadline,ships_by,phase,variants_json,fee_paid_stroops,production_paid_stroops,final_paid_stroops,refunded_stroops,review_days) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
-                  (data['campaign_id'],me,data.get('supplier'),data['arbiter'],data['title'],data.get('description',''),data.get('image_url'),data['terms_hash'],data.get('soft_units'),data.get('soft_funds_stroops'),data.get('hard_units'),data.get('hard_funds_stroops'),data.get('deadline'),data.get('ships_by'),data.get('phase','open'),json.dumps(data.get('variants',[])),data.get('fee_paid_stroops',0),data.get('production_paid_stroops',0),data.get('final_paid_stroops',0),data.get('refunded_stroops',0),data.get('review_days',7)))
+                c.execute('''insert or replace into campaigns(campaign_id,seller,supplier,arbiter,title,description,image_url,terms_hash,soft_units,soft_funds_stroops,hard_units,hard_funds_stroops,deadline,ships_by,phase,variants_json,fee_paid_stroops,production_paid_stroops,final_paid_stroops,refunded_stroops,review_days,official_link_url,official_link_status,official_link_checked_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                  (data['campaign_id'],me,data.get('supplier'),data['arbiter'],data['title'],data.get('description',''),data.get('image_url'),data['terms_hash'],data.get('soft_units'),data.get('soft_funds_stroops'),data.get('hard_units'),data.get('hard_funds_stroops'),data.get('deadline'),data.get('ships_by'),data.get('phase','open'),json.dumps(data.get('variants',[])),data.get('fee_paid_stroops',0),data.get('production_paid_stroops',0),data.get('final_paid_stroops',0),data.get('refunded_stroops',0),data.get('review_days',7),data.get('official_link_url'),('pending' if data.get('official_link_url') else 'not_submitted'),None))
                 for addr,role in [(me,'seller'),(data.get('supplier'),'supplier'),(data['arbiter'],'arbiter')]:
                     if addr: c.execute('insert or ignore into memberships values(?,?,?)',(addr,role,data['campaign_id']))
                 return self.send_json(201, {'campaign_id':data['campaign_id'],'source':'backend-database'})

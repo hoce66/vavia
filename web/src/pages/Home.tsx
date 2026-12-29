@@ -11,7 +11,8 @@ const simColours = [
   ['Stone', '#9aa0a3'],
   ['Ink Black', '#191b1e'],
 ] as const;
-const simSizes = ['S', 'M', 'L', 'XL', '2XL'] as const;
+const simSizes = [['S', 40], ['M', 42], ['L', 44], ['XL', 46], ['2XL', 48]] as const;
+const simZones = [['Local', 3], ['Regional', 5], ['International', 9]] as const;
 const simPrints = [
   ['Screen print', '2 colours'],
   ['Digital print', 'full colour'],
@@ -23,10 +24,14 @@ function Simulator() {
   const [colour, setColour] = useState<string>(simColours[0][0]);
   const [size, setSize] = useState<string>('L');
   const [printFinish, setPrintFinish] = useState<string>(simPrints[1][0]);
-  const price = 42;
+  const [shippingOn, setShippingOn] = useState(true);
+  const [zone, setZone] = useState<string>(simZones[1][0]);
+  const price = simSizes.find(([s]) => s === size)?.[1] ?? 42;
   const minimum = 120;
   const maximum = 180;
-  const raised = units * price;
+  const shipping = shippingOn ? (simZones.find(([z]) => z === zone)?.[1] ?? 0) : 0;
+  const unitTotal = price + shipping;
+  const raised = units * unitTotal;
   const reached = units >= minimum;
   const fee = reached ? feeOf(raised) : 0;
   const production = reached ? productionOf(raised) : 0;
@@ -54,7 +59,7 @@ function Simulator() {
         <div className="sim-copy">
           <p className="plain-eyebrow"><span>02</span> Try it · No wallet needed</p>
           <h2>Drag the target.<br />See every ending.</h2>
-          <p>One hoodie is <strong>42 XLM</strong>. The batch needs <strong>120 units</strong> to exist and stops at <strong>180</strong>. Move the count and watch where the money goes.</p>
+          <p>Size {size} is <strong>{price} XLM</strong>, larger sizes cost a little more. The batch needs <strong>120 units</strong> to exist and stops at <strong>180</strong>. Move the count and watch where the money goes.</p>
           <div className="sim-legend">
             <span><i className="legend-steel" />Below 120, everyone refunded</span>
             <span><i className="legend-green" />120 and up, release in stages</span>
@@ -68,7 +73,7 @@ function Simulator() {
           </div>
           <div className="sim-panel-head">
             <div><span>Outcome simulator</span><strong>Orbit Hoodie, Batch 01</strong></div>
-            <span className="unit-chip">42 XLM / unit</span>
+            <span className="unit-chip">{unitTotal} XLM / unit locked</span>
           </div>
           <div className="sim-variants">
             <div className="variant-block">
@@ -84,9 +89,9 @@ function Simulator() {
             <div className="variant-block">
               <span className="variant-label">Size <strong>{size}</strong></span>
               <div className="chip-row" role="group" aria-label="Hoodie size">
-                {simSizes.map((s) => (
+                {simSizes.map(([s, sizePrice]) => (
                   <button key={s} type="button" aria-pressed={size === s}
-                    className={size === s ? 'selected' : ''} onClick={() => setSize(s)}>{s}</button>
+                    className={size === s ? 'selected' : ''} onClick={() => setSize(s)}>{s}<small>{sizePrice} XLM</small></button>
                 ))}
               </div>
             </div>
@@ -101,8 +106,17 @@ function Simulator() {
                 ))}
               </div>
             </div>
+          <div className="variant-block variant-print">
+              <span className="variant-label">Shipping <strong>{shippingOn ? zone : 'Off'}</strong></span>
+              <div className="chip-row shipping-row" role="group" aria-label="Shipping zone">
+                <button type="button" aria-pressed={!shippingOn} className={!shippingOn ? 'selected' : ''} onClick={() => setShippingOn(false)}>Off<small>pickup / included</small></button>
+                {simZones.map(([z, zPrice]) => (
+                  <button key={z} type="button" aria-pressed={shippingOn && zone === z} className={shippingOn && zone === z ? 'selected' : ''} onClick={() => { setShippingOn(true); setZone(z); }}>{z}<small>+{zPrice} XLM</small></button>
+                ))}
+              </div>
+            </div>
           </div>
-          <p className="variant-summary">Your pick: <strong>{colour} · {size} · {printFinish}</strong><span>Same 42 XLM, every variant.</span></p>
+          <p className="variant-summary">Your pick: <strong>{colour} · {size} · {printFinish}</strong><span>{price} XLM product{shippingOn ? ` + ${shipping} XLM ${zone} shipping` : ', shipping off'} = {unitTotal} XLM locked per unit.</span></p>
           <div className="preset-row" role="group" aria-label="Simulator presets">
             {presets.map(([label, value]) => (
               <button key={label} aria-pressed={units === value} className={units === value ? 'selected' : ''} onClick={() => setUnits(value)}>

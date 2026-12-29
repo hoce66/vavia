@@ -9,6 +9,8 @@ export type Campaign = {
   raised: number; units: number; buyers: number; phase: Phase;
   feePaid: number; productionPaid: number; finalPaid: number; refunded: number;
   shipsBy: string; deadlineDays: number; reviewDays: number;
+  sellerIdentities: { provider: string; handle: string; displayName: string }[];
+  identityVerified: boolean; officialLinkUrl: string; officialLinkStatus: string;
 };
 export type BackendOrder = {
   id: string; campaign_id: number; buyer: string; variant_id: number; qty: number;
@@ -32,6 +34,8 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     shipsBy: String(raw.ships_by || 'Not set'),
     deadlineDays: deadline ? Math.max(0, Math.ceil((deadline * 1000 - Date.now()) / 86_400_000)) : 0,
     reviewDays: Number(raw.review_days || 7),
+    sellerIdentities: Array.isArray(raw.seller_identities) ? raw.seller_identities.map((x: any) => ({ provider: String(x.provider || ''), handle: String(x.handle || ''), displayName: String(x.display_name || '') })) : [],
+    identityVerified: Boolean(raw.identity_verified), officialLinkUrl: String(raw.official_link_url || ''), officialLinkStatus: String(raw.official_link_status || 'not_submitted'),
   };
 }
 

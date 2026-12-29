@@ -42,7 +42,7 @@ export function WalletButton() {
   const [busy, setBusy] = useState(false);
   const { say, setBackendToken, refresh } = useStore();
   return (
-    <button className="btn btn-wallet" disabled={busy} onClick={async () => {
+    <button type="button" className="btn btn-wallet" disabled={busy} aria-label={wallet ? `Freighter connected on Stellar Testnet: ${wallet.address}` : 'Connect Freighter wallet on Stellar Testnet'} title={wallet ? wallet.address : 'Connect Freighter wallet on Stellar Testnet'} onClick={async () => {
       if (wallet) { say(`Connected on testnet: ${wallet.address}`); return; }
       setBusy(true);
       try {
@@ -63,7 +63,7 @@ export function WalletButton() {
       } catch (e) { setWalletGlobal(null); setBackendToken(''); say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
-      {busy ? 'Connecting…' : wallet ? shortAddress(wallet.address) : 'Connect Freighter'}
+      {busy ? 'Opening Freighter…' : wallet ? `Connected · ${shortAddress(wallet.address)}` : 'Connect Freighter · Testnet'}
     </button>
   );
 }
@@ -91,7 +91,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
               window.location.assign(r.authorize_url);
             } catch (e) { say(e instanceof Error ? e.message : `${label} OAuth is not configured yet.`); }
             finally { setBusy(''); }
-          }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening…' : `Continue with ${label}`}</button>
+          }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening…' : label}</button>
         ))}
       </div>
       <p className="muted small">Google, X, and Discord are identity only. They cannot join, refund, release, or move money. Production OAuth opens only after hosted backend credentials are configured.</p>
@@ -268,6 +268,7 @@ const exampleCampaign: Campaign = {
   shipsBy: 'Example',
   deadlineDays: 2,
   reviewDays: 7,
+  sellerIdentities: [], identityVerified: false, officialLinkUrl: '', officialLinkStatus: 'not_submitted',
 };
 
 export function HoodieCard({ compact = false, peek = false, example = false }: { compact?: boolean; peek?: boolean; example?: boolean }) {

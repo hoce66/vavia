@@ -13,7 +13,7 @@ export type WalletState = { address: string; network: string } | null;
 
 export async function connectWallet(): Promise<WalletState> {
   const conn = await isConnected();
-  if (!conn.isConnected) throw new Error('Freighter is not installed in this browser.');
+  if (!conn.isConnected) throw new Error('Freighter is not installed in this browser. Install the Freighter extension, switch it to Stellar Testnet, then tap Connect Freighter again.');
   const access = await requestAccess();
   if (access.error) throw new Error(access.error.message || 'Wallet access was declined.');
   const details = await getNetworkDetails();

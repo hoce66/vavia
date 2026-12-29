@@ -57,6 +57,9 @@ create table campaign_metadata (
   phase text not null default 'open',
   variants_json jsonb not null default '[]'::jsonb,
   review_days int not null default 7,
+  official_link_url text,
+  official_link_status text not null default 'not_submitted',
+  official_link_checked_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

@@ -22,3 +22,9 @@ instead of pretending social login is live. X uses PKCE. OAuth state is
 single-use and expires after ten minutes. Linking requires an existing
 Freighter backend session, so a social profile cannot be attached to somebody
 else's wallet by guessing an address.
+
+Anti-impersonation: campaign pages show a verified identity badge only when
+the seller wallet has a linked Google, X, or Discord account, with the
+official username from that provider. Sellers submit the official bio or
+post URL containing the campaign link at registration; its status starts
+pending and becomes confirmed only after a check, never by seller claim.

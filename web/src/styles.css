@@ -1046,3 +1046,116 @@ main{width:100%;max-width:none;padding:0 0 0}
 @media (prefers-reduced-motion:reduce){
   .swatch-row button{transition:none}
 }
+
+/* Why title locked beside the swapping box at every width. */
+.why-copy{position:sticky;top:calc(50svh - 180px);align-self:start;z-index:3}
+@media (min-width:681px) and (max-width:900px){
+  .why-grid{grid-template-columns:.72fr 1.28fr!important;gap:28px}
+  .why-copy{top:calc(50svh - 165px)}
+  .why-copy h2{font-size:2.15rem}
+  .why-lede{font-size:.98rem}
+}
+@media (max-width:680px){
+  .why-copy{top:68px;background:#fff;padding:16px 0 10px}
+  .why-copy h2{font-size:2rem;margin:8px 0 0}
+  .why-lede{font-size:.94rem;line-height:1.5;margin-top:8px}
+  .why-sticky{top:252px;height:calc(100svh - 252px)}
+  .why-box,.why-box-0,.why-box-1,.why-box-2,.why-box-3{height:384px}
+  .why-face{padding:24px 22px}
+  .why-hint{display:none}
+}
+
+/* Mascot further right again, paw still wrapping the card edge. */
+@media (min-width:1021px){
+  .hero-visual{padding-right:184px!important}
+  .peek-mascot{right:-202px!important}
+}
+@media (min-width:681px) and (max-width:1020px){
+  .peek-mascot{right:-152px!important}
+}
+
+/* What people say: a walking slide, half card, three full, half card. */
+.voices-track{animation:voices-walk 38s linear infinite;will-change:transform}
+.voices-marquee:hover .voices-track,.voices-marquee:focus-within .voices-track{animation-play-state:paused}
+@keyframes voices-walk{
+  from{transform:translateX(calc(var(--voice-w,340px)/-2))}
+  to{transform:translateX(calc(-50% - var(--voice-w,340px)/2))}
+}
+@media (min-width:1100px){
+  .voices-marquee{--voice-w:calc((100vw - 64px)/4)}
+  .voice-card{width:var(--voice-w)}
+}
+@media (min-width:901px) and (max-width:1099px){
+  .voices-marquee{--voice-w:calc((100vw - 48px)/3)}
+  .voice-card{width:var(--voice-w)}
+}
+@media (min-width:681px) and (max-width:900px){
+  .voices-marquee{--voice-w:calc((100vw - 32px)/2)}
+  .voice-card{width:var(--voice-w)}
+}
+@media (max-width:680px){
+  .voices-marquee{--voice-w:calc(100vw - 72px)}
+  .voice-card{width:var(--voice-w)}
+  .voices-track{animation-name:voices-walk-mobile}
+  @keyframes voices-walk-mobile{
+    from{transform:translateX(20px)}
+    to{transform:translateX(calc(-50% + 20px))}
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  .voices-track{animation:none}
+}
+
+/* Login card: providers in one neat row, mascot above the card, no clipped text. */
+.guard-card{width:min(560px,100%);box-sizing:border-box;margin-top:118px}
+.guard-mascot{top:-104px;bottom:auto;right:22px;width:142px;z-index:2;pointer-events:none}
+.auth-panel{min-width:0}
+.auth-providers{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.auth-provider{min-width:0;min-height:52px;padding:10px 8px;gap:8px;text-align:center;line-height:1.2;white-space:normal}
+.auth-provider span{flex:0 0 26px}
+.auth-divider span{text-align:center}
+@media (max-width:680px){
+  .guard-card{margin-top:96px;padding:24px 20px}
+  .guard-mascot{top:-84px;right:10px;width:112px}
+  .auth-provider{font-size:.84rem;padding:9px 5px;gap:6px}
+  .auth-provider span{flex-basis:23px;width:23px;height:23px}
+}
+
+/* Voices step one card at a time and rest at half, three full, half. */
+.voices-track{animation-duration:24s}
+@keyframes voices-walk{
+  0%,11%{transform:translateX(calc(var(--voice-w,340px)/-2))}
+  16.66%,27.66%{transform:translateX(calc(var(--voice-w,340px)/-2 - var(--voice-w,340px) - 16px))}
+  33.33%,44.33%{transform:translateX(calc(var(--voice-w,340px)/-2 - 2*(var(--voice-w,340px) + 16px)))}
+  50%,61%{transform:translateX(calc(var(--voice-w,340px)/-2 - 3*(var(--voice-w,340px) + 16px)))}
+  66.66%,77.66%{transform:translateX(calc(var(--voice-w,340px)/-2 - 4*(var(--voice-w,340px) + 16px)))}
+  83.33%,94.33%{transform:translateX(calc(var(--voice-w,340px)/-2 - 5*(var(--voice-w,340px) + 16px)))}
+  100%{transform:translateX(calc(-50% - var(--voice-w,340px)/2))}
+}
+@media (max-width:680px){
+  @keyframes voices-walk-mobile{
+    0%,11%{transform:translateX(20px)}
+    16.66%,27.66%{transform:translateX(calc(20px - var(--voice-w) - 16px))}
+    33.33%,44.33%{transform:translateX(calc(20px - 2*(var(--voice-w) + 16px)))}
+    50%,61%{transform:translateX(calc(20px - 3*(var(--voice-w) + 16px)))}
+    66.66%,77.66%{transform:translateX(calc(20px - 4*(var(--voice-w) + 16px)))}
+    83.33%,94.33%{transform:translateX(calc(20px - 5*(var(--voice-w) + 16px)))}
+    100%{transform:translateX(calc(-50% + 20px))}
+  }
+}
+.auth-provider{background:#fff;border:1.5px solid #d8dee8;border-radius:14px;box-shadow:0 3px 0 #d8dee8;color:#16191f;font-weight:800}
+@media (prefers-reduced-motion:reduce){.voices-track{animation:none}}
+.chip-row button small{display:block;font-family:ui-monospace,Menlo,monospace;font-size:.66rem;font-weight:400;opacity:.72;margin-top:2px}
+@media (max-width:1020px){.topbar .nav{display:none!important}}
+@media (max-width:680px){
+  .why-copy{top:112px}
+  .why-sticky{top:296px;height:calc(100svh - 296px)}
+}
+.shipping-row{display:grid;grid-template-columns:repeat(4,1fr)}
+.shipping-toggle{display:flex;gap:10px;align-items:flex-start}
+.shipping-toggle input{width:auto;margin-top:4px}
+@media (max-width:680px){.shipping-row{grid-template-columns:repeat(2,1fr)}}
+.identity-proof{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0;padding:12px;border:1.5px solid #d8dee8;border-radius:14px;background:#f8fafc}
+.verified-badge,.link-confirmed{background:#dcf2e7;color:#0e7c5b;border-radius:999px;padding:5px 10px;font-weight:900;font-size:.82rem}
+.unverified-badge,.link-pending{background:#fff0c2;color:#8a5a00;border-radius:999px;padding:5px 10px;font-weight:900;font-size:.82rem}
+.official-handle{background:#fff;border:1px solid #d8dee8;border-radius:999px;padding:5px 10px;font-size:.86rem}
