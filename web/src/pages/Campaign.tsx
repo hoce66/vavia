@@ -224,14 +224,14 @@ export default function Campaign() {
             </>) : <Note>No variant is available for this campaign yet.</Note>}
             {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}
             {joinable && !wallet && <><WalletButton stay /><Note>Pick your variant and total first. Connect only when you are ready to sign.</Note></>}
+            {wallet && <LivePanel campaign={selected} campaignId={selected.id} variantId={variant} quantity={qty}
+              shippingPerUnit={shippingPerUnit} context="campaign" embedded />}
             <p className="official-link-note">
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
               {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
             </p>
             <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia. Miss the minimum and buyers get 100% back. Money released for production cannot be pulled back.</span></div>
           </div>
-          {wallet && <LivePanel campaign={selected} campaignId={selected.id} variantId={variant} quantity={qty}
-            shippingPerUnit={shippingPerUnit} context="campaign" />}
         </div>
       </div>
     </section>

@@ -556,3 +556,15 @@
 .dash-page .creator-alert strong{color:#8a3b12}
 .dash-page .lock-error{display:grid;gap:4px;margin:12px 0;padding:12px 13px;border:1px solid #f0a3a3;border-radius:12px;background:#fff1f1;color:#7f1d1d;font-size:13px;line-height:1.45}
 .dash-page .lock-ready-hint{margin:8px 0 0;color:var(--d-muted,#756a63);font-size:12.5px;line-height:1.45}
+
+/* Lock sits directly under the total inside the join panel. */
+.dash-page .live-embedded{border:0;padding:0;margin:0;background:transparent;box-shadow:none}
+.dash-page .lock-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0}
+.dash-page .lock-actions .btn{flex:1 1 0;min-height:42px;white-space:nowrap}
+.dash-page .lock-actions .btn-primary{flex:1.35 1 0}
+.dash-page .live-embedded .review-box{margin-top:10px}
+.dash-page .live-embedded .lock-error{margin:0 0 10px}
+@media(max-width:620px){
+  .dash-page .lock-actions{flex-wrap:nowrap}
+  .dash-page .lock-actions .btn{padding:0 8px;font-size:13px}
+}

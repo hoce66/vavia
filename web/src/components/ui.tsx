@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { bookCover, hoodie, vinylCover, wordmark } from '../assets/images';
+import { bookCover, hoodie, hoodieFolded, hoodieFront, vinylCover, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
 import { AVATAR_COLORS, backendLogin, fmt, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiGet, apiPost } from '../lib/api';
@@ -656,9 +656,9 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
   );
 }
 
-export function LivePanel({ campaignId, variantId, quantity, campaign, shippingPerUnit = 0, context = 'campaign' }: {
+export function LivePanel({ campaignId, variantId, quantity, campaign, shippingPerUnit = 0, context = 'campaign', embedded = false }: {
   campaignId?: number; variantId?: number; quantity?: number; campaign?: Campaign;
-  shippingPerUnit?: number; context?: 'campaign' | 'buyer' | 'seller';
+  shippingPerUnit?: number; context?: 'campaign' | 'buyer' | 'seller'; embedded?: boolean;
 } = {}) {
   const { say, backendToken, loadOrders, refresh, roles, orders, profile } = useStore();
   const wallet = useWallet();
@@ -786,11 +786,13 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
     <div className="row" key={label}><span>{label}</span><strong className="mono-sm">{String(v ?? 'none')}</strong></div>
   );
   return (
-    <section className="panel live-panel">
-      <p className="eyebrow">Stellar Testnet</p>
-      <h3>Check first, then sign</h3>
-      <p className="form-note">Only actions for your role and this campaign stage are shown. Nothing signs on the wrong network.</p>
-      {context === 'campaign' && <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia.</span></div>}
+    <section className={`panel live-panel ${embedded ? 'live-embedded' : ''}`}>
+      {!embedded && <>
+        <p className="eyebrow">Stellar Testnet</p>
+        <h3>Check first, then sign</h3>
+        <p className="form-note">Only actions for your role and this campaign stage are shown. Nothing signs on the wrong network.</p>
+      </>}
+      {context === 'campaign' && !embedded && <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia.</span></div>}
       {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
       {busy && <CourierLoader pct={busy === 'review' ? 35 : 70} label={busy === 'review' ? 'Checking the campaign on Stellar Testnet...' : 'Waiting for your Varial signature...'} />}
       {!campaign && (
@@ -800,9 +802,15 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
           <label>Quantity<input type="number" min={1} max={100} step={1} value={qty} onChange={(e) => { setQty(Number(e.target.value)); setConfirmed(false); }} /></label>
         </div>
       )}
-      <div className="btn-row">
+      <div className="btn-row lock-actions">
         <button className="btn" disabled={!!busy || !valid} onClick={reviewLive}>{busy === 'review' ? 'Checking...' : 'Check campaign'}</button>
+        {visibleActions.map((a) => (
+          <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy} aria-describedby={!review || !confirmed ? 'lock-ready-hint' : undefined} onClick={() => run(a.id)}>
+            {busy === a.id ? 'Signing...' : a.label}
+          </button>
+        ))}
       </div>
+      {visibleActions.length > 0 && (!review || !confirmed) && <p className="lock-ready-hint" id="lock-ready-hint">{!review ? 'Step 1: tap Check campaign. Step 2: tick the confirmation below. Then Lock my preorder can sign.' : 'Almost ready: tick the confirmation box below, then tap Lock my preorder.'}</p>}
       {review && (
         <div className="review-box">
           {line('Stage', phase)}
@@ -821,16 +829,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
           </label>
         </div>
       )}
-      {visibleActions.length ? (
-        <div className="btn-row">
-          {visibleActions.map((a) => (
-            <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy} aria-describedby={!review || !confirmed ? 'lock-ready-hint' : undefined} onClick={() => run(a.id)}>
-              {busy === a.id ? 'Signing...' : a.label}
-            </button>
-          ))}
-        </div>
-      ) : <Note>No money action is available for this wallet at this stage.</Note>}
-      {visibleActions.length > 0 && (!review || !confirmed) && <p className="lock-ready-hint" id="lock-ready-hint">{!review ? 'Step 1: tap Check campaign. Step 2: tick the confirmation. Then Lock my preorder can sign.' : 'Almost ready: tick the confirmation box, then tap Lock my preorder.'}</p>}
+      {!visibleActions.length && <Note>No money action is available for this wallet at this stage.</Note>}
       {ticket && <PreorderTicket data={ticket} />}
       {lastTx && !ticket && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a></p>}
     </section>
@@ -890,15 +889,16 @@ export function PhasePill({ phase }: { phase: string }) {
 // a box of text: slides advance on their own, pause on hover or
 // focus, and stop entirely for reduced motion.
 export function CampaignGallery({ campaign, compact = false }: { campaign: Campaign; compact?: boolean }) {
-  const clothing = /hoodie|shirt|tee|jacket|clothing/i.test(campaign.title);
   const source = campaign.images.length ? campaign.images : [productFallback(campaign.title)];
-  // One clothing photo still previews like stock: full look, fabric
-  // detail, and the mark, sliding on their own so buyers see the item.
-  const slides = source.length === 1 && clothing
+  // The hoodie example ships three different photos, so the slide
+  // visibly changes. Repeating one photo with a zoom only cropped
+  // it, and with the zoom gone the slide looked frozen. A seller
+  // upload of anything else stays a single honest photo.
+  const slides = source.length === 1 && /hoodie/i.test(campaign.title)
     ? [
-        { src: source[0], label: 'Full look', view: 'full' },
-        { src: source[0], label: 'Fabric detail', view: 'detail' },
-        { src: source[0], label: 'Chest mark', view: 'mark' },
+        { src: source[0], label: 'Front', view: 'full' },
+        { src: hoodieFolded, label: 'Folded sleeves', view: 'full' },
+        { src: hoodieFront, label: 'Straight front', view: 'full' },
       ]
     : source.map((src, i) => ({ src, label: `Photo ${i + 1}`, view: 'full' }));
   const [index, setIndex] = useState(0);
@@ -907,13 +907,12 @@ export function CampaignGallery({ campaign, compact = false }: { campaign: Campa
   useEffect(() => {
     if (slides.length < 2 || paused) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = window.setInterval(() => setIndex((i) => (i + 1) % slides.length), 3500);
+    const timer = window.setInterval(() => setIndex((i) => (i + 1) % slides.length), 3000);
     return () => window.clearInterval(timer);
   }, [slides.length, paused]);
   const current = Math.min(index, Math.max(0, slides.length - 1));
   return (
-    <div className={`gallery ${compact ? 'gallery-compact' : ''}`}
-      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+    <div className={`gallery ${compact ? 'gallery-compact' : ''}`} data-slide={current}
       onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
       <div className="gallery-stage">
         {slides.length ? slides.map((slide, i) => (
