@@ -99,7 +99,6 @@ export default function Campaign() {
   const [query, setQuery] = useState('');
   const [variant, setVariant] = useState(0);
   const [qty, setQty] = useState(1);
-  const [zoneName, setZoneName] = useState('');
   const selected: CampaignType | null = campaigns.find((x) => x.id === selectedId) || null;
   const shown = useMemo(() => campaigns.filter((x) => x.title.toLowerCase().includes(query.trim().toLowerCase())), [campaigns, query]);
 
@@ -108,7 +107,7 @@ export default function Campaign() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => { setVariant(0); setQty(1); setZoneName(''); }, [selectedId]);
+  useEffect(() => { setVariant(0); setQty(1); }, [selectedId]);
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
   const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };
@@ -157,10 +156,8 @@ export default function Campaign() {
   }
 
   const v = selected.variants[variant] || selected.variants[0];
-  const zones = v?.shippingZones?.length ? v.shippingZones : selected.shippingZones;
   const shippingOn = v?.shippingEnabled ?? selected.shippingEnabled;
-  const zone = shippingOn ? zones.find((z) => z.name === zoneName) || zones[0] : undefined;
-  const shippingPerUnit = zone?.price || 0;
+  const shippingPerUnit = shippingOn ? (v?.shippingFlat ?? selected.shippingFlat ?? 0) : 0;
   const productTotal = (v?.price || 0) * qty;
   const shippingTotal = shippingPerUnit * qty;
   const grandTotal = productTotal + shippingTotal;
@@ -196,25 +193,22 @@ export default function Campaign() {
                     <button key={`${x.name}-${i}`} type="button" disabled={!joinable || soldOut}
                       aria-pressed={i === variant}
                       className={`variant-chip ${i === variant ? 'selected' : ''}`}
-                      onClick={() => { setVariant(i); setZoneName(''); }}>
-                      {x.name}<small>{soldOut ? 'Sold out' : `${fmt(x.price)} XLM`}</small>
+                      onClick={() => setVariant(i)}>
+                      {x.name}{soldOut && <small>Sold out</small>}
                     </button>
                   );
                 })}
               </div>
-              <p className="join-claimed">{v.claimed} of {v.quota} claimed for {v.name}.</p>
-              {shippingOn && zones.length > 0 && (
-                <label className="zone-field">Shipping zone
-                  <select disabled={!joinable} value={zone?.name || ''} onChange={(e) => setZoneName(e.target.value)}>
-                    {zones.map((z) => <option key={z.name} value={z.name}>{z.name}, +{fmt(z.price)} XLM each</option>)}
-                  </select>
-                </label>
-              )}
+              <p className="variant-price" aria-live="polite">
+                <span>{v.name} price</span>
+                <strong><svg className="xlm-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m8 8 8 8M16 8l-8 8" /></svg>{fmt(v.price)} XLM</strong>
+                <small>{v.claimed} of {v.quota} claimed</small>
+              </p>
               <div className="join-qty-row">
                 <label>Quantity<input type="number" min={1} max={10} disabled={!joinable} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
                 <div className="join-summary" aria-label="Order total">
                   <span>Product <strong>{fmt(productTotal)} XLM</strong></span>
-                  <span>Shipping <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
+                  <span>Shipping, flat <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
                   <span className="join-total">Total <strong>{fmt(grandTotal)} XLM</strong></span>
                 </div>
               </div>
@@ -228,7 +222,7 @@ export default function Campaign() {
             <Note>Miss the minimum: 100% back. Know your creator first, released production money cannot be pulled back.</Note>
           </div>
           {wallet && <LivePanel campaign={selected} campaignId={selected.id} variantId={variant} quantity={qty}
-            shippingZone={zone?.name || ''} shippingPerUnit={shippingPerUnit} context="campaign" />}
+            shippingPerUnit={shippingPerUnit} context="campaign" />}
         </div>
       </div>
     </section>

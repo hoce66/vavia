@@ -76,3 +76,9 @@ export async function apiPost(path: string, token: string, data: unknown) {
   });
   return parse(response);
 }
+
+export async function apiDelete(path: string, token: string) {
+  if (!base) throw new Error("Backend database is not hosted for this page yet.");
+  const response = await fetch(`${base}${path}`, { method: "DELETE", headers: headers(token) });
+  return parse(response);
+}

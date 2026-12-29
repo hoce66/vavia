@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { BackButton, BackendRequired, CampaignGallery, LivePanel, Note, PageHead, Stat, go, productFallback } from '../components/ui';
+import { BackButton, BackendRequired, CampaignGallery, LivePanel, Note, PreorderTicket, PageHead, Stat, go, productFallback } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { encryptSurveyForSeller, makePickupCode } from '../lib/crypto';
 import { fmt, useStore } from '../lib/state';
 
 export default function Buyer() {
-  const { campaigns, backendToken, backendStatus, orders, loadOrders, say } = useStore();
+  const { campaigns, backendToken, backendStatus, orders, loadOrders, say, profile } = useStore();
   const [orderId, setOrderId] = useState('');
   const [mode, setMode] = useState<'delivery' | 'pickup'>('delivery');
   const [pickupCode, setPickupCode] = useState('');
@@ -42,6 +42,9 @@ export default function Buyer() {
     <section className="section dash-page">
       <BackButton label="Your orders" onClick={() => setOrderId('')} />
       <PageHead eyebrow="My orders" title={order?.title || 'Your order'} sub="Delivery, tracking, and money actions for this order." />
+      <PreorderTicket data={{ campaign: c, variantName: c.variants[order.variant_id]?.name || `Variant ${order.variant_id + 1}`,
+        qty: order.qty, total: order.amount_stroops / 10_000_000, receipt: order.receipt, tx: '',
+        buyerName: profile.displayName || 'Vavia buyer' }} />
       <CampaignGallery campaign={c} compact />
       <div className="split">
         <div className="panel">
@@ -51,7 +54,7 @@ export default function Buyer() {
             <Stat label="Locked" value={`${fmt(c.raised)} XLM`} />
             <Stat label="Phase" value={c.phase} />
           </div>
-          {order && <p className="receipt">Receipt {order.receipt}, total {fmt(order.amount_stroops / 10_000_000)} XLM{order.shipping_stroops ? `, including ${fmt(order.shipping_stroops / 10_000_000)} XLM shipping${order.shipping_zone ? ` to ${order.shipping_zone}` : ''}` : ''}</p>}
+          {order && <p className="receipt">Receipt {order.receipt}, total {fmt(order.amount_stroops / 10_000_000)} XLM{order.shipping_stroops ? `, including ${fmt(order.shipping_stroops / 10_000_000)} XLM shipping` : ''}</p>}
           {tracking && <p className="receipt">Your private tracking: {tracking}</p>}
           <div className="btn-row">
             <button className="btn" disabled={!orderId} onClick={async () => {

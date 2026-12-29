@@ -9,7 +9,7 @@ import type { LiveAction, WalletState } from '../lib/stellar';
 
 export const routes = [
   ['/', 'Home'], ['/campaign', 'Campaigns'], ['/create', 'Create'], ['/seller', 'Selling'],
-  ['/buyer', 'My orders'], ['/how', 'How it works'], ['/agent', 'Assistant'], ['/owner', 'Owner'], ['/overlay', 'Live stream'], ['/support', 'Support'],
+  ['/buyer', 'My orders'], ['/how', 'How it works'], ['/agent', 'Assistant'], ['/owner', 'Owner'], ['/overlay', 'Live stream'], ['/support', 'Support'], ['/settings', 'Settings'],
 ] as const;
 
 
@@ -23,6 +23,7 @@ const navIcons: Record<string, string> = {
   '/owner': 'M4 19V5m0 14h16M8 15v-4m4 4V8m4 7v-6',
   '/overlay': 'M4 5h16v11H4zM9 20h6',
   '/support': 'M5 12a7 7 0 0 1 14 0v5a3 3 0 0 1-3 3h-2m-9-8v5H4v-5h1Zm14 0v5h1v-5h-1Z',
+  '/settings': 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4 3a7.8 7.8 0 0 0 1.1-3H17a5.2 5.2 0 0 1-.8-2l2.4-1.4-2-3.4-2.4 1.4a5.2 5.2 0 0 1-1.7-1L12.9 5h-1.8l.4 3.6a5.2 5.2 0 0 1-1.7 1L7.4 8.2l-2 3.4L7.8 13a5.2 5.2 0 0 1-.8 2H3.5a7.8 7.8 0 0 0 1.1 3l3-1.7a5.2 5.2 0 0 1 1.7 1l-.4 3.6h1.8l-.4-3.6a5.2 5.2 0 0 1 1.7-1l3 1.7Z',
 };
 export function NavIcon({ route }: { route: string }) {
   return (
@@ -179,7 +180,11 @@ export function DisconnectButton({ compact = false }: { compact?: boolean }) {
 export function Guard({ title, hint, requireOwner = false, children }: { title: string; hint?: string; requireOwner?: boolean; children: ReactNode }) {
   const wallet = useWallet();
   const { roles, rolesLoaded } = useStore();
-  if (wallet && requireOwner && !hasGlobalRole(roles, 'owner')) {
+  useEffect(() => {
+    if (!wallet) window.location.hash = '/';
+  }, [wallet]);
+  if (!wallet) return null;
+  if (requireOwner && !hasGlobalRole(roles, 'owner')) {
     return (
       <section className="section guard">
         <div className="guard-card">
@@ -196,23 +201,7 @@ export function Guard({ title, hint, requireOwner = false, children }: { title: 
       </section>
     );
   }
-  if (wallet) return <>{children}</>;
-  return (
-    <section className="section guard">
-      <div className="guard-card">
-        <div className="guard-head">
-          <span className="guard-tile"><Mascot pose="hoodie" className="guard-mascot" /></span>
-          <div>
-            <p className="eyebrow">Connect to continue</p>
-            <h1 className="page-title guard-title">{title}</h1>
-            {hint && <p className="guard-hint">{hint}</p>}
-          </div>
-        </div>
-        <AuthPanel />
-        <p className="guard-foot">No wallet yet? <a href="https://varialwallet.com" target="_blank" rel="noreferrer">Install Varial</a>, formerly Freighter, and switch to Testnet. Connecting signs nothing.</p>
-      </div>
-    </section>
-  );
+  return <>{children}</>;
 }
 
 
@@ -275,7 +264,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
             ))}
             <p className="side-group">Help</p>
-            {routes.filter(([r]) => ['/agent', '/overlay', '/support', '/owner'].includes(r) && canSeeRoute(r, roles)).map(([r, label]) => (
+            {routes.filter(([r]) => ['/agent', '/overlay', '/support', '/settings', '/owner'].includes(r) && canSeeRoute(r, roles)).map(([r, label]) => (
               <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
             ))}
           </nav>
@@ -340,9 +329,9 @@ export function Layout({ route, children }: { route: string; children: ReactNode
                     <button type="button" aria-pressed={theme === 'dark'} className={theme === 'dark' ? 'active' : ''} onClick={() => setTheme('dark')}>Dark</button>
                   </div>
                   <p className="glass-label">Settings</p>
-                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/support'); }}>
+                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/settings'); }}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6" /><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8" /></svg>
-                    Identity and notifications
+                    Profile settings
                   </button>
                   <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/overlay'); }}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M9 20h6" /></svg>
@@ -497,7 +486,7 @@ const exampleCampaign: Campaign = {
   shipsBy: 'Example',
   deadlineDays: 2,
   reviewDays: 7,
-  shippingEnabled: false, shippingZones: [], images: [],
+  shippingEnabled: false, shippingFlat: 0, shippingZones: [], images: [],
   sellerName: 'Orbit Studio', sellerAvatarColor: '#f04e23',
   sellerIdentities: [], identityVerified: false, officialLinkUrl: '', officialLinkStatus: 'not_submitted',
 };
@@ -594,11 +583,84 @@ export function Mascot({ className = '', pose = 'key' }: { className?: string; p
   );
 }
 
-export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZone = '', shippingPerUnit = 0, context = 'campaign' }: {
+
+export type PreorderTicketData = {
+  campaign: Campaign; variantName: string; qty: number; total: number;
+  receipt: string; tx: string; buyerName: string;
+};
+export function PreorderTicket({ data }: { data: PreorderTicketData }) {
+  const { say } = useStore();
+  const c = data.campaign;
+  const image = c.images[0] || productFallback(c.title);
+  const pct = c.softUnits ? Math.min(100, Math.round(((c.units + data.qty) / c.softUnits) * 100)) : 0;
+  const link = `${window.location.href.split('#')[0]}#/campaign?id=${c.id}`;
+  const text = `I joined ${c.title} on Vavia. ${data.qty} x ${data.variantName}, ${fmt(data.total)} XLM locked. Preorder together, or get 100% back. ${link}`;
+  const download = async () => {
+    const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 630;
+    const x = canvas.getContext('2d'); if (!x) return;
+    const grad = x.createLinearGradient(0, 0, 1200, 630);
+    grad.addColorStop(0, '#211a13'); grad.addColorStop(.58, '#5b2412'); grad.addColorStop(1, '#f04e23');
+    x.fillStyle = grad; x.fillRect(0, 0, 1200, 630);
+    x.fillStyle = 'rgba(255,244,234,.12)';
+    for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(1020 + i * 18, 70 + i * 8, 120 - i * 9, 0, 7); x.fill(); }
+    const img = new Image(); img.crossOrigin = 'anonymous'; img.src = image;
+    await new Promise((res) => { img.onload = res; img.onerror = res; });
+    x.save(); x.beginPath(); x.roundRect(64, 64, 390, 390, 34); x.clip();
+    if (img.naturalWidth) x.drawImage(img, 64, 64, 390, 390); else { x.fillStyle = '#fff4ea'; x.fillRect(64, 64, 390, 390); }
+    x.restore();
+    x.fillStyle = '#ffb020'; x.font = '800 30px Arial'; x.fillText('VAVIA PREORDER TICKET', 510, 105);
+    x.fillStyle = '#fff4ea'; x.font = '900 62px Arial';
+    const words = c.title.split(' '); let line = ''; let y = 180;
+    for (const w of words) { if ((line + ' ' + w).length > 22) { x.fillText(line, 510, y); y += 68; line = w; } else line = line ? `${line} ${w}` : w; }
+    x.fillText(line, 510, y);
+    x.font = '700 34px Arial'; x.fillStyle = '#ffd9c4';
+    x.fillText(`${data.qty} x ${data.variantName}  |  ${fmt(data.total)} XLM locked`, 510, y + 62);
+    x.font = '600 27px Arial'; x.fillText(`By ${creatorName(c)}`, 510, y + 108);
+    x.fillStyle = 'rgba(255,244,234,.22)'; x.fillRect(510, 492, 610, 16);
+    x.fillStyle = '#ffb020'; x.fillRect(510, 492, Math.max(24, 610 * pct / 100), 16);
+    x.fillStyle = '#fff4ea'; x.font = '800 28px Arial';
+    x.fillText(`${pct}% of minimum  |  Receipt ${data.receipt}`, 510, 552);
+    x.font = '600 24px Arial'; x.fillStyle = '#ffd9c4';
+    x.fillText('Preorder together, or get 100% back.', 64, 552);
+    const a = document.createElement('a');
+    a.download = `vavia-ticket-${c.id}.png`; a.href = canvas.toDataURL('image/png'); a.click();
+    say('Ticket image downloaded. Show it off.');
+  };
+  return (
+    <article className="preorder-ticket" aria-label="Your preorder ticket">
+      <div className="ticket-main">
+        <img src={image} alt="" />
+        <div>
+          <p>Vavia preorder ticket</p>
+          <h3>{c.title}</h3>
+          <span>{data.qty} x {data.variantName} by {creatorName(c)}</span>
+          <div className="ticket-progress"><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
+          <small>{pct}% of minimum. Miss it and buyers get 100% back.</small>
+        </div>
+        <img src={mascotCourier} alt="" className="ticket-mascot" aria-hidden="true" />
+      </div>
+      <div className="ticket-stub">
+        <span>Locked<strong>{fmt(data.total)} XLM</strong></span>
+        <span>Receipt<strong>{data.receipt}</strong></span>
+        <span>Buyer<strong>{data.buyerName}</strong></span>
+      </div>
+      <div className="btn-row ticket-actions">
+        <button type="button" className="btn btn-primary" onClick={download}>Download ticket image</button>
+        <button type="button" className="btn" onClick={async () => {
+          if (navigator.share) { try { await navigator.share({ title: c.title, text, url: link }); return; } catch { return; } }
+          await navigator.clipboard.writeText(text); say('Ticket text copied.');
+        }}>Share ticket</button>
+        {data.tx && <a className="btn" href={explorerTx(data.tx)} target="_blank" rel="noreferrer">View transaction</a>}
+      </div>
+    </article>
+  );
+}
+
+export function LivePanel({ campaignId, variantId, quantity, campaign, shippingPerUnit = 0, context = 'campaign' }: {
   campaignId?: number; variantId?: number; quantity?: number; campaign?: Campaign;
-  shippingZone?: string; shippingPerUnit?: number; context?: 'campaign' | 'buyer' | 'seller';
+  shippingPerUnit?: number; context?: 'campaign' | 'buyer' | 'seller';
 } = {}) {
-  const { say, backendToken, loadOrders, refresh, roles, orders } = useStore();
+  const { say, backendToken, loadOrders, refresh, roles, orders, profile } = useStore();
   const wallet = useWallet();
   const [id, setId] = useState(campaignId ?? campaign?.id ?? 0);
   const [variant, setVariant] = useState(variantId ?? 0);
@@ -607,10 +669,11 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZ
   const [lastTx, setLastTx] = useState('');
   const [review, setReview] = useState<Record<string, unknown> | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [ticket, setTicket] = useState<PreorderTicketData | null>(null);
   useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); } }, [campaignId]);
   useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); } }, [variantId]);
   useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); } }, [quantity]);
-  useEffect(() => { setConfirmed(false); }, [shippingZone, shippingPerUnit]);
+  useEffect(() => { setConfirmed(false); }, [shippingPerUnit]);
   const valid = Number.isInteger(id) && id >= 1 && Number.isInteger(variant)
     && variant >= 0 && variant <= 7 && Number.isInteger(qty) && qty >= 1 && qty <= 100;
   const variants = (review?.variants as Array<Record<string, unknown>> | undefined) ?? [];
@@ -685,14 +748,16 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZ
           const order = await apiPost('/orders', backendToken, {
             campaign_id: id, variant_id: variant, qty,
             amount_stroops: locked + shippingStroops,
-            shipping_zone: shippingZone || undefined,
+            shipping_zone: shippingTotal ? 'Flat' : undefined,
             shipping_stroops: shippingStroops,
           });
           await loadOrders(); await refresh();
+          if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: String(order.receipt || 'recorded'), tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
           say(`Order recorded. Receipt ${order.receipt}. Total ${fmt(grandTotal)} XLM.`);
           return;
         }
-        say('Preorder confirmed on testnet. Sign in with the wallet to record the order.');
+        if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
+        say('Preorder confirmed on testnet. Your ticket is ready below.');
         return;
       }
       await refresh();
@@ -726,7 +791,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZ
           {line('Dispute referee', review.arbiter)}
           {line('Supplier', review.supplier || 'seller')}
           {line('Product', price ? `${fmt(productTotal)} XLM for ${qty}` : 'unknown variant')}
-          {line('Shipping', shippingTotal ? `${fmt(shippingTotal)} XLM${shippingZone ? `, ${shippingZone}` : ''}` : 'No shipping charge')}
+          {line('Shipping, flat', shippingTotal ? `${fmt(shippingTotal)} XLM, included in total` : 'No shipping charge')}
           {line('Total order', price ? `${fmt(grandTotal)} XLM` : 'unknown')}
           {line('Minimum', `${String(review.min_units)} units, ${fmt(Number(review.min_raised) / 10_000_000)} XLM`)}
           {line('Maximum', `${String(review.max_units)} units`)}
@@ -746,7 +811,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingZ
           ))}
         </div>
       ) : <Note>No money action is available for this wallet at this stage.</Note>}
-      {lastTx && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a></p>}
+      {ticket && <PreorderTicket data={ticket} />}
+      {lastTx && !ticket && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a></p>}
     </section>
   );
 }
