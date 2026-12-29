@@ -262,7 +262,7 @@ const qna = [
   ['Can the seller change the terms later?', 'Price, targets, deadline, fee, and destination wallets lock before the first buyer joins.'],
   ['How does tracking work?', 'The seller enters the carrier, tracking number, and optional tracking link. Each buyer sees only their own details.'],
   ['What if delivery is disputed?', 'The remaining locked funds can go to the campaign arbiter, who decides how that remainder is split.'],
-  ['Can social login move money?', 'No. Google, X, YouTube, and Discord are identity links only. Freighter signs every money action.'],
+  ['Can social login move money?', 'No. Google, X, YouTube, and Discord are identity links only. Varial signs every money action.'],
   ['What happens to my address after delivery?', 'Private fulfilment data is deleted after receipt and the dispute window. Only anonymous campaign totals remain.'],
 ] as const;
 

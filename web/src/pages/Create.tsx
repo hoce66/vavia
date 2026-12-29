@@ -23,7 +23,7 @@ export default function Create() {
   return (
     <section className="section narrow">
       <p className="eyebrow">Seller, backend database</p><h1 className="page-title">Register a preorder.</h1>
-      <p className="muted">Create the campaign in the Stellar contract first with the CLI or MCP, then register its public metadata here. Your seller encryption public key is registered too. The private key is derived in memory from Freighter and never stored.</p>
+      <p className="muted">Create the campaign in the Stellar contract first with the CLI or MCP, then register its public metadata here. Your seller encryption public key is registered too. The private key is derived in memory from Varial and never stored.</p>
       <form className="panel" onSubmit={async (e) => {
         e.preventDefault();
         if (!wallet) return;

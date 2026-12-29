@@ -53,7 +53,7 @@ export default function Seller() {
         </div>
         <div className="panel">
           <h3>Private fulfillment</h3>
-          <p className="muted">Buyer addresses are ciphertext on the server. Only your browser can decrypt them after Freighter signs the seller key message. Owner and support cannot read them.</p>
+          <p className="muted">Buyer addresses are ciphertext on the server. Only your browser can decrypt them after Varial signs the seller key message. Owner and support cannot read them.</p>
           <label>Order ID<input value={orderId} onChange={(e) => setOrderId(e.target.value)} /></label>
           <div className="btn-row">
             <button className="btn btn-primary" disabled={!orderId || !wallet} onClick={async () => {

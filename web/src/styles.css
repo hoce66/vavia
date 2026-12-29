@@ -1243,3 +1243,21 @@ main{width:100%;max-width:none;padding:0 0 0}
   .why-box,.why-box-0,.why-box-1,.why-box-2,.why-box-3{
     height:min(384px,calc(100svh - 386px));min-height:260px}
 }
+
+
+/* Social identity stays secondary to the wallet: one compact row. */
+.auth-providers{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.auth-provider{min-height:40px;padding:7px 8px;gap:7px;border-radius:999px;box-shadow:none;font-size:.78rem;font-weight:750;line-height:1;white-space:nowrap}
+.auth-provider span{display:inline;width:auto;height:auto;background:transparent;color:inherit;border-radius:0;font-size:.78rem;font-weight:750}
+.social-icon{width:17px;height:17px;flex:0 0 auto}
+.social-icon-wide{width:22px}
+.auth-provider:hover{border-color:#c3ccd9;background:#f8fafc}
+.auth-provider:focus-visible{outline:3px solid rgba(240,78,35,.28);outline-offset:2px}
+@media (max-width:680px){
+  .auth-providers{gap:6px}
+  .auth-provider{min-height:38px;padding:6px 4px;gap:5px;font-size:.72rem}
+  .auth-provider span{font-size:.72rem}
+  .social-icon{width:15px;height:15px}
+  .social-icon-wide{width:19px}
+}
+.guard-card::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:linear-gradient(90deg,var(--accent),var(--accent2))}

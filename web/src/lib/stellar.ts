@@ -13,13 +13,13 @@ export type WalletState = { address: string; network: string } | null;
 
 export async function connectWallet(): Promise<WalletState> {
   const conn = await isConnected();
-  if (!conn.isConnected) throw new Error('Freighter is not installed in this browser. Install the Freighter extension, switch it to Stellar Testnet, then tap Connect Freighter again.');
+  if (!conn.isConnected) throw new Error('Varial is not installed in this browser. Install the Varial extension, switch it to Stellar Testnet, then tap Connect Varial again.');
   const access = await requestAccess();
   if (access.error) throw new Error(access.error.message || 'Wallet access was declined.');
   const details = await getNetworkDetails();
   if (details.error) throw new Error(details.error.message || 'Could not read the wallet network.');
   if (details.networkPassphrase !== PASSPHRASE) {
-    throw new Error('Switch Freighter to Stellar Testnet, then connect again. Vavia never signs on another network here.');
+    throw new Error('Switch Varial to Stellar Testnet, then connect again. Vavia never signs on another network here.');
   }
   return { address: access.address, network: details.network };
 }
@@ -27,7 +27,7 @@ export async function connectWallet(): Promise<WalletState> {
 async function assertTestnet() {
   const details = await getNetworkDetails();
   if (details.error || details.networkPassphrase !== PASSPHRASE) {
-    throw new Error('Freighter is not on Stellar Testnet. Nothing was signed.');
+    throw new Error('Varial is not on Stellar Testnet. Nothing was signed.');
   }
 }
 
@@ -123,14 +123,14 @@ function signatureBytes(value: unknown): Uint8Array {
   if (value && typeof value === 'object' && 'data' in value && Array.isArray((value as {data:unknown}).data)) {
     return Uint8Array.from((value as {data:number[]}).data);
   }
-  throw new Error('Freighter returned an unreadable signature.');
+  throw new Error('Varial returned an unreadable signature.');
 }
 
 export async function signWalletMessage(message: string, address: string): Promise<{ base64: string; bytes: Uint8Array }> {
   await assertTestnet();
   const signed = await signMessage(message, { networkPassphrase: PASSPHRASE, address });
   if (signed.error || !signed.signedMessage) throw new Error(signed.error?.message || 'Message signing was declined.');
-  if (signed.signerAddress && signed.signerAddress !== address) throw new Error('Freighter signed with a different wallet.');
+  if (signed.signerAddress && signed.signerAddress !== address) throw new Error('Varial signed with a different wallet.');
   const bytes = signatureBytes(signed.signedMessage);
   return { bytes, base64: btoa(String.fromCharCode(...bytes)) };
 }

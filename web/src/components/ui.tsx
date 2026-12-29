@@ -42,7 +42,7 @@ export function WalletButton() {
   const [busy, setBusy] = useState(false);
   const { say, setBackendToken, refresh } = useStore();
   return (
-    <button type="button" className="btn btn-wallet" disabled={busy} aria-label={wallet ? `Freighter connected on Stellar Testnet: ${wallet.address}` : 'Connect Freighter wallet on Stellar Testnet'} title={wallet ? wallet.address : 'Connect Freighter wallet on Stellar Testnet'} onClick={async () => {
+    <button type="button" className="btn btn-wallet" disabled={busy} aria-label={wallet ? `Varial connected on Stellar Testnet: ${wallet.address}` : 'Connect Varial wallet on Stellar Testnet'} title={wallet ? wallet.address : 'Connect Varial wallet on Stellar Testnet'} onClick={async () => {
       if (wallet) { say(`Connected on testnet: ${wallet.address}`); return; }
       setBusy(true);
       try {
@@ -53,24 +53,39 @@ export function WalletButton() {
         if (apiConfigured) {
           const token = await backendLogin(w.address, async (message) => (await stellar.signWalletMessage(message, w.address)).base64);
           setBackendToken(token); // memory only
-          say('Freighter and backend database connected. Session stays in memory only.');
+          say('Varial and backend database connected. Session stays in memory only.');
         } else {
           setBackendToken('');
-          say('Freighter connected. Backend database is not hosted yet, so private data cannot be saved here.');
+          say('Varial connected. Backend database is not hosted yet, so private data cannot be saved here.');
         }
         await refresh();
         go('/seller');
       } catch (e) { setWalletGlobal(null); setBackendToken(''); say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
-      {busy ? 'Opening Freighter...' : wallet ? `Connected, ${shortAddress(wallet.address)}` : 'Connect Freighter, Testnet'}
+      {busy ? 'Opening Varial...' : wallet ? `Connected, ${shortAddress(wallet.address)}` : 'Connect Varial, Testnet'}
     </button>
   );
 }
 
 export const socialProviders = [
-  ['google', 'Google', 'G'], ['x', 'X / Twitter', 'X'], ['youtube', 'YouTube', 'Y'], ['discord', 'Discord', 'D'],
+  ['google', 'Google'], ['x', 'X'], ['youtube', 'YouTube'], ['discord', 'Discord'],
 ] as const;
+
+function SocialIcon({ id }: { id: string }) {
+  if (id === 'google') return (
+    <svg className="social-icon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+  );
+  if (id === 'x') return (
+    <svg className="social-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#000" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.451-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117l11.966 15.644Z"/></svg>
+  );
+  if (id === 'youtube') return (
+    <svg className="social-icon social-icon-wide" viewBox="0 0 28 20" aria-hidden="true"><path fill="#FF0000" d="M27.4 3.1a3.5 3.5 0 0 0-2.5-2.5C22.7 0 14 0 14 0S5.3 0 3.1.6A3.5 3.5 0 0 0 .6 3.1 36.6 36.6 0 0 0 0 10a36.6 36.6 0 0 0 .6 6.9 3.5 3.5 0 0 0 2.5 2.5C5.3 20 14 20 14 20s8.7 0 11.9-.6a3.5 3.5 0 0 0 2.5-2.5A36.6 36.6 0 0 0 28 10a36.6 36.6 0 0 0-.6-6.9Z"/><path fill="#fff" d="M11.2 14.3V5.7L18.5 10l-7.3 4.3Z"/></svg>
+  );
+  return (
+    <svg className="social-icon social-icon-wide" viewBox="0 0 256 199" aria-hidden="true"><path fill="#5865F2" d="M216.856 16.597A208.502 208.502 0 0 0 164.042 0c-2.275 4.113-4.933 9.645-6.766 14.046-19.692-2.961-39.203-2.961-58.533 0C96.911 9.645 94.193 4.113 91.897 0a207.809 207.809 0 0 0-52.855 16.638C5.618 67.147-3.443 116.4 1.087 164.956c22.169 16.555 43.653 26.612 64.775 33.193A161.094 161.094 0 0 0 79.735 175.3a136.413 136.413 0 0 1-21.846-10.632 108.636 108.636 0 0 0 5.356-4.237c42.122 19.702 87.89 19.702 129.51 0a131.66 131.66 0 0 0 5.355 4.237 136.07 136.07 0 0 1-21.886 10.653c4.006 8.02 8.638 15.67 13.873 22.848 21.142-6.58 42.646-16.637 64.815-33.213 5.316-56.288-9.08-105.09-38.056-148.36ZM85.474 135.095c-12.645 0-23.015-11.805-23.015-26.18s10.149-26.2 23.015-26.2c12.867 0 23.236 11.804 23.015 26.2.02 14.375-10.148 26.18-23.015 26.18Zm85.051 0c-12.645 0-23.014-11.805-23.014-26.18s10.148-26.2 23.014-26.2c12.867 0 23.236 11.804 23.015 26.2.02 14.375-10.148 26.18-23.015 26.18Z"/></svg>
+  );
+}
 export function AuthPanel({ compact = false }: { compact?: boolean }) {
   const wallet = useWallet();
   const { say, backendToken } = useStore();
@@ -80,17 +95,17 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
       <WalletButton />
       <div className="auth-divider"><span>or link identity</span></div>
       <div className="auth-providers">
-        {socialProviders.map(([id, label, mark]) => (
+        {socialProviders.map(([id, label]) => (
           <button key={id} className="btn auth-provider" disabled={busy === id} onClick={async () => {
             if (!apiConfigured) { say(`${label} sign-in needs the hosted backend and OAuth credentials. It is not live on this static page yet.`); return; }
-            if (!wallet || !backendToken) { say(`Connect Freighter first, then link ${label}. Social identity never controls funds.`); return; }
+            if (!wallet || !backendToken) { say(`Connect Varial first, then link ${label}. Social identity never controls funds.`); return; }
             setBusy(id);
             try {
               const r = await apiPost(`/auth/oauth/${id}/link-start`, backendToken, { return_to: window.location.href.split('#')[0] + '#/support' });
               window.location.assign(r.authorize_url);
             } catch (e) { say(e instanceof Error ? e.message : `${label} OAuth is not configured yet.`); }
             finally { setBusy(''); }
-          }}><span aria-hidden="true">{mark}</span>{busy === id ? 'Opening...' : label}</button>
+          }}><SocialIcon id={id} /><span>{busy === id ? 'Opening...' : label}</span></button>
         ))}
       </div>
       <p className="muted small auth-note">Identity only, never funds. X and YouTube can verify creator identity.</p>
@@ -119,7 +134,7 @@ export function Guard({ title, hint, children }: { title: string; hint?: string;
           </div>
         </div>
         <AuthPanel />
-        <p className="guard-foot">No Freighter? Install the extension and switch to Testnet. Connecting signs nothing.</p>
+        <p className="guard-foot">No Varial wallet? Install Varial, formerly Freighter, and switch to Testnet. Connecting signs nothing.</p>
       </div>
     </section>
   );
@@ -181,7 +196,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
           </div>
         </div>
         <div className="footer-status" aria-label="Status">
-          <span><i />Stellar Testnet demo</span><span>No real funds on this page</span><span>Freighter signing</span>
+          <span><i />Stellar Testnet demo</span><span>No real funds on this page</span><span>Varial signing</span>
         </div>
         <div className="footer-grid">
           <div>
@@ -344,7 +359,7 @@ export function LivePanel() {
     && variant >= 0 && variant <= 7 && Number.isInteger(qty) && qty >= 1 && qty <= 100;
   const reviewLive = async () => {
     const wallet = currentWallet();
-    if (!wallet) { say('Connect Freighter on Stellar Testnet first.'); return; }
+    if (!wallet) { say('Connect Varial on Stellar Testnet first.'); return; }
     if (!valid) { say('Campaign, variant, and quantity must be whole numbers in range.'); return; }
     setBusy('review'); setConfirmed(false);
     try {
@@ -356,7 +371,7 @@ export function LivePanel() {
   };
   const run = async (action: LiveAction) => {
     const wallet = currentWallet();
-    if (!wallet) { say('Connect Freighter on Stellar Testnet first.'); return; }
+    if (!wallet) { say('Connect Varial on Stellar Testnet first.'); return; }
     if (!valid || !review || !confirmed) { say('Review the live campaign and confirm the summary first.'); return; }
     setBusy(action);
     try {
@@ -375,7 +390,7 @@ export function LivePanel() {
   return (
     <section className="panel live-panel">
       <p className="eyebrow">Live testnet</p>
-      <h3>Review first, then sign with Freighter</h3>
+      <h3>Review first, then sign with Varial</h3>
       <p className="muted">This panel reads the real campaign before any signature. Simulation runs before signing, the network fee is capped at 1 XLM, and the wrong network means nothing is signed.</p>
       <div className="form-grid">
         <label>Campaign ID<input type="number" min={1} step={1} value={id} onChange={(e) => { setId(Number(e.target.value)); setReview(null); setConfirmed(false); }} /></label>

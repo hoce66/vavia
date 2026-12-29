@@ -45,7 +45,7 @@ export default function Campaign() {
               <label>Quantity<input type="number" min={1} max={10} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value)))} /></label>
               <label>Total<input readOnly value={`${fmt(v.price * qty)} XLM`} /></label>
             </div>
-            <p className="muted">Use the live panel below to review the on-chain campaign and sign with Freighter. The backend records order metadata; it never holds funds.</p>
+            <p className="muted">Use the live panel below to review the on-chain campaign and sign with Varial. The backend records order metadata; it never holds funds.</p>
           </>) : <WalletButton />}
           <div className="stats">
             <Stat label="Already preordered" value={`${c.units} units, ${c.buyers} buyers`} />
