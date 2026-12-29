@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { hoodie, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek } from '../assets/mascots';
 import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
@@ -372,121 +372,52 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
   const { c: liveCampaign, backendStatus } = useStore();
   const c = example ? exampleCampaign : liveCampaign;
   const [color, setColor] = useState(0);
-  const [size, setSize] = useState(1);
-  const [tilt, setTilt] = useState({ x: 50, y: 50, rx: 0, ry: 0, active: false });
   const colors = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
-  const sizes = [['S', 40], ['M', 42], ['L', 44], ['XL', 46], ['2XL', 48]] as const;
 
-  const moveCard = (event: PointerEvent<HTMLElement>) => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    if (event.pointerType === 'touch') return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const x = Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100));
-    const y = Math.min(100, Math.max(0, ((event.clientY - rect.top) / rect.height) * 100));
-    setTilt({ x, y, rx: (50 - y) / 7, ry: (x - 50) / 6, active: true });
-  };
-  const resetCard = () => setTilt({ x: 50, y: 50, rx: 0, ry: 0, active: false });
-
-  if (example && c) {
-    const pct = Math.round((c.units / c.softUnits) * 100);
-    const fill = Math.min(100, (c.units / c.hardUnits) * 100);
-    const marker = (c.softUnits / c.hardUnits) * 100;
-    const style = {
-      '--mx': `${tilt.x}%`, '--my': `${tilt.y}%`,
-      '--rx': `${tilt.rx}deg`, '--ry': `${tilt.ry}deg`,
-      '--card-accent': colors[color][1],
-    } as CSSProperties;
-    return (
-      <article
-        className={`collect-card ${tilt.active ? 'is-tilting' : ''}`}
-        style={style}
-        onPointerMove={moveCard}
-        onPointerLeave={resetCard}
-        aria-label="Example collectible preorder card for Orbit Hoodie, Batch 01"
-      >
-        <div className="collect-frame">
-          <div className="collect-holo" aria-hidden="true" />
-          <div className="collect-glare" aria-hidden="true" />
-          <header className="collect-head">
-            <div>
-              <span className="collect-kicker">Vavia collectible</span>
-              <strong>Orbit Hoodie</strong>
+  const visual = (
+    <div className="hoodie-visual">
+      <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
+      <span className="chip chip-live">{example ? 'Example' : c ? 'Live campaign' : 'No campaign yet'}</span>
+      {c && (
+        <div className="hoodie-overlay">
+          <div className="hoodie-overlay-top"><strong>{c.title}</strong><span>{c.variants[0]?.price ?? 0} XLM</span></div>
+          {example && (
+            <div className="showcase-maker">
+              <span className="showcase-maker-avatar" aria-hidden="true">OS</span>
+              <span className="showcase-maker-copy">
+                <strong>Orbit Studio</strong>
+                <small>3 batches delivered</small>
+              </span>
+              <span className="showcase-maker-badge">Identity checked</span>
             </div>
-            <div className="collect-price"><span>Batch 01</span><strong>{sizes[size][1]} XLM</strong></div>
-          </header>
-
-          <div className="collect-art">
-            <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
-            <span className="collect-example">Example</span>
-            <span className="collect-rarity" aria-label="Rare preorder card">★ Rare</span>
-            <span className="collect-stage">96 joined</span>
+          )}
+          <Progress campaign={c} deadlineLabel={example ? '2 days 14h left' : undefined} />
+          <div className="color-row"><span>{colors[color][0]}</span>
+            <span className="color-dots">{colors.map(([name, hex], i) => (
+              <button key={name} type="button" aria-label={name} aria-pressed={color === i} className={color === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColor(i)} />
+            ))}</span>
           </div>
-
-          <div className="collect-type">
-            <span>Group preorder</span>
-            <strong>{colors[color][0]}, {sizes[size][0]}</strong>
-          </div>
-
-          <div className="collect-variants">
-            <div className="collect-colors" role="group" aria-label="Hoodie colour">
-              {colors.map(([name, hex], i) => (
-                <button key={name} type="button" aria-label={name} aria-pressed={color === i}
-                  className={color === i ? 'selected' : ''} style={{ background: hex }}
-                  onClick={() => setColor(i)} />
-              ))}
-            </div>
-            <div className="collect-sizes" role="group" aria-label="Hoodie size">
-              {sizes.map(([label, price], i) => (
-                <button key={label} type="button" aria-label={`${label}, ${price} XLM`} aria-pressed={size === i}
-                  className={size === i ? 'selected' : ''} onClick={() => setSize(i)}>{label}</button>
-              ))}
-            </div>
-          </div>
-
-          <section className="collect-progress" aria-label="Preorder progress">
-            <div className="collect-progress-top">
-              <strong>{c.units} / {c.softUnits} units</strong>
-              <span>{pct}% of minimum</span>
-            </div>
-            <div className="collect-rail" role="progressbar" aria-valuenow={c.units} aria-valuemin={0} aria-valuemax={c.hardUnits}>
-              <span className="collect-fill" style={{ width: `${fill}%` }} />
-              <span className="collect-marker" style={{ left: `${marker}%` }} aria-hidden="true" />
-            </div>
-            <div className="collect-facts">
-              <span><strong>{c.buyers}</strong> buyers</span>
-              <span><strong>{fmt(c.raised)}</strong> XLM locked</span>
-              <span><strong>2d 14h</strong> left</span>
-            </div>
-          </section>
-
-          <footer className="collect-ability">
-            <span className="collect-shield" aria-hidden="true">100%</span>
-            <p><strong>Refund shield.</strong> Miss the minimum and every buyer gets their money back.</p>
-            <span className="collect-number">001 / 180</span>
-          </footer>
         </div>
-        {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="collect-peek" />}
+      )}
+    </div>
+  );
+
+  // Homepage showcase: a labelled example that shows the shape of a
+  // preorder. It is not a live campaign and carries no seller data.
+  if (example) {
+    return (
+      <article className="hoodie-card example-card showcase-card" aria-label="Example preorder showcase for Orbit Hoodie, Batch 01">
+        {visual}
+        {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
       </article>
     );
   }
 
+  // Dashboard campaign card: live campaign data with the creator and
+  // facts below the visual. No showcase treatment here.
   return (
-    <article className={`hoodie-card ${compact ? 'compact' : ''}`}>
-      <div className="hoodie-visual">
-        <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
-        <span className="chip chip-live">{c ? 'Live campaign' : 'Backend not hosted'}</span>
-        {c && (
-          <div className="hoodie-overlay">
-            <div className="hoodie-overlay-top"><strong>{c.title}</strong><span>{c.variants[0]?.price ?? 0} XLM</span></div>
-            <Progress campaign={c} />
-            <div className="color-row"><span>{colors[color][0]}</span>
-              <span className="color-dots">{colors.map(([name, hex], i) => (
-                <button key={name} aria-label={name} aria-pressed={color === i} className={color === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColor(i)} />
-              ))}</span>
-            </div>
-          </div>
-        )}
-      </div>
+    <article className={`hoodie-card campaign-card ${compact ? 'compact' : ''}`}>
+      {visual}
       {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
       <div className="hoodie-body">
         {c ? (<>
@@ -497,8 +428,8 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
             <span>{c.units} already preordered</span><span>{c.buyers} buyers</span><span>{fmt(c.raised)} XLM locked</span>
           </div>
         </>) : (<>
-          <p className="eyebrow">Campaign data source</p>
-          <h3>{backendStatus === 'ready' ? 'No campaign in the database yet' : 'Backend database not hosted yet'}</h3>
+          <p className="eyebrow">Campaign</p>
+          <h3>{backendStatus === 'ready' ? 'No campaign in the database yet' : 'Campaign data is not available yet'}</h3>
           <p className="muted">Volume, buyers, and locked funds show here once your preorder is running.</p>
         </>)}
       </div>
