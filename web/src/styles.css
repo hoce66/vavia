@@ -2402,3 +2402,17 @@ input:disabled,select:disabled,textarea:disabled{opacity:.65;background:var(--so
 
 .footer-cta .btn-wallet.btn-white{background:#fff;color:#c2410c;box-shadow:0 6px 0 rgba(22,25,31,.14)}
 .footer-cta .btn-wallet.btn-white:hover{background:#fff;color:#c2410c;filter:none}
+
+/* Hero title: letters drop in one by one, rest, then replay */
+.hero-wave .wave-letter{display:inline-block;opacity:0;animation:hero-drop 7.5s cubic-bezier(.22,.9,.32,1) infinite;will-change:transform,opacity}
+@keyframes hero-drop{0%{transform:translateY(-.95em) rotate(-4deg);opacity:0}6%{transform:translateY(.06em) rotate(1deg);opacity:1}9%{transform:translateY(-.045em)}12%,82%{transform:translateY(0);opacity:1}90%,100%{transform:translateY(-.18em);opacity:0}}
+.hero-wave .hero-highlight{background:none}
+.hero-wave .hero-highlight .wave-letter{background:linear-gradient(transparent 58%,#ffd9a8 58%)}
+.hero-wave em .wave-letter{text-decoration:underline wavy rgba(240,78,35,.75) 3px;text-underline-offset:8px}
+
+/* Thin chrome light travelling across the hero background */
+.hero-band{position:relative}
+.hero-band::before{content:"";position:absolute;inset:-25% auto -25% -30%;width:17%;pointer-events:none;background:linear-gradient(100deg,transparent 0%,rgba(168,184,202,.22) 28%,rgba(255,255,255,.95) 46%,rgba(198,214,230,1) 52%,rgba(255,255,255,.8) 58%,rgba(150,168,188,.2) 76%,transparent 100%);filter:blur(1px);transform:skewX(-16deg);animation:hero-chrome 10s ease-in-out infinite}
+@keyframes hero-chrome{0%{left:-30%;opacity:0}12%{opacity:1}62%{left:112%;opacity:1}74%,100%{left:112%;opacity:0}}
+.hero-band .hero-grid{position:relative;z-index:1}
+@media (prefers-reduced-motion:reduce){.hero-wave .wave-letter{animation:none!important;opacity:1}.hero-band::before{animation:none!important}}
