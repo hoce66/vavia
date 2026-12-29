@@ -1489,3 +1489,194 @@ main{width:100%;max-width:none;padding:0 0 0}
   .sidebar::-webkit-scrollbar{display:none}
   .sidebar .btn-disconnect{font-size:10px;padding:8px 1px}
 }
+
+/* Homepage showcase, Kickstarter shape: product visual left, creator
+   and funding detail right. One neat box, depth kept subtle. This is
+   the labelled example only, dashboard campaign cards stay plain. */
+.hero-visual .hoodie-card.showcase-card{width:100%;max-width:680px}
+.hoodie-card.showcase-card{display:grid;grid-template-columns:44% 56%;background:#fffdf9;
+  border:2px solid #16191f;border-radius:24px;overflow:visible;
+  box-shadow:10px 12px 0 rgba(22,25,31,.88),0 30px 56px rgba(90,55,20,.2);
+  transform:perspective(1200px) rotateY(-1.6deg) rotateX(.6deg);
+  transition:transform .35s ease,box-shadow .35s ease}
+.showcase-card:hover{transform:perspective(1200px) rotateY(0deg) rotateX(0deg) translateY(-3px);
+  box-shadow:12px 16px 0 rgba(22,25,31,.88),0 36px 64px rgba(90,55,20,.24)}
+.showcase-media{position:relative;min-height:100%;border-radius:22px 0 0 22px;overflow:hidden;background:#f3e7d3}
+.showcase-media>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.showcase-media .chip-live{position:absolute;top:14px;left:14px;z-index:2}
+.showcase-batch{position:absolute;left:14px;bottom:14px;z-index:2;background:rgba(22,25,31,.82);color:#fff;
+  font-family:ui-monospace,Menlo,monospace;font-size:.68rem;font-weight:800;letter-spacing:.08em;
+  text-transform:uppercase;border-radius:999px;padding:5px 10px}
+.showcase-detail{padding:22px 22px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.showcase-eyebrow{margin:0;font-size:.68rem;font-weight:950;letter-spacing:.14em;text-transform:uppercase;color:#e0441a}
+.showcase-detail h3{margin:-8px 0 0;font-size:1.55rem;line-height:1.12;letter-spacing:-.01em}
+.showcase-detail .showcase-maker{margin:0;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.showcase-detail .showcase-maker-copy strong{font-size:.92rem}
+.showcase-detail .showcase-maker-copy small{color:var(--muted);white-space:normal}
+.showcase-detail .showcase-maker-badge{background:#e4f6ec;color:#14713f;border-color:#bfe6cf}
+.showcase-progress{display:grid;gap:6px}
+.showcase-raised{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.showcase-raised strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:1.9rem;line-height:1;color:#14713f}
+.showcase-raised span{color:var(--muted);font-weight:750;font-size:.85rem}
+.showcase-rail{position:relative;height:12px;margin:4px 0 2px;background:#f0e4d2}
+.showcase-rail .rail-fill{background:linear-gradient(90deg,#1d9e62,#14713f)}
+.showcase-progress-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  color:var(--muted);font-size:.8rem;font-weight:700}
+.showcase-progress-meta strong{color:var(--ink)}
+.showcase-pick{display:grid;gap:8px}
+.showcase-pick-label{font-size:.82rem;font-weight:750;color:var(--muted)}
+.showcase-pick-label strong{color:var(--ink)}
+.showcase-sizes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.showcase-sizes button{appearance:none;font:inherit;cursor:pointer;background:#fff;
+  border:1.5px solid var(--line);border-radius:11px;padding:7px 2px 6px;
+  font-weight:850;font-size:.85rem;color:var(--ink);display:grid;justify-items:center;gap:0;
+  transition:border-color .15s ease,background .15s ease,transform .15s ease}
+.showcase-sizes button small{font-size:.66rem;font-weight:750;color:var(--muted)}
+.showcase-sizes button:hover{border-color:#16191f;transform:translateY(-1px)}
+.showcase-sizes button.selected{background:#16191f;border-color:#16191f;color:#fff}
+.showcase-sizes button.selected small{color:#ffb98a}
+.showcase-colors{display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:.85rem}
+.showcase-colors .color-dots button{border-color:rgba(22,25,31,.25)}
+.showcase-colors .color-dots button.selected{border-color:#16191f;box-shadow:0 0 0 3px rgba(240,78,35,.28)}
+.showcase-refund{margin:0;background:#e4f6ec;border:1px solid #bfe6cf;color:#14532d;
+  border-radius:13px;padding:11px 14px;font-size:.86rem;font-weight:700;line-height:1.45}
+.showcase-refund strong{color:#14713f}
+.showcase-cta{margin-top:auto;background:linear-gradient(120deg,#f04e23,#ff8a3d 55%,#ffb020);
+  color:#fff;border-radius:13px;padding:13px 18px;font-size:.95rem;
+  box-shadow:0 10px 22px rgba(240,78,35,.3)}
+.showcase-cta:hover{filter:brightness(1.05)}
+@media (min-width:1021px){
+  .hero-grid{grid-template-columns:.84fr 1.16fr;gap:clamp(24px,3.5vw,48px)}
+  .hero-visual{padding-right:44px!important}
+  .peek-mascot{right:-34px!important;top:-42px!important;width:112px!important}
+}
+@media (min-width:681px) and (max-width:1020px){
+  .hero-visual{width:min(660px,100%)!important;padding-right:36px!important}
+  .hero-visual .hoodie-card.showcase-card{width:100%}
+  .peek-mascot{right:-28px!important;top:-38px!important;width:100px!important}
+}
+@media (max-width:680px){
+  .hoodie-card.showcase-card{grid-template-columns:1fr}
+  .showcase-media{min-height:0;aspect-ratio:4/3;border-radius:22px 22px 0 0}
+  .showcase-detail{padding:18px}
+  .showcase-detail h3{font-size:1.35rem}
+  .showcase-raised strong{font-size:1.6rem}
+  .showcase-detail .showcase-maker-badge{display:inline-block}
+}
+@media (prefers-reduced-motion:reduce){
+  .showcase-card{transform:none;transition:none}
+  .showcase-card:hover{transform:none}
+  .showcase-sizes button{transition:none}
+}
+
+/* Dashboard box system: one grid, one rhythm, every page.
+   Gap 14, panel padding 18, radius 14. Split columns stretch to the
+   same height, stats sit in fixed columns with equal rows, and text
+   follows one hierarchy: eyebrow 11, title 26, panel heading 15,
+   body 13.5, meta 12. No tilted stickers inside the dashboard. */
+.dashboard-main{background-image:radial-gradient(color-mix(in srgb,var(--route) 6%,transparent) 1px,transparent 1.4px)}
+.dashboard-main .section{width:min(1040px,calc(100% - 48px));padding:26px 0 44px}
+.dashboard-main .section.narrow{width:min(760px,calc(100% - 48px))}
+.dashboard-main .eyebrow{margin:0 0 6px}
+.dashboard-main .page-title{margin:0 0 6px}
+.dashboard-main .page-sub{margin:0;font-size:13.5px}
+.dashboard-main .section>.panel,.dashboard-main .section>.split,
+.dashboard-main .section>.stats,.dashboard-main .section>.overlay-card,
+.dashboard-main .section>.empty-state{margin-top:16px}
+.dashboard-main .section>.muted{margin:0;max-width:72ch;font-size:13.5px}
+.dashboard-main .panel{padding:18px;border-radius:14px}
+.dashboard-main .panel::before{display:none}
+.dashboard-main .panel:hover{transform:none;box-shadow:0 1px 2px rgba(22,25,31,.04)}
+.dashboard-main h3{font-size:15px;margin:0 0 8px}
+.dashboard-main .panel h3:not(:first-child){margin-top:20px}
+.dashboard-main p{margin:0 0 10px;font-size:13.5px}
+.dashboard-main p:last-child{margin-bottom:0}
+.dashboard-main .small{font-size:12px}
+.dashboard-main .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;align-items:stretch;margin-top:16px}
+.dashboard-main .split>*{min-width:0;height:100%}
+.dashboard-main .split>.panel{display:flex;flex-direction:column}
+.dashboard-main .live-panel{margin-top:14px}
+.dashboard-main .identity-panel{margin:16px 0 0}
+
+/* Stats: fixed columns, equal rows, never tilted, never orphaned.
+   Four across at page level, two inside a half panel, three when a
+   panel carries six. */
+.dashboard-main .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:1fr;gap:10px;margin:0}
+.dashboard-main .panel .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-main .panel .stats:has(>.stat:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.dashboard-main .stat{transform:none;box-shadow:none;border-top:3px solid var(--route);
+  border-radius:12px;padding:12px 14px;display:grid;align-content:start;gap:3px;min-height:74px}
+.dashboard-main .stat:nth-child(odd),.dashboard-main .stat:nth-child(even){transform:none}
+.dashboard-main .stat:hover{transform:none}
+.dashboard-main .stat span{margin:0;font-size:11px;line-height:1.35}
+.dashboard-main .stat strong{font-size:17px;line-height:1.3;overflow-wrap:anywhere}
+
+/* Rows: label left, values right on one baseline grid. */
+.dashboard-main .row{display:grid;grid-template-columns:minmax(0,1fr) auto;
+  align-items:baseline;gap:6px 16px;padding:9px 0}
+.dashboard-main .row:has(>:nth-child(3)){grid-template-columns:minmax(0,1fr) auto auto}
+.dashboard-main .row>span:first-child{font-weight:750}
+.dashboard-main .row>span:nth-child(2){color:var(--mut2);font-size:13px}
+.dashboard-main .row>strong{font-weight:700;text-align:right;overflow-wrap:anywhere}
+.dashboard-main .row:has(>:nth-child(2):last-child)>strong{font-weight:600;color:var(--ink2);max-width:42ch}
+
+/* Forms: two equal columns, one input height, labels on one scale. */
+.dashboard-main .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;margin:12px 0}
+.dashboard-main .form-grid>.wide{grid-column:1/-1}
+.dashboard-main label{gap:5px;font-size:13px}
+.dashboard-main input,.dashboard-main select{min-height:40px;padding:9px 11px}
+.dashboard-main textarea{min-height:84px;padding:9px 11px;resize:vertical;line-height:1.5}
+.dashboard-main .btn{min-height:38px;padding:9px 15px}
+.dashboard-main .btn-row{gap:8px;margin:12px 0 0}
+.dashboard-main .btn-row+.muted,.dashboard-main .btn+.muted{margin-top:10px}
+.dashboard-main .panel>.btn{margin-top:12px;align-self:flex-start}
+.dashboard-main .receipt,.dashboard-main .warn-box{margin:12px 0 0;padding:10px 12px;
+  border-radius:10px;font-size:13.5px;line-height:1.55}
+.dashboard-main .variant-list{display:grid;gap:8px;margin:12px 0}
+.dashboard-main .variant{min-height:54px;padding:10px 12px}
+.dashboard-main .variant small{font-size:12px}
+.dashboard-main .identity-proof{margin:12px 0;padding:12px;border-radius:12px}
+.dashboard-main .tool-grid{display:flex;flex-wrap:wrap;gap:8px}
+.dashboard-main .terminal{min-height:0;margin:0 0 10px}
+.dashboard-main .steps{display:grid;gap:10px;align-content:start}
+.dashboard-main .step{padding:14px;border-radius:12px;align-items:start}
+.dashboard-main .step h3{margin:0 0 4px}
+.dashboard-main .step p{margin:0}
+.dashboard-main .table-wrap{overflow-x:auto;margin:0 -4px;padding:0 4px}
+.dashboard-main table{min-width:680px}
+.dashboard-main th,.dashboard-main td{white-space:nowrap}
+.dashboard-main td:nth-child(2){white-space:normal;min-width:180px}
+.dashboard-main .empty-state{padding:34px 24px;gap:2px}
+.dashboard-main .campaign-card{border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.dashboard-main .campaign-card .hoodie-visual{border-radius:0}
+.dashboard-main .campaign-card .hoodie-visual>img:first-child{height:300px}
+.dashboard-main .campaign-card .hoodie-body{padding:16px 18px 18px;display:grid;align-content:start;gap:2px}
+.dashboard-main .campaign-card .hoodie-body .eyebrow{margin:0 0 4px}
+.dashboard-main .campaign-card .hoodie-body h3{margin:0 0 6px}
+.dashboard-main .card-facts{gap:6px;margin-top:10px}
+.dashboard-main .card-facts span{padding:6px 10px;font-size:12.5px;border-radius:8px}
+.dashboard-main .overlay-card{gap:18px;padding:20px;border-radius:14px;
+  background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(22,25,31,.04)}
+.dashboard-main .overlay-card .qr{width:132px;height:132px;border-radius:10px;flex:0 0 auto}
+.dashboard-main .auth-panel{gap:10px;margin:12px 0 0}
+.dashboard-main .review-box{margin:12px 0 0}
+.dashboard-main .confirm-line{margin-top:12px;padding:11px 13px}
+
+@media (max-width:1080px){
+  .dashboard-main .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dashboard-main .panel .stats:has(>.stat:nth-child(6)){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:760px){
+  .dashboard-main .section,.dashboard-main .section.narrow{width:calc(100% - 32px);padding:20px 0 96px}
+  .dashboard-main .split{grid-template-columns:1fr}
+  .dashboard-main .split>*{height:auto}
+  .dashboard-main .form-grid{grid-template-columns:1fr}
+  .dashboard-main .panel{padding:16px}
+  .dashboard-main .campaign-card .hoodie-visual>img:first-child{height:260px}
+  .dashboard-main .overlay-card{flex-direction:column;align-items:flex-start}
+  .dashboard-main .stat{min-height:68px;padding:11px 12px}
+  .dashboard-main .stat strong{font-size:16px}
+}

@@ -372,7 +372,9 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
   const { c: liveCampaign, backendStatus } = useStore();
   const c = example ? exampleCampaign : liveCampaign;
   const [color, setColor] = useState(0);
+  const [size, setSize] = useState(1);
   const colors = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
+  const sizes = [['S', 40], ['M', 42], ['L', 44], ['XL', 46], ['2XL', 48]] as const;
 
   const visual = (
     <div className="hoodie-visual">
@@ -402,12 +404,67 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
     </div>
   );
 
-  // Homepage showcase: a labelled example that shows the shape of a
-  // preorder. It is not a live campaign and carries no seller data.
-  if (example) {
+  // Homepage showcase: a labelled example in the shape of a real
+  // preorder page. Product visual on the left, creator, progress,
+  // sizes, and the refund rule on the right. Not a live campaign.
+  if (example && c) {
     return (
       <article className="hoodie-card example-card showcase-card" aria-label="Example preorder showcase for Orbit Hoodie, Batch 01">
-        {visual}
+        <div className="showcase-media">
+          <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
+          <span className="chip chip-live">Example</span>
+          <span className="showcase-batch">Batch 01</span>
+        </div>
+        <div className="showcase-detail">
+          <p className="showcase-eyebrow">Group preorder</p>
+          <h3>Orbit Hoodie</h3>
+          <div className="showcase-maker">
+            <span className="showcase-maker-avatar" aria-hidden="true">OS</span>
+            <span className="showcase-maker-copy">
+              <strong>Orbit Studio</strong>
+              <small>Creator, 3 batches delivered</small>
+            </span>
+            <span className="showcase-maker-badge">Identity checked</span>
+          </div>
+          <div className="showcase-progress">
+            <div className="showcase-raised">
+              <strong>{fmt(c.raised)} XLM</strong>
+              <span>locked so far</span>
+            </div>
+            <div className="rail volume-rail showcase-rail" role="progressbar" aria-valuenow={c.units} aria-valuemin={0} aria-valuemax={c.hardUnits} aria-label="96 of 120 units toward the minimum">
+              <div className="rail-fill" style={{ width: `${(c.units / c.hardUnits) * 100}%` }} />
+              <span className="rail-marker" style={{ left: `${(c.softUnits / c.hardUnits) * 100}%` }} aria-hidden="true" />
+            </div>
+            <div className="showcase-progress-meta">
+              <span><strong>{c.units} / {c.softUnits}</strong> units, 80% of minimum</span>
+              <span>{c.buyers} buyers</span>
+              <span>2d 14h left</span>
+            </div>
+          </div>
+          <div className="showcase-pick">
+            <span className="showcase-pick-label">Size <strong>{sizes[size][0]}, {sizes[size][1]} XLM</strong></span>
+            <div className="showcase-sizes" role="group" aria-label="Hoodie size">
+              {sizes.map(([label, price], i) => (
+                <button key={label} type="button" aria-pressed={size === i}
+                  className={size === i ? 'selected' : ''} onClick={() => setSize(i)}>
+                  {label}<small>{price}</small>
+                </button>
+              ))}
+            </div>
+            <div className="showcase-colors">
+              <span>{colors[color][0]}</span>
+              <span className="color-dots">{colors.map(([name, hex], i) => (
+                <button key={name} type="button" aria-label={name} aria-pressed={color === i} className={color === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColor(i)} />
+              ))}</span>
+            </div>
+          </div>
+          <p className="showcase-refund">
+            <strong>100% back</strong> if the minimum is missed. No fee on a failed batch.
+          </p>
+          <button type="button" className="btn showcase-cta" onClick={() => go('/how')}>
+            See how it works
+          </button>
+        </div>
         {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
       </article>
     );
