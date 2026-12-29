@@ -21,11 +21,8 @@ export type EncryptedSurvey = {
   pickup_hash?: string;
 };
 
-/**
- * The seller encryption key is derived in memory from a Freighter signature.
- * It is never written to localStorage, sessionStorage, IndexedDB, or the API.
- * Only the X25519 public key is registered with the backend.
- */
+// Key lives in memory only, derived from a Freighter signature.
+// The backend sees the X25519 public key, never the private key.
 export function deriveSellerKey(signature: Uint8Array, sellerAddress: string): SellerKey {
   const privateKey = hkdf(sha256, signature, enc.encode('vavia-seller-survey-v1'), enc.encode(sellerAddress), 32);
   const publicBytes = x25519.getPublicKey(privateKey);

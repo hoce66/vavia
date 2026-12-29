@@ -1,37 +1,10 @@
 #!/usr/bin/env python3
 """Deploy vavia-preorder to Stellar testnet and prove both paths.
 
-Throwaway Friendbot accounts only; secrets are never printed, and
-the only write is a mode-0600 temporary key file for the MCP seller
-dispute call, deleted immediately after. Proof:
-  1. Failed campaign: a buyer cancels before the soft cap for a
-     full refund, the rest miss the soft cap, deadline passes,
-     each refunds 100 percent, fee recipient and seller get nothing.
-  2. Successful campaign: three priced variants, soft cap in units
-     and raise, a locked supplier receives the production release,
-     the 2.5 percent fee is separate, buyers commit salted survey
-     hashes (address stays off-chain), the supplier posts a
-     production update hash and marks shipment, dashboard, receipt
-     and public order export are read back, every buyer confirms,
-     and the remainder releases to the seller.
-  3. Disputed campaign: production release, then the seller disputes
-     through the MCP tool with role seller, the arbiter splits the
-     remainder, and buyers claim their pool shares.
-  4. Negative controls: production release before the deadline,
-     seller dispute of an Open campaign, and buyer dispute of an
-     Open campaign inside the 7 day production release window are
-     rejected against the live contract (simulation; nothing sent),
-     and a create with production_bps 10000 is rejected by client
-     validation.
-  5. Storage rent: the keeper extend-ttl command tops up the
-     instance and code TTL on the live deployment, with the
-     before/after remaining ledgers and the rent fee recorded.
-
-Usage: preorder_demo.py [wasm] [evidence.json]
-Defaults: target/wasm32v1-none/release/vavia_preorder.wasm and
-../../vavia-preorder-evidence-20261228.json relative to this file.
-Token: XLM Stellar Asset Contract on testnet (constructor arg; the
-contract itself is token-agnostic).
+Throwaway Friendbot accounts only; secrets are never printed. Runs a failed
+campaign with full refunds, a successful variant campaign with staged
+release, a disputed campaign through MCP, negative controls, and a TTL
+keeper top-up. Usage: preorder_demo.py [wasm] [evidence.json]
 """
 import hashlib
 import json
@@ -57,7 +30,6 @@ RPC = po.RPC
 PRICE = 1_000_000  # 0.1 XLM per unit
 DEADLINE_SECS = 70
 
-
 def friendbot(kp):
     url = f"https://friendbot.stellar.org/?addr={kp.public_key}"
     last = None
@@ -72,7 +44,6 @@ def friendbot(kp):
             last = exc
             time.sleep(8 + attempt * 6)
     raise SystemExit(f"friendbot failed for {kp.public_key}: {last}")
-
 
 def submit_host(server, kp, host_fn):
     account = server.load_account(kp.public_key)
@@ -96,13 +67,8 @@ def submit_host(server, kp, host_fn):
                     .set_timeout(300).build())
                 continue
             raise
-    # Deploy rent is real: wasm upload prepares at a few XLM and
-    # the constructor instance extension to 1,200,000 ledgers
-    # (about 69 days, guaranteeing over 52 days after any later
-    # interaction) at roughly 37 XLM on testnet at the current
-    # wasm size, so the one-off deploy cap is 70 XLM. Campaign
-    # transactions use the stricter CLI cap (default 1 XLM);
-    # keeper rent uses its own cap.
+    # Deploy rent is real (instance TTL), so deploy gets a higher cap
+    # than campaign transactions.
     if tx.transaction.fee > 700_000_000:
         raise SystemExit(
             f"prepared fee {tx.transaction.fee} exceeds cap")
@@ -113,7 +79,6 @@ def submit_host(server, kp, host_fn):
     if "SUCCESS" not in str(final.status):
         raise SystemExit(f"tx failed: {final.status} {resp.hash}")
     return resp.hash, final, fee
-
 
 def deploy(server, deployer, wasm, fee_recipient):
     wasm_hash = hashlib.sha256(wasm).digest()
@@ -152,11 +117,9 @@ def deploy(server, deployer, wasm, fee_recipient):
         "token_note": "XLM SAC testnet via constructor; only a standard SAC-like token is supported, payouts are balance-delta checked",
     }
 
-
 def wait_past(deadline):
     while time.time() < deadline + 8:
         time.sleep(2)
-
 
 def retry_too_early(fn, label, tries=20):
     for attempt in range(tries):
@@ -169,7 +132,6 @@ def retry_too_early(fn, label, tries=20):
                 continue
             raise
     raise SystemExit(f"{label}: still too early after retries")
-
 
 def main():
     here = Path(__file__).resolve().parent
@@ -214,8 +176,6 @@ def main():
     def bal(addr):
         return po.token_balance(addr, src)
 
-    # Keeper rent proof: top instance+code TTL up to 1,300,000
-    # ledgers on the live deployment and record before/after.
     ttl_extend = po.op_extend_ttl(seller, 1_300_000, cid=cid)
     print("extend-ttl", ttl_extend["tx"],
           "fee", ttl_extend["fee_stroops"],
@@ -246,7 +206,6 @@ def main():
         },
     }
 
-    # --- Campaign 1: fails below minimum, full refunds, zero fee. ---
     create1 = po.op_create(
         seller, arbiter.public_key, PRICE, 3, 5,
         6000, 86400, po.hash_arg(text="Vavia demo failed campaign terms"),
@@ -254,8 +213,6 @@ def main():
     id1 = create1["campaign_id"]
     print("failed campaign", id1, create1["tx"])
     contrib1 = [po.op_contribute(buyers[0], id1, 1, cid)]
-    # Buyer 3 joins then cancels before the soft cap: full refund,
-    # totals and variant stock drop back.
     contrib1_cancelled = po.op_contribute(buyers[2], id1, 1, cid)
     cancel1 = po.op_signed_simple(buyers[2], "cancel-contribution",
                                   id1, cid)
@@ -265,8 +222,6 @@ def main():
     assert status1_after_cancel["total_units"] == 2
     assert status1_after_cancel["variants"][0]["sold_units"] == 2
     print("cancel-contribution refunded", cancel1["tx"])
-    # Prepare path: unsigned refund tx for a human wallet, no key
-    # loaded; simulation correctly reports it is too early.
     prepared = po.op_prepare("refund", id1, buyers[0].public_key, cid=cid)
     assert prepared["unsigned_tx_xdr"]
     prepared_evidence = {
@@ -285,7 +240,6 @@ def main():
     fee_before = bal(fee.public_key)
     seller_before = bal(seller.public_key)
 
-    # Negative control against the live contract before the deadline.
     negative = {"action": "release_production before deadline",
                 "campaign_id": id1}
     try:
@@ -329,9 +283,6 @@ def main():
     assert evidence["failed_campaign"]["fee_recipient_delta_stroops"] == 0
     print("failed campaign refunded in full, contract empty")
 
-    # --- Campaign 2: variants, supplier, survey, export, confirm. ---
-    # Variants S/M/L at 1.0M/1.5M/2.0M stroops, caps 3/2/2; soft
-    # cap 3 units and 5.0M raise; hard cap 5 units and 8.0M raise.
     create2 = po.op_create(
         seller, arbiter.public_key, None, 3, 5,
         6000, 86400,
@@ -342,7 +293,6 @@ def main():
         min_raised_stroops=5_000_000, max_raised_stroops=8_000_000)
     id2 = create2["campaign_id"]
     print("success campaign", id2, create2["tx"])
-    # Negative: variant L cap is 2, ordering 3 is rejected live.
     variant_cap = {"action": "contribute 3 units of variant 2 (cap 2)",
                    "campaign_id": id2}
     try:
@@ -363,7 +313,6 @@ def main():
     assert dashboard2_open["progress"]["units"] == 4
     assert dashboard2_open["progress"]["raised_stroops"] == 5_500_000
     assert [v["sold_units"] for v in dashboard2_open["variants"]] == [2, 1, 1]
-    # Cancel after soft cap is locked.
     cancel_locked = {"action": "cancel contribution after soft cap",
                      "campaign_id": id2}
     try:
@@ -399,8 +348,6 @@ def main():
             break
     print("seller dispute Open rejected:", seller_dispute["rejected"])
     assert seller_dispute["rejected"]
-    # Buyer dispute inside the 7 day production release window must
-    # not pre-empt the seller's staged release.
     buyer_early_dispute = {
         "action": "buyer dispute of Open campaign inside the 7 day "
                   "production release window",
@@ -425,9 +372,6 @@ def main():
     fee_delta = bal(fee.public_key) - fee_before2
     supplier_delta = bal(supplier.public_key) - supplier_before2
     contract_after_prod = bal(cid)
-    # total 5_500_000, fee 137_500, net 5_362_500,
-    # production 60% of net 3_217_500 to supplier,
-    # remaining 2_145_000.
     assert prod["result_stroops"] == 3_217_500
     assert supplier_delta == 3_217_500
     # Private surveys: payloads with salt stay in this process,
@@ -442,7 +386,6 @@ def main():
         }
         surveys.append(po.op_submit_survey(
             b, id2, po.survey_hash_from_payload(payload), cid))
-    # Supplier production update commitment.
     update2 = po.op_post_update(
         supplier, id2,
         po.hash_arg(text="production started, fabric cut"), cid)
@@ -526,7 +469,6 @@ def main():
     assert bal(cid) == 0
     print("successful campaign completed, contract empty")
 
-    # --- Campaign 3: seller disputes after production via MCP. ---
     create3 = po.op_create(
         seller, arbiter.public_key, PRICE, 3, 5,
         6000, 86400, po.hash_arg(text="Vavia demo disputed campaign terms"),
@@ -538,8 +480,6 @@ def main():
     prod3 = retry_too_early(
         lambda: po.op_signed_simple(seller, "release-production", id3, cid),
         "release_production campaign 3")
-    # MCP dispute with role seller, signed by the configured seller
-    # key file exactly as an MCP client would drive it.
     with tempfile.TemporaryDirectory() as tmp:
         key_path = os.path.join(tmp, "seller.json")
         fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -567,9 +507,6 @@ def main():
     status3_disputed = po.op_status(id3, source=src, cid=cid)["campaign"]
     assert status3_disputed["status"] == "Disputed"
     assert status3_disputed["disputed_by"] == seller.public_key
-    # remaining 1_170_000; seller 25 percent = 292_500; buyer pool
-    # 877_500, each buyer 1 of 3 units = 292_500. Fee already paid
-    # at production release, no second fee.
     resolve3 = po.op_resolve(arbiter, id3, 2500, cid)
     claims3 = [po.op_signed_simple(b, "claim-dispute-share", id3, cid)
                for b in buyers]
@@ -668,7 +605,6 @@ def main():
     }
     evidence_path.write_text(json.dumps(evidence, indent=2) + "\n")
     print("evidence", evidence_path)
-
 
 if __name__ == "__main__":
     main()

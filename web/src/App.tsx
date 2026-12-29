@@ -12,8 +12,6 @@ import Support from './pages/Support';
 
 export default function App() {
   const route = useRoute();
-  // Homepage and How are public. Campaign shows a limited preview;
-  // every dashboard and action opens only after Freighter connects.
   const page = route === '/campaign' ? <Campaign />
     : route === '/create' ? <Guard title="Start your preorder"><Create /></Guard>
     : route === '/seller' ? <Guard title="Seller dashboard"><Seller /></Guard>

@@ -2,7 +2,7 @@
 
 One foreground, one primary role at a time. Supporting roles enter by phase.
 
-- Designer: layout mapping, colour bands, typography, mascot placement. Owns the visual system and rejects template drift.
+- Designer: layout mapping, color bands, typography, mascot placement. Owns the visual system and rejects template drift.
 - Creative: campaign story, hero moment, mascot poses, copy that a first-time buyer understands in seconds.
 - Builder: React, Soroban contract, CLI and MCP implementation. Ships the smallest complete lifecycle.
 - QA validator: mobile, tablet, desktop, reduced motion, wallet gate, simulator, and negative controls before any push.

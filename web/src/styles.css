@@ -119,7 +119,6 @@ tbody tr:nth-child(even){background:#fbf4e6}
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 
-/* Effects: generated-image animation only, no Three.js. */
 .page-in{animation:pagein .35s ease both}
 @keyframes pagein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .mascot-wrap{position:relative;display:inline-block;line-height:0}
@@ -201,7 +200,6 @@ html,body{overflow-x:clip}
 .mascot.mini{width:110px}
 .mascot-wrap.mini{width:110px}
 .mascot-wrap.mini .mascot{width:100%}
-/* Mascot beside, not stacked on top of cards. */
 .breakout-mascot{right:-6px;bottom:-18px;width:min(280px,58%)}
 .hero-card{width:min(300px,62%)}
 .guard-mascot{top:auto;bottom:-14px;right:-30px;width:150px}
@@ -226,14 +224,12 @@ html,body{overflow-x:clip}
 .peek-mascot{position:absolute;right:6px;top:-64px;width:128px;z-index:3;pointer-events:none;filter:drop-shadow(0 12px 16px rgba(90,55,20,.2));animation:float 5s ease-in-out infinite}
 .card-facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .card-facts span{background:var(--soft);padding:7px 11px;border-radius:10px;font-size:.86rem;font-weight:800}
-/* Homepage remap: one decision per screen, calm bands. */
 .band{background:#efe4d0;box-shadow:none;padding-top:26px;padding-bottom:44px}
 .band .section{padding:30px 0}
 .band h2{font-size:clamp(1.55rem,3.4vw,2.2rem)}
 .path-card{box-shadow:none;background:#fffaf0}
 .privacy-chips span{background:var(--soft);color:var(--ink)}
 .hero{padding-bottom:56px}
-/* Hero: editorial Vavia, asymmetric, mascot and card are the stars. */
 .hero{grid-template-columns:1.02fr .98fr;gap:28px;padding:64px 0 70px;align-items:end}
 .hero-copy{padding-bottom:26px}
 .hero h1{font-size:clamp(2.9rem,6.4vw,5.1rem);line-height:.98;letter-spacing:-.035em}
@@ -259,7 +255,6 @@ html,body{overflow-x:clip}
 .money-row:nth-child(even){transform:rotate(.5deg)}
 @media (prefers-reduced-motion:reduce){.stat,.money-row{transform:none}}
 
-/* Best version: Studio mapping. Brutalism lives only in the three term stickers. */
 :root{--paper:#f7f1e5;--paper2:#efe3cf;--card:#fffaf0;--ink:#24211c;--muted:#6d6355;--accent:#e4572e;--accent2:#f2a03d;--soft:#f1e5d2;--soft2:#e7d8bf}
 .hero{align-items:center;padding:52px 0 64px;grid-template-columns:1.04fr .96fr}
 .hero-copy{padding-bottom:0}
@@ -310,7 +305,6 @@ html,body{overflow-x:clip}
 }
 @media (prefers-reduced-motion:reduce){.sticker-stat{transform:none}}
 
-/* Separator between 02 simulator and 03 path; dark band accents turn white. */
 .band-path{position:relative}
 .band-path::before{content:"";position:absolute;top:-1px;left:50%;transform:translateX(-50%);width:min(1180px,calc(100% - 28px));height:6px;border-radius:0 0 999px 999px;background:linear-gradient(90deg,transparent,var(--accent) 18%,var(--accent2) 50%,var(--accent) 82%,transparent)}
 .band-creator .eyebrow{color:#fff}
@@ -323,7 +317,6 @@ html,body{overflow-x:clip}
 .final-cta .btn{background:var(--soft);color:var(--ink)}
 .final-cta .btn-primary{background:var(--accent);color:#fff}
 
-/* 03 rejoins the Studio rhythm; QnA/step numbers get a slight brutal tilt. */
 .band-path{background:#f3e8d5}
 .band-path::before{height:3px;background:linear-gradient(90deg,transparent,rgba(228,87,46,.55) 25%,rgba(242,160,61,.75) 50%,rgba(228,87,46,.55) 75%,transparent)}
 .path-card{background:#fffaf0}
@@ -332,7 +325,6 @@ html,body{overflow-x:clip}
 .path-card:nth-child(even) .step-n,.step:nth-child(even) .step-n{transform:rotate(3deg);background:var(--accent2);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.step-n{transform:none}}
 
-/* Dashboard shell: sidebar on desktop, floating menu on mobile. */
 .dashboard-shell{display:grid;grid-template-columns:248px 1fr;align-items:start}
 .sidebar{position:sticky;top:0;height:100vh;padding:24px 18px;background:#efe3cf;display:flex;flex-direction:column;gap:18px}
 .sidebar .brand img{height:30px}
@@ -355,7 +347,6 @@ html,body{overflow-x:clip}
  .hero-visual{padding-right:0}
 }
 
-/* 02 and 03 stay neutral: white and ink boxes, orange only as a small accent. */
 .band-sim .panel,.band-path .path-card{background:#fffdf8;color:var(--ink)}
 .band-sim .eyebrow,.band-path .eyebrow{color:var(--ink)}
 .band-sim .section-no,.band-path .section-no{background:var(--ink);color:#fff}
@@ -371,7 +362,6 @@ html,body{overflow-x:clip}
 .band-path .path-card:nth-child(even) .step-n{background:#fffdf8;color:var(--ink)}
 .band-path .path-card:nth-child(2) .step-n{box-shadow:3px 3px 0 var(--accent)}
 
-/* Artifact parity pass: Studio homepage, backend-sourced campaign data. */
 :root{--paper:#f3f5f7;--card:#fff;--ink:#16191f;--muted:#55606e;--accent:#f04e23;--accent2:#ffb020;--soft:#e9eff4;--soft2:#dbe4ec}
 body{background:#f3f5f7;color:#16191f;font-family:Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 h1,h2,h3{font-family:Sora,Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.035em}
@@ -422,10 +412,10 @@ main{width:100%;max-width:none;padding:0 0 0}
 .volume-rail .rail-fill{height:100%;background:#f04e23;border-radius:99px;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18);animation:none}
 .rail-marker{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:#16191f;border:3px solid #fff;transform:translate(-50%,-50%);box-shadow:0 4px 12px rgba(0,0,0,.3)}
 .hoodie-overlay .progress-sub{color:rgba(255,255,255,.86);font-weight:700;font-size:.84rem}
-.colour-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-weight:800}
-.colour-dots{display:flex;gap:8px}
-.colour-dots button{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.55);cursor:pointer;padding:0}
-.colour-dots button.selected{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
+.color-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-weight:800}
+.color-dots{display:flex;gap:8px}
+.color-dots button{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.55);cursor:pointer;padding:0}
+.color-dots button.selected{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
 .peek-mascot{right:-58px;top:74px;width:152px;animation:none}
 .hoodie-body{padding:20px 22px}
 .card-facts span{background:#e9eff4}
@@ -574,7 +564,6 @@ main{width:100%;max-width:none;padding:0 0 0}
  .qna-item>p{margin-left:45px}
 }
 
-/* Peek mascot: tablet and desktop only, hidden on phones. */
 @media (max-width:680px){.peek-mascot{display:none!important}.hero-visual{padding-right:0}}
 @media (min-width:681px) and (max-width:1020px){.peek-mascot{display:block;right:-42px;width:122px;top:64px}.hero-visual{padding-right:42px}}
 .hero-grid>*,.sim-grid>*,.why-grid>*,.section-head>*{min-width:0}
@@ -591,7 +580,6 @@ main{width:100%;max-width:none;padding:0 0 0}
  .sticker-stat span{font-size:.7rem}
 }
 
-/* What people say: centered title, slide track, flip cards, cartoon avatars */
 .voices-section{background:#fff8ef;overflow:hidden}
 .voices-head{text-align:center;margin-bottom:30px}
 .voices-head h2{margin:0}
@@ -620,12 +608,10 @@ main{width:100%;max-width:none;padding:0 0 0}
 .voice-card blockquote{margin:0;font-size:1.02rem;line-height:1.6;font-weight:700;color:#263142}
 @keyframes voices-slide{to{transform:translateX(-50%)}}
 @keyframes voice-flip{0%,38%{transform:rotateY(0)}50%,82%{transform:rotateY(180deg)}94%,100%{transform:rotateY(360deg)}}
-/* Scroll reveal */
 .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s cubic-bezier(.22,.8,.28,1)}
 .reveal.in{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.voices-track,.voice-flip{animation:none}.voice-card:hover .voice-flip{transform:none}.reveal{opacity:1;transform:none;transition:none}}
 
-/* Artifact parity final pass */
 .nav-create{min-height:44px;padding:9px 16px;border-radius:12px}
 .hoodie-card.example-card{background:transparent;box-shadow:none}
 .hoodie-card.example-card .hoodie-visual{aspect-ratio:4/5.15}
@@ -643,7 +629,6 @@ main{width:100%;max-width:none;padding:0 0 0}
 @media (max-width:1020px){.topbar .nav{display:none}}
 @media (max-width:680px){.nav-create{display:none}.hoodie-card.example-card .hoodie-visual{aspect-ratio:4/4.55}.footer-grid{grid-template-columns:1fr 1fr}.footer-grid>div{grid-column:1/-1}}
 
-/* Rich footer */
 .footer-cta{max-width:1240px;margin:0 auto 34px;background:linear-gradient(120deg,#f04e23,#ff8a3d);border-radius:24px;padding:30px clamp(22px,4vw,42px);display:flex;justify-content:space-between;align-items:center;gap:26px;flex-wrap:wrap;box-shadow:8px 8px 0 rgba(255,255,255,.16)}
 .footer-cta strong{font-family:"Sora Variable",Sora,system-ui,sans-serif;font-size:clamp(1.5rem,3vw,2.2rem);line-height:1.12;display:block}
 .footer-cta p{color:rgba(255,255,255,.88);max-width:52ch;line-height:1.6;margin:10px 0 0;font-weight:650}

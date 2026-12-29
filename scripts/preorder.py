@@ -1,103 +1,18 @@
 #!/usr/bin/env python3
 """Vavia group preorder: JSON CLI and MCP stdio server (Stellar testnet).
 
-Buyers fund a real product together, choosing priced variants;
-money locks in the vavia-preorder Soroban contract, refunds in
-full if the soft cap (units and raise) fails, and releases in
-stages (production to the locked supplier or seller, then
-delivery) if it succeeds, with a 2.5 percent success fee paid by
-the seller side. This surface only calls the deployed contract.
-There is no admin: no command can move buyer funds or edit terms.
-Vavia is a group preorder escrow rail and seller campaign tool,
-not a marketplace: no public catalog, product search, seller
-ranking, cross-seller cart, marketplace chat, or promise to find
-buyers; sellers bring their own buyers through their campaign
-link. The campaign price is the locked product price; delivery
-cost is outside the contract or included in the seller's price,
-and tracking is a fulfillment status only.
+Commands: status, contribution, token, dashboard, receipt, export-orders,
+create, contribute, ship-buyer,
+cancel-contribution, survey, update, refund, release-production, ship,
+confirm, release-final, dispute, resolve, claim-dispute-share, cancel,
+finalize-failed, dispute-timeout, ship-timeout, prepare, extend-ttl,
+restore, mcp. Run with -h for flags; every command prints one JSON object.
 
-Privacy split: funds, targets, deadline, fee, releases, refunds,
-variant stock and receipts are public on Stellar. Name, address,
-phone, tracking numbers and update photos stay off-chain; only
-salted hashes of the delivery survey, production updates and
-shipment are committed on-chain. Order export is public data by
-default and merges private survey details only from the seller's
-local file with an explicit flag; the MCP export never returns
-private details. The CLI does not encrypt local files; keep
-survey files in encrypted, access-limited storage.
-
-CLI (every command prints one JSON object, errors included):
-  preorder.py status|dashboard --id 1 --source G...
-  preorder.py receipt --id 1 --buyer G... --source G...
-  preorder.py export-orders --id 1 --source G... [--format csv]
-      [--survey-file local.json --include-private]
-      Read commands never create accounts: pass --source, set
-      VAVIA_SOURCE, or configure a role key file for simulation.
-  preorder.py create --key-file seller.json --arbiter G... \
-      [--supplier G...] \
-      --variant 1000000:3 --variant 1500000:2 \
-      --min 3 --min-raised-stroops 5000000 --max 5 \
-      [--max-raised-stroops 8000000] --deadline-secs 604800 \
-      --production-bps 6000 --review-secs 604800 \
-      --ship-secs 2592000 --terms "hoodie preorder terms"
-      Or single-price shorthand: --price 0.1 without --variant.
-      Contract bounds mirrored here: production-bps 1000-7000,
-      review-secs 86400-1209600, ship-secs 86400-3888000,
-      deadline at most 45 days out, 1-8 variants.
-  preorder.py contribute --key-file buyer.json --id 1 --variant 1 --qty 2
-  preorder.py cancel-contribution --key-file buyer.json --id 1
-      Full refund, only before the deadline and before soft cap.
-  preorder.py survey --key-file buyer.json --id 1 \
-      --survey-file survey.json
-      Local JSON with name/address/phone plus a random salt; only
-      the salted hash goes on-chain, after the soft cap is met.
-  preorder.py update --key-file seller.json --id 1 \
-      --update "production started"
-  preorder.py refund|confirm|dispute|claim-dispute-share \
-      --key-file buyer.json --id 1
-      Dispute signer is the caller: a buyer, or the seller after
-      production release (the seller cannot dispute an Open
-      campaign, and a buyer dispute of an Open campaign only opens
-      after the seller's 7 day production release window passes).
-  preorder.py release-production --key-file seller.json --id 1
-  preorder.py ship --key-file seller.json --id 1 --shipment "tracking text"
-      Seller or locked supplier; tracking hash only on-chain.
-  preorder.py resolve --key-file arbiter.json --id 1 --seller-bps 2500
-  preorder.py cancel --key-file seller.json --id 1
-      Seller cancel only before the soft cap; buyers refund full.
-  preorder.py finalize-failed|release-final|dispute-timeout|ship-timeout \
-      --key-file any.json --id 1
-  preorder.py prepare --action dispute --id 1 --source G...
-      Unsigned transaction XDR plus simulation for a human wallet;
-      no key loaded, nothing submitted.
-  preorder.py extend-ttl --key-file any.json --ledgers-to-extend 1300000
-      Permissionless keeper: top up the contract instance and code
-      TTL so a live campaign never archives before its rescue path
-      (ship timeout, dispute timeout, pull claim) matures. The
-      contract itself guarantees over 52 days of instance TTL
-      after any interaction; this command is how an operator pays
-      the rent before that guarantee decays to its threshold.
-  preorder.py restore --key-file any.json [--id 1] [--buyer G...]
-      Permissionless backstop if entries already archived (idle
-      contract, or a buyer inactive past the entry TTL): restore
-      the instance, code, and optionally one campaign and one
-      contribution entry. Archival never moves locked funds.
-  preorder.py mcp
-
-Keys are never printed and never taken as a plain argument: use
---key-file (JSON {"secret": "S..."} or a bare secret in a 0600
-file) or --secret-env VAR (the variable NAME, not the secret).
-For MCP, configure VAVIA_PREORDER_SELLER_KEY_FILE,
-VAVIA_PREORDER_BUYER_KEY_FILE and VAVIA_PREORDER_ARBITER_KEY_FILE
-in the server environment; each signing tool uses its role file
-and fails closed without it. Tool calls never carry a secret, and
-the read-only dashboard/receipt/export/prepare tools load no key
-at all.
-
-Environment: VAVIA_PREORDER_CONTRACT_ID (required, no default
-deployment is assumed), VAVIA_PREORDER_RPC_URL (default public
-Soroban testnet RPC), VAVIA_SOURCE (public G... for simulation).
-Testnet only; the network passphrase is pinned to testnet.
+Keys come from --key-file or --secret-env NAME, never as a plain argument
+and never printed. MCP signing is off unless the operator enables it with
+a campaign allowlist and caps; read tools load no key. Private survey and
+tracking data stays off-chain, only salted hashes are committed.
+VAVIA_PREORDER_CONTRACT_ID is required. Testnet passphrase is pinned.
 """
 import argparse
 import hashlib
@@ -149,17 +64,14 @@ XLM_SAC_TESTNET = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
 
 _server = None
 
-
 def server():
     global _server
     if _server is None:
         _server = SorobanServer(RPC)
     return _server
 
-
 class PreorderError(Exception):
     pass
-
 
 def validate_int(value, label, minimum, maximum):
     if isinstance(value, bool) or not isinstance(value, int):
@@ -170,10 +82,8 @@ def validate_int(value, label, minimum, maximum):
             f"{label} must be between {minimum} and {maximum}, got {value}")
     return value
 
-
 def validate_id(campaign_id):
     return validate_int(campaign_id, "campaign_id", 1, 2**64 - 1)
-
 
 def validate_address(value, label):
     if not isinstance(value, str) or not value.strip():
@@ -184,7 +94,6 @@ def validate_address(value, label):
         raise PreorderError(f"{label} is not a valid Stellar address")
     return value.strip()
 
-
 def contract_id(explicit=None):
     cid = explicit or os.environ.get("VAVIA_PREORDER_CONTRACT_ID") \
         or CONTRACT_ID
@@ -192,7 +101,6 @@ def contract_id(explicit=None):
         raise PreorderError(
             "no contract configured: set VAVIA_PREORDER_CONTRACT_ID")
     return cid
-
 
 def load_keypair(key_file=None, secret_env=None, role=None):
     """Resolve a signer without ever echoing the secret."""
@@ -234,7 +142,6 @@ def load_keypair(key_file=None, secret_env=None, role=None):
     except Exception:
         raise PreorderError("invalid signer secret") from None
 
-
 def build_tx(source_public, fn, args, cid):
     account = server().load_account(source_public)
     host = HostFunction(
@@ -247,7 +154,6 @@ def build_tx(source_public, fn, args, cid):
                                base_fee=100000)
             .append_operation(InvokeHostFunction(host))
             .set_timeout(300).build())
-
 
 def _assert_prepared_matches(original, prepared, label):
     """Refuse to sign if RPC prepare changed the intended operation."""
@@ -263,7 +169,6 @@ def _assert_prepared_matches(original, prepared, label):
         raise PreorderError(
             f"{label}: prepared transaction does not match the intended "
             "source and operation; refusing to sign")
-
 
 def invoke(signer, fn, args, cid=None):
     """Submit a contract call; return (tx_hash, native return value).
@@ -314,7 +219,6 @@ def invoke(signer, fn, args, cid=None):
             value = scval.to_native(soroban.return_value)
     return resp.hash, value
 
-
 def simulate(source_public, fn, args, cid=None):
     cid = contract_id(cid)
     for attempt in range(12):
@@ -336,9 +240,7 @@ def simulate(source_public, fn, args, cid=None):
     from stellar_sdk.xdr import SCVal
     return scval.to_native(SCVal.from_xdr(resp.results[0].xdr))
 
-
 _sim_source = None
-
 
 def simulation_source():
     global _sim_source
@@ -353,20 +255,16 @@ def simulation_source():
         "no simulation source: pass --source G..., set VAVIA_SOURCE, "
         "read-only tools never open key files")
 
-
 def _addr(v):
     return v.address if hasattr(v, "address") else str(v)
 
-
 def _hex(v):
     return v.hex() if isinstance(v, (bytes, bytearray)) else v
-
 
 def _status(v):
     if isinstance(v, (list, tuple)):
         v = v[0]
     return str(v)
-
 
 def campaign_view(value, campaign_id):
     variants = []
@@ -429,11 +327,9 @@ def campaign_view(value, campaign_id):
         "update_count": value.get("update_count"),
     }
 
-
 def base(action, cid=None):
     return {"product": PRODUCT, "network": "testnet",
             "contract_id": contract_id(cid), "action": action}
-
 
 def parse_price(price=None, price_stroops=None):
     if price_stroops is not None:
@@ -459,7 +355,6 @@ def parse_price(price=None, price_stroops=None):
         raise PreorderError("price must be positive")
     return value
 
-
 def hash_arg(text=None, hex_value=None, label="hash"):
     if hex_value:
         if not isinstance(hex_value, str) or len(hex_value) > 64:
@@ -478,9 +373,6 @@ def hash_arg(text=None, hex_value=None, label="hash"):
             f"{label} must not be empty: pass text or a 32-byte hex hash")
     return hashlib.sha256(text.encode()).digest()
 
-
-# --- Core operations, shared by the CLI, MCP tools, and the demo. ---
-
 def op_status(campaign_id, source=None, cid=None):
     campaign_id = validate_id(campaign_id)
     contract_id(cid)
@@ -493,7 +385,6 @@ def op_status(campaign_id, source=None, cid=None):
     out["campaign"] = campaign_view(value, campaign_id)
     out["simulated"] = True
     return out
-
 
 def contribution_view(value, campaign_id):
     return {
@@ -516,7 +407,6 @@ def contribution_view(value, campaign_id):
         "cancelled": bool(value.get("cancelled")),
     }
 
-
 def op_contribution(campaign_id, buyer, source=None, cid=None):
     campaign_id = validate_id(campaign_id)
     contract_id(cid)
@@ -532,7 +422,6 @@ def op_contribution(campaign_id, buyer, source=None, cid=None):
     out["simulated"] = True
     return out
 
-
 def op_token(source=None, cid=None):
     contract_id(cid)
     if not source:
@@ -544,11 +433,9 @@ def op_token(source=None, cid=None):
     out["simulated"] = True
     return out
 
-
 def token_balance(address, source, token_id=XLM_SAC_TESTNET):
     return simulate(source, "balance",
                     [scval.to_address(address)], token_id)
-
 
 def validate_variants(variants):
     """variants: list of (price_stroops, max_units), 1 to 8 entries."""
@@ -566,7 +453,6 @@ def validate_variants(variants):
         cap = validate_int(cap, "variant max_units", 1, MAX_UNITS)
         clean.append((price, cap))
     return clean
-
 
 def op_create(signer, arbiter, price_stroops, min_units,
               max_units, production_bps, review_secs, terms_hash,
@@ -654,7 +540,6 @@ def op_create(signer, arbiter, price_stroops, min_units,
                 "terms_hash": bytes(terms_hash).hex()})
     return out
 
-
 def op_contribute(signer, campaign_id, qty, cid=None, variant_id=0):
     campaign_id = validate_id(campaign_id)
     qty = validate_int(qty, "qty", 1, MAX_UNITS)
@@ -669,7 +554,6 @@ def op_contribute(signer, campaign_id, qty, cid=None, variant_id=0):
                 "buyer": signer.public_key, "variant_id": variant_id,
                 "qty": qty, "amount_stroops": amount})
     return out
-
 
 def op_signed_simple(signer, action, campaign_id, cid=None):
     campaign_id = validate_id(campaign_id)
@@ -688,7 +572,6 @@ def op_signed_simple(signer, action, campaign_id, cid=None):
                 "signer": signer.public_key, "result_stroops": value})
     return out
 
-
 def op_permissionless(signer, action, campaign_id, cid=None):
     campaign_id = validate_id(campaign_id)
     fn = {"finalize-failed": "finalize_failed",
@@ -701,7 +584,6 @@ def op_permissionless(signer, action, campaign_id, cid=None):
     out.update({"tx": tx, "campaign_id": campaign_id,
                 "signer": signer.public_key, "result_stroops": value})
     return out
-
 
 def op_ship(signer, campaign_id, shipment_hash, cid=None):
     campaign_id = validate_id(campaign_id)
@@ -719,7 +601,6 @@ def op_ship(signer, campaign_id, shipment_hash, cid=None):
                 "shipment_hash": bytes(shipment_hash).hex()})
     return out
 
-
 def op_resolve(signer, campaign_id, seller_bps, cid=None):
     campaign_id = validate_id(campaign_id)
     seller_bps = validate_int(seller_bps, "seller_bps", 0, 10000)
@@ -735,9 +616,6 @@ def op_resolve(signer, campaign_id, seller_bps, cid=None):
                 "seller_amount_note": "net of the 2.5 percent fee when "
                 "the dispute resolved before production release"})
     return out
-
-
-# --- Survey, updates, dashboard, receipt, export, prepare. ---
 
 def survey_hash_from_payload(payload):
     """Hash a private survey payload for on-chain commitment.
@@ -758,7 +636,6 @@ def survey_hash_from_payload(payload):
                            separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode()).digest()
 
-
 def op_submit_survey(signer, campaign_id, survey_hash, cid=None):
     campaign_id = validate_id(campaign_id)
     if not isinstance(survey_hash, (bytes, bytearray)) \
@@ -777,7 +654,6 @@ def op_submit_survey(signer, campaign_id, survey_hash, cid=None):
                 "address and phone stay off-chain"})
     return out
 
-
 def op_post_update(signer, campaign_id, update_hash, cid=None):
     campaign_id = validate_id(campaign_id)
     if not isinstance(update_hash, (bytes, bytearray)) \
@@ -793,7 +669,6 @@ def op_post_update(signer, campaign_id, update_hash, cid=None):
                 "signer": signer.public_key,
                 "update_hash": bytes(update_hash).hex()})
     return out
-
 
 def op_set_buyer_shipment(signer, campaign_id, buyer, shipment_hash,
                           cid=None):
@@ -817,7 +692,6 @@ def op_set_buyer_shipment(signer, campaign_id, buyer, shipment_hash,
                 "the salted hash and shipped status are on-chain"})
     return out
 
-
 def tracking_hash_from_payload(payload):
     """Salted hash of {courier, tracking_number, salt} for chain."""
     if not isinstance(payload, dict) \
@@ -826,7 +700,6 @@ def tracking_hash_from_payload(payload):
         raise PreorderError(
             "tracking payload needs courier and tracking_number")
     return survey_hash_from_payload(payload)
-
 
 def _progress(campaign):
     def pct(done, goal):
@@ -847,7 +720,6 @@ def _progress(campaign):
         "hard_cap_raised_stroops": campaign["max_raised_stroops"],
         "buyer_count": campaign["buyer_count"],
     }
-
 
 def op_dashboard(campaign_id, source=None, cid=None):
     """Seller/operator dashboard from public on-chain data only."""
@@ -897,7 +769,6 @@ def op_dashboard(campaign_id, source=None, cid=None):
     })
     return out
 
-
 def _fulfillment_status(campaign_status, contribution):
     if contribution["cancelled"]:
         return "cancelled"
@@ -912,7 +783,6 @@ def _fulfillment_status(campaign_status, contribution):
     if contribution["survey_submitted"]:
         return "survey-submitted"
     return campaign_status.lower()
-
 
 def op_receipt(campaign_id, buyer, source=None, cid=None):
     """Buyer receipt: order, variant breakdown, rules, status."""
@@ -966,7 +836,6 @@ def op_receipt(campaign_id, buyer, source=None, cid=None):
         "simulated": True,
     })
     return out
-
 
 def op_export_orders(campaign_id, source=None, cid=None,
                      private_surveys=None):
@@ -1022,7 +891,6 @@ def op_export_orders(campaign_id, source=None, cid=None,
     })
     return out
 
-
 PREPARE_ACTIONS = {
     "refund": ("claim_refund", True),
     "confirm": ("confirm_received", True),
@@ -1036,7 +904,6 @@ PREPARE_ACTIONS = {
     "dispute-timeout": ("finalize_dispute_timeout", False),
     "ship-timeout": ("finalize_ship_timeout", False),
 }
-
 
 def op_prepare(action, campaign_id, source, cid=None):
     """Build an unsigned transaction for a human wallet to sign.
@@ -1087,9 +954,6 @@ def op_prepare(action, campaign_id, source, cid=None):
     })
     return out
 
-
-# --- Storage rent: permissionless TTL extend and restore. ---
-
 def _instance_key(cid):
     return LedgerKey(
         type=LedgerEntryType.CONTRACT_DATA,
@@ -1098,13 +962,11 @@ def _instance_key(cid):
             key=SCVal(type=SCValType.SCV_LEDGER_KEY_CONTRACT_INSTANCE),
             durability=ContractDataDurability.PERSISTENT))
 
-
 def _code_key(wasm_hash_hex):
     return LedgerKey(
         type=LedgerEntryType.CONTRACT_CODE,
         contract_code=LedgerKeyContractCode(
             hash=Hash(bytes.fromhex(wasm_hash_hex))))
-
 
 def _data_key(cid, key_scval):
     return LedgerKey(
@@ -1113,7 +975,6 @@ def _data_key(cid, key_scval):
             contract=Address(cid).to_xdr_sc_address(),
             key=key_scval,
             durability=ContractDataDurability.PERSISTENT))
-
 
 def instance_ttl(cid=None):
     """Live instance/code TTL from RPC; wasm_hash None if archived."""
@@ -1135,7 +996,6 @@ def instance_ttl(cid=None):
             "remaining_ledgers": entry.live_until_ledger
             - resp.latest_ledger,
             "wasm_hash": wasm_hash}
-
 
 def _submit_footprint_op(signer, operation, footprint, label,
                          max_fee_stroops=None):
@@ -1182,7 +1042,6 @@ def _submit_footprint_op(signer, operation, footprint, label,
             f"{label} failed on-chain: {final.status} tx={resp.hash}")
     return resp.hash, fee
 
-
 def op_extend_ttl(signer, ledgers_to_extend=DEFAULT_EXTEND_TO,
                   cid=None, max_fee_stroops=None):
     """Top up instance+code TTL; anyone may pay the rent."""
@@ -1207,7 +1066,6 @@ def op_extend_ttl(signer, ledgers_to_extend=DEFAULT_EXTEND_TO,
                 "ledgers_to_extend": ledgers_to_extend,
                 "ttl_before": before, "ttl_after": instance_ttl(cid)})
     return out
-
 
 def op_restore(signer, campaign_id=None, buyer=None, wasm_hash=None,
                cid=None, max_fee_stroops=None):
@@ -1248,9 +1106,6 @@ def op_restore(signer, campaign_id=None, buyer=None, wasm_hash=None,
                 "fee_stroops": fee, "campaign_id": campaign_id,
                 "buyer": buyer, "ttl_after": instance_ttl(cid)})
     return out
-
-
-# --- MCP stdio server (JSON-RPC 2.0, newline-delimited). ---
 
 ROLE_FOR = {"create": "seller", "contribute": "buyer",
             "refund": "buyer", "confirm": "buyer", "dispute": "buyer",
@@ -1417,7 +1272,6 @@ TOOLS = [
          "required": ["action", "campaign_id", "source"]}},
 ]
 
-
 def mcp_call(name, args):
     if not isinstance(args, dict):
         raise PreorderError("tool arguments must be an object")
@@ -1536,7 +1390,6 @@ def mcp_call(name, args):
         return op_permissionless(signer, action, args["campaign_id"])
     return op_signed_simple(signer, action, args["campaign_id"])
 
-
 def run_mcp():
     for line in sys.stdin:
         line = line.strip()
@@ -1578,9 +1431,6 @@ def run_mcp():
         if rid is not None:
             print(json.dumps({"jsonrpc": "2.0", "id": rid,
                               "result": result}), flush=True)
-
-
-# --- CLI ---
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -1859,7 +1709,6 @@ def main(argv=None):
             {"error": f"{exc.__class__.__name__}: {exc}"[:500]}))
         sys.exit(1)
     print(json.dumps(out))
-
 
 if __name__ == "__main__":
     main()

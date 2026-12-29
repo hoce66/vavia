@@ -269,8 +269,8 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
   const { c: liveCampaign, backendStatus } = useStore();
   const c = example ? exampleCampaign : liveCampaign;
   const [tilt, setTilt] = useState('');
-  const [colour, setColour] = useState(0);
-  const colours = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
+  const [color, setColor] = useState(0);
+  const colors = [['Midnight Navy', '#1d2b45'], ['Bone', '#e8dcc4'], ['Moss', '#5c6e4e']] as const;
   return (
     <article className={`hoodie-card ${compact ? 'compact' : ''} ${example ? 'example-card' : ''}`}
       onMouseMove={(e) => {
@@ -287,9 +287,9 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
           <div className="hoodie-overlay">
             <div className="hoodie-overlay-top"><strong>{c.title}</strong><span>{c.variants[0]?.price ?? 0} XLM</span></div>
             <Progress campaign={c} deadlineLabel={example ? '2 days 14h left' : undefined} />
-            <div className="colour-row"><span>{colours[colour][0]}</span>
-              <span className="colour-dots">{colours.map(([name, hex], i) => (
-                <button key={name} aria-label={name} aria-pressed={colour === i} className={colour === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColour(i)} />
+            <div className="color-row"><span>{colors[color][0]}</span>
+              <span className="color-dots">{colors.map(([name, hex], i) => (
+                <button key={name} aria-label={name} aria-pressed={color === i} className={color === i ? 'selected' : ''} style={{ background: hex }} onClick={() => setColor(i)} />
               ))}</span>
             </div>
           </div>

@@ -49,7 +49,6 @@ function argsFor(action: LiveAction, address: string, campaignId: number, varian
   }
 }
 
-/** Simulate first, show the wallet only a prepared testnet transaction, then submit and poll. */
 export async function invokeLive(
   action: LiveAction, address: string, campaignId: number, variantId = 0, qty = 1,
 ): Promise<{ hash: string; result: unknown }> {
@@ -99,7 +98,6 @@ export async function readCampaign(campaignId: number, source: string): Promise<
   return scValToNative(sim.result.retval) as Record<string, unknown>;
 }
 
-/** Contract instance TTL from ledger entries: owner health, read-only. */
 export async function contractHealth(): Promise<{ liveUntilLedger: number; latestLedger: number }> {
   const key = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
     contract: new Address(CONTRACT_ID).toScAddress(),
@@ -114,7 +112,6 @@ export async function contractHealth(): Promise<{ liveUntilLedger: number; lates
 export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 export const explorerTx = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const explorerContract = `https://stellar.expert/explorer/testnet/contract/${CONTRACT_ID}`;
-
 
 function signatureBytes(value: unknown): Uint8Array {
   if (value instanceof Uint8Array) return value;

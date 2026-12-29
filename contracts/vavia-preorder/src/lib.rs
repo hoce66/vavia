@@ -1,97 +1,22 @@
 #![no_std]
-//! Vavia group preorder escrow on Stellar (Soroban).
-//!
-//! Buyers fund a real product together, choosing priced variants
-//! (size, colour, bundle) with per-variant caps. Their money is
-//! locked in this contract, never sent straight to the seller. The
-//! soft cap is units and raise together; if either is missed by the
-//! deadline, every buyer reclaims 100 percent and the Vavia fee is
-//! zero. If the soft cap is met, production release pays a staged
-//! share of the net amount to the locked supplier when one is named,
-//! else the seller, plus a 2.5 percent success fee to the fee
-//! recipient. The remainder stays locked until shipment is marked
-//! and buyers confirm receipt, or the review window expires. A
-//! dispute freezes only the remaining locked funds for the arbiter
-//! named before anyone contributed. Delivery surveys, production
-//! updates, and tracking numbers stay private off-chain; only their
-//! hashes are committed here. The campaign price is the locked
-//! product price; delivery cost is outside this contract or
-//! included in the seller's price, and shipment tracking is a
-//! fulfillment status only, never a shipping-fund model. Vavia is
-//! a group preorder escrow rail and seller campaign tool, not a
-//! marketplace: no public catalog, product search, seller ranking,
-//! cross-seller cart, or promise to find buyers; sellers bring
-//! their own buyers through their campaign link. There is no
-//! admin: no function can move buyer funds, edit terms, or pause
-//! a campaign.
-//!
-//! Honest limits: this contract does not guarantee product quality,
-//! production, or shipping. Production funds already released cannot
-//! be clawed back by the contract. Campaign terms are immutable once
-//! created; there is no admin and no function that edits them. The
-//! seller, arbiter, and fee recipient must be different addresses and
-//! cannot buy their own campaign, but one person can still control
-//! other wallets, so a seller can fake part of the target with alt
-//! wallets and the named arbiter must be trusted to split a disputed
-//! remainder honestly (the arbiter timeout only bounds silence).
-//! Refunds and dispute shares are pull claims: each buyer signs and
-//! pays the network fee for their own claim transaction. Only a
-//! standard SAC-like token is supported; fee-on-transfer, rebasing,
-//! pausable, or blacklist tokens are not, and balance-delta checks
-//! revert a payout such a token would short-change, which can leave
-//! funds locked with no rescue path. Storage rent is real: every
-//! interaction guarantees the contract instance and code stay live
-//! past the longest bounded wait (see the TTL constants), an
-//! operator should top the instance TTL up periodically, and a
-//! contract left idle with no live campaign can archive until
-//! someone restores it; archival never moves the locked funds.
+//! Group preorder escrow. Buyer funds lock here, never with the seller:
+//! full refund if the target fails, staged release if it succeeds.
+//! No admin can move funds or edit terms. Released production money
+//! cannot be clawed back, and the named arbiter is trusted with the
+//! remainder. Addresses and tracking stay off-chain; only hashes land here.
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, vec, Address,
     BytesN, Env, Vec,
 };
 
 pub const FEE_BPS: u32 = 250; // 2.5 percent, successful campaigns only
-// Staged release is the product promise, so the production share is
-// bounded: at least 10 percent of the net can fund production, and at
-// least 30 percent of the net always stays locked until delivery,
-// review expiry, dispute, or a timeout path.
+// Bounds keep staged release real: some funds for production,
+// at least 30 percent locked until delivery or a timeout path.
 pub const MIN_PRODUCTION_BPS: u32 = 1_000;
 pub const MAX_PRODUCTION_BPS: u32 = 7_000;
-// Storage TTL, sized against the longest silent gap between two
-// interactions, because an archived instance or code entry blocks
-// every rescue path (ship timeout, dispute timeout, pull claims)
-// until someone restores it. At the nominal 17,280 ledgers per day:
-//   create/contribute -> production release or buyer dispute:
-//     deadline up to 45 days + 7 day release window = 52 days
-//   production release -> shipment or ship timeout: 45 days
-//   shipment -> final release: review up to 14 days
-//   dispute -> arbiter resolve or timeout: 30 days
-//   resolution/failure -> pull claims: no contract bound, so the
-//     guarantee below is also the minimum claim window.
-// extend_ttl(threshold, extend) only fires when the remaining TTL
-// is below threshold, so threshold is the guaranteed remaining TTL
-// after any interaction. The instance threshold of 1,100,000
-// ledgers (about 63.7 days nominal) exceeds the 52 day worst gap
-// with margin for ledgers closing faster than 5 seconds, and every
-// load/save re-checks it, so a live campaign cannot archive before
-// its next rescue path matures. Extending the instance also rents
-// the contract code entry, measured on testnet at roughly 35 XLM
-// per 1,000,000 ledgers for instance plus code at the current
-// wasm size (about 0.6 XLM per day of life; the evidence file
-// records the actual deploy and keeper fees): the deployer pays
-// the initial extension to 1,200,000 ledgers, an operator keeper
-// should top the instance up with the CLI extend-ttl command
-// before it decays to the threshold, and if nobody does, the
-// first interaction after that pays the roughly 100,000-ledger
-// top-up (about 3.5 XLM testnet)
-// as rent. That lump is rent for elapsed time, not a fee to Vavia.
-// Persistent campaign/contribution entries extend to 2,900,000
-// ledgers (about 168 days nominal, below the network maximum entry
-// TTL of 3,110,400), covering the longest bounded lifecycle
-// (45 + 7 + 45 + 14 + 30 = 141 days) plus a claim window. A buyer
-// inactive beyond that can still face archival on a pull claim;
-// the CLI restore command is the backstop, and an idle contract
-// with no live campaign can archive and be restored the same way.
+// TTLs outlast the longest silent gap (52 days to production,
+// 141 days full lifecycle) so rescue paths cannot archive shut.
+// Rent is an operator cost; extend-ttl/restore in the CLI top it up.
 const TTL_THRESHOLD: u32 = 1_300_000;
 const TTL_EXTEND: u32 = 2_900_000;
 const INSTANCE_TTL_THRESHOLD: u32 = 1_100_000;
@@ -101,11 +26,7 @@ const MIN_REVIEW_SECS: u64 = 24 * 3600;
 const MAX_REVIEW_SECS: u64 = 14 * 24 * 3600;
 const MIN_SHIP_SECS: u64 = 24 * 3600;
 const MAX_SHIP_SECS: u64 = 45 * 24 * 3600;
-/// Seller must release production within this window after the
-/// deadline; after it, only the buyer dispute path remains.
 const PRODUCTION_RELEASE_WINDOW_SECS: u64 = 7 * 24 * 3600;
-/// Arbiter silence bound: after this, the frozen remainder becomes a
-/// buyer pool claimed pro-rata and a late resolve is rejected.
 const ARBITER_TIMEOUT_SECS: u64 = 30 * 24 * 3600;
 const MAX_UNITS: u32 = 1_000_000;
 const MAX_VARIANTS: u32 = 8;
@@ -163,34 +84,21 @@ pub struct Campaign {
     pub seller: Address,
     pub arbiter: Address,
     pub fee_recipient: Address,
-    /// Optional production payee locked at creation. When set, the
-    /// production release pays the supplier directly instead of the
-    /// seller; the final remainder still pays the seller.
+    // Locked at creation; production pays here, remainder to seller.
     pub supplier: Option<Address>,
-    /// Soft cap: both must be met by the deadline or every buyer
-    /// refunds in full. Units alone can underfund production when
-    /// variants have different prices, so the raise is capped too.
+    // Soft cap is units and raise together; units alone can underfund.
     pub min_units: u32,
     pub min_raised: i128,
-    /// Hard cap: total units, and total raise when max_raised > 0.
     pub max_units: u32,
     pub max_raised: i128,
-    /// 1 to 8 variants (size, colour, bundle), each with its own
-    /// price and unit cap, locked at creation.
     pub variants: Vec<Variant>,
     pub deadline: u64,
-    /// Seller production share of the net (after fee) amount, bps.
     pub production_bps: u32,
     pub review_secs: u64,
-    /// Seller-chosen shipment window after production release. If it
-    /// passes without shipment, the locked remainder becomes a buyer
-    /// pool claimed pro-rata.
     pub ship_secs: u64,
     pub terms_hash: BytesN<32>,
     pub total_units: u32,
     pub total_raised: i128,
-    /// Funds still locked for the final stage / dispute. Zero until
-    /// production release; then net minus production share.
     pub remaining_locked: i128,
     pub fee_paid: i128,
     pub production_paid: i128,
@@ -199,15 +107,12 @@ pub struct Campaign {
     pub confirmed_units: u32,
     pub shipment_hash: Option<BytesN<32>>,
     pub shipped_at: u64,
-    /// Zero until production release; also marks whether the success
-    /// fee has been settled, for dispute resolves before production.
+    // Also marks the success fee as settled.
     pub production_released_at: u64,
     pub disputed_by: Option<Address>,
     pub disputed_at: u64,
-    /// Buyer pool set by resolve_dispute, claimed pro-rata by qty.
     pub dispute_buyer_pool: i128,
     pub dispute_seller_paid: i128,
-    /// Distinct buyers ever listed, for order export enumeration.
     pub buyer_count: u32,
     pub last_update_hash: Option<BytesN<32>>,
     pub last_update_at: u64,
@@ -218,7 +123,6 @@ pub struct Campaign {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Variant {
-    /// Price per unit in token base units (stroops for XLM SAC).
     pub price: i128,
     pub max_units: u32,
     pub sold_units: u32,
@@ -230,16 +134,11 @@ pub struct Contribution {
     pub buyer: Address,
     pub qty: u32,
     pub amount: i128,
-    /// Quantity per variant index, same length as campaign variants.
     pub variant_qtys: Vec<u32>,
-    /// Private delivery survey commitment: the address and contact
-    /// details stay off-chain with the seller, only this hash is
-    /// public, so a buyer can prove what they submitted.
+    // Hash only. The address itself never goes on-chain.
     pub survey_hash: Option<BytesN<32>>,
     pub survey_at: u64,
-    /// Private per-buyer tracking commitment: courier and tracking
-    /// number stay off-chain and are shown only to that buyer; the
-    /// chain holds only this salted hash and the shipped status.
+    // Salted hash only; tracking stays private to that buyer.
     pub shipment_hash: Option<BytesN<32>>,
     pub shipment_at: u64,
     pub refunded: bool,
@@ -378,9 +277,7 @@ pub struct VaviaPreorder;
 
 #[contractimpl]
 impl VaviaPreorder {
-    /// The official Vavia fee recipient is locked at deployment.
-    /// A seller can never point the 2.5 percent fee at their own
-    /// alt wallet: create_campaign does not accept a fee recipient.
+    // Fee recipient locks here so a seller cannot redirect the fee.
     pub fn __constructor(env: Env, token: Address, fee_recipient: Address) {
         env.storage().instance().set(&DataKey::Token, &token);
         env.storage()
@@ -403,13 +300,8 @@ impl VaviaPreorder {
             .unwrap()
     }
 
-    /// Open a campaign with immutable terms: soft cap in units and
-    /// raise, hard cap in units and optionally raise, 1 to 8 priced
-    /// variants with per-variant caps, an optional supplier who
-    /// receives the production release directly, and the arbiter
-    /// named before anyone contributes. Nothing here can be edited
-    /// later; there is no admin function at all.
     #[allow(clippy::too_many_arguments)]
+    // Terms are immutable once created.
     pub fn create_campaign(
         env: Env,
         seller: Address,
@@ -678,11 +570,7 @@ impl VaviaPreorder {
         Ok(amount)
     }
 
-    /// Buyer cancels their whole contribution for a full refund,
-    /// only while the campaign is Open, before the deadline, and
-    /// before the soft cap is reached. Once the soft cap is met the
-    /// order is locked, so progress cannot be played after the
-    /// production decision is made.
+    // Full refund, only before the soft cap locks the order.
     pub fn cancel_contribution(env: Env, buyer: Address, id: u64) -> Result<i128, Error> {
         buyer.require_auth();
         let mut campaign = Self::load(&env, id)?;
@@ -737,9 +625,6 @@ impl VaviaPreorder {
         Ok(amount)
     }
 
-    /// Seller cancels before the soft cap is reached; every buyer
-    /// then claims a full refund. After the soft cap the seller is
-    /// committed and this is rejected.
     pub fn cancel_campaign(env: Env, seller: Address, id: u64) -> Result<(), Error> {
         seller.require_auth();
         let mut campaign = Self::load(&env, id)?;
@@ -758,9 +643,6 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Buyer commits their private delivery survey (address and
-    /// contact stay off-chain) once the soft cap is met, and may
-    /// update it until shipment locks fulfillment.
     pub fn submit_survey(
         env: Env,
         buyer: Address,
@@ -797,9 +679,6 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Seller or supplier posts a production update commitment.
-    /// The text and photos stay off-chain; the hash and time make
-    /// the update history tamper-evident.
     pub fn post_update(
         env: Env,
         caller: Address,
@@ -827,10 +706,6 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Seller or supplier commits one buyer's tracking hash. The
-    /// courier and tracking number stay off-chain and are shown
-    /// only to that buyer; exports and dashboards expose at most a
-    /// shipped count, never every buyer's tracking commitment.
     pub fn set_buyer_shipment(
         env: Env,
         caller: Address,
@@ -868,8 +743,6 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Permissionless marker once the deadline passed below target.
-    /// Refunds work with or without it; it only locks the state label.
     pub fn finalize_failed(env: Env, id: u64) -> Result<(), Error> {
         let mut campaign = Self::load(&env, id)?;
         if campaign.status != Status::Open {
@@ -888,9 +761,6 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Full 100 percent refund for one buyer of a failed campaign,
-    /// or of a campaign the seller cancelled before the soft cap.
-    /// Every buyer claims their own; no fee is taken.
     pub fn claim_refund(env: Env, buyer: Address, id: u64) -> Result<i128, Error> {
         buyer.require_auth();
         let mut campaign = Self::load(&env, id)?;
@@ -931,12 +801,6 @@ impl VaviaPreorder {
         Ok(amount)
     }
 
-    /// After the deadline with the soft cap met, and within 7 days
-    /// after it: 2.5 percent fee to the fee recipient, production
-    /// share of the net to the supplier when one is locked in, else
-    /// the seller, and the rest stays locked. Only the seller can
-    /// trigger it. A seller who misses the window leaves buyers the
-    /// dispute path over the whole raise.
     pub fn release_production(env: Env, seller: Address, id: u64) -> Result<i128, Error> {
         seller.require_auth();
         let mut campaign = Self::load(&env, id)?;
@@ -991,9 +855,6 @@ impl VaviaPreorder {
         Ok(production)
     }
 
-    /// Seller or locked supplier marks shipment with the tracking
-    /// commitment hash; the tracking number itself stays private
-    /// to each buyer off-chain.
     pub fn mark_shipped(
         env: Env,
         caller: Address,
@@ -1023,12 +884,6 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Permissionless: the seller-chosen shipment window passed with
-    /// no shipment marked. The locked remainder becomes a buyer pool
-    /// claimed pro-rata by qty; production funds already released
-    /// cannot be clawed back. A seller who shipped but never marked
-    /// it on-chain loses the remainder, so marking is part of the
-    /// terms buyers saw.
     pub fn finalize_ship_timeout(env: Env, id: u64) -> Result<i128, Error> {
         let mut campaign = Self::load(&env, id)?;
         if campaign.status != Status::Production {
@@ -1049,8 +904,6 @@ impl VaviaPreorder {
         Ok(buyer_pool)
     }
 
-    /// A buyer confirms receipt. When every contributed unit is
-    /// confirmed, the remaining locked funds release to the seller.
     pub fn confirm_received(env: Env, buyer: Address, id: u64) -> Result<(), Error> {
         buyer.require_auth();
         let mut campaign = Self::load(&env, id)?;
@@ -1089,8 +942,6 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Permissionless final release once the review window after
-    /// shipment has expired and no dispute froze the remainder.
     pub fn release_final(env: Env, id: u64) -> Result<i128, Error> {
         let mut campaign = Self::load(&env, id)?;
         if campaign.status != Status::Shipped {
@@ -1102,17 +953,7 @@ impl VaviaPreorder {
         Self::release_final_inner(&env, id, &mut campaign)
     }
 
-    /// A contributing buyer freezes the remaining locked funds, or
-    /// the seller does after production release or shipment. The
-    /// seller cannot dispute an Open campaign: that would let the
-    /// seller freeze the whole raise and route it through the
-    /// arbiter instead of the staged release and its fee. A buyer
-    /// can dispute Open only after the seller's whole 7 day
-    /// production release window has passed with the target met
-    /// and production never released, so one buyer cannot pre-empt
-    /// the staged release the moment the deadline passes. After
-    /// that window the seller is silent by definition and the
-    /// whole raise is frozen for the arbiter.
+    // Timing stops either side pre-empting staged release or the fee.
     pub fn dispute(env: Env, caller: Address, id: u64) -> Result<(), Error> {
         caller.require_auth();
         let mut campaign = Self::load(&env, id)?;
@@ -1164,13 +1005,7 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// Arbiter splits the frozen remainder: seller_bps of it is the
-    /// seller share, the rest becomes a buyer pool claimed pro-rata
-    /// by qty. If production never released, the 2.5 percent success
-    /// fee is cut from the seller share before paying it, so routing
-    /// a successful campaign through dispute cannot bypass the fee.
-    /// Returns the net amount paid to the seller. Once the arbiter
-    /// timeout has matured, only the timeout path settles.
+    // Pre-production resolves still cut the fee from the seller share.
     pub fn resolve_dispute(
         env: Env,
         arbiter: Address,
@@ -1225,10 +1060,6 @@ impl VaviaPreorder {
         Ok(seller_net)
     }
 
-    /// Permissionless arbiter timeout: 30 days after the dispute
-    /// with no resolve, the whole frozen remainder becomes a buyer
-    /// pool claimed pro-rata by qty. The seller gets none of the
-    /// remainder and no fee is cut from money returning to buyers.
     pub fn finalize_dispute_timeout(env: Env, id: u64) -> Result<i128, Error> {
         let mut campaign = Self::load(&env, id)?;
         if campaign.status != Status::Disputed {
@@ -1247,11 +1078,7 @@ impl VaviaPreorder {
         Ok(buyer_pool)
     }
 
-    /// One buyer's pro-rata share of the dispute buyer pool. Buyers
-    /// who already confirmed receipt still share pro-rata; confirming
-    /// is not treated as waiving a dispute share.
-    /// Integer division can leave dust below one base unit per buyer
-    /// locked; it is never redirected to the seller or arbiter.
+    // Pro-rata by amount paid. Division dust stays locked.
     pub fn claim_dispute_share(env: Env, buyer: Address, id: u64) -> Result<i128, Error> {
         buyer.require_auth();
         let campaign = Self::load(&env, id)?;
@@ -1312,9 +1139,6 @@ impl VaviaPreorder {
         Ok(contribution)
     }
 
-    /// Buyer address by listing index, for order export and the
-    /// seller dashboard. Addresses and amounts are public on
-    /// Stellar; delivery details never are.
     pub fn get_buyer_at(env: Env, id: u64, index: u32) -> Result<Address, Error> {
         let campaign = Self::load(&env, id)?;
         if index >= campaign.buyer_count {
@@ -1334,7 +1158,6 @@ impl VaviaPreorder {
 }
 
 impl VaviaPreorder {
-    /// Soft cap is units and raise together.
     fn target_met(campaign: &Campaign) -> bool {
         campaign.total_units >= campaign.min_units
             && campaign.total_raised >= campaign.min_raised
@@ -1375,9 +1198,7 @@ impl VaviaPreorder {
             .extend_ttl(INSTANCE_TTL_THRESHOLD, INSTANCE_TTL_EXTEND);
     }
 
-    /// Pay and verify the recipient balance rose by exactly amount,
-    /// mirroring the contribution-side delta check. A token that
-    /// short-changes the recipient reverts the whole transaction.
+    // Balance-delta check: a short-changing token reverts the payout.
     fn pay(env: &Env, to: &Address, amount: i128) -> Result<(), Error> {
         let token_addr: Address = env.storage().instance().get(&DataKey::Token).unwrap();
         let token = token::Client::new(env, &token_addr);
@@ -1389,7 +1210,7 @@ impl VaviaPreorder {
         Ok(())
     }
 
-    /// amount * bps / 10_000, split so a large amount cannot overflow.
+    // Split so a large amount cannot overflow.
     fn bps_of(amount: i128, bps: u32) -> i128 {
         let bps = bps as i128;
         amount / 10_000 * bps + amount % 10_000 * bps / 10_000
