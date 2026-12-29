@@ -682,3 +682,4 @@ main{width:100%;max-width:none;padding:0 0 0}
 @media (max-width:680px){
   .hero-visual{width:min(420px,100%);margin-inline:auto}
 }
+@media (min-width:760px) and (max-width:1020px){.hero-grid{grid-template-columns:1.05fr .95fr;align-items:center}.hero-visual{width:min(380px,100%);margin-inline:0;padding-right:34px}.hero-copy h1{font-size:clamp(2.4rem,6vw,3.2rem)}}
