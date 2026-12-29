@@ -23,18 +23,18 @@ export default function Support() {
   useEffect(() => { load().catch(() => undefined); }, [backendToken]);
   return (
     <section className="section">
-      <p className="eyebrow">Support, backend database</p>
+      <p className="eyebrow">Support</p>
       <h1 className="page-title">Help, without touching funds or addresses.</h1>
       <p className="muted">Support can reply to tickets. Support cannot release, refund, redirect money, or decrypt buyer addresses.</p>
       <div className="panel identity-panel"><h3>Identity and notifications</h3><p className="muted">Link Google, X, YouTube, or Discord to this wallet for reputation, notifications, and CS. Your Varial wallet remains required for all fund actions.</p><AuthPanel compact /></div>
-      {backendStatus !== 'ready' || !backendToken ? <BackendRequired title="Backend login required for support tickets" /> : (
+      {backendStatus !== 'ready' || !backendToken ? <BackendRequired title="Connect to message support" /> : (
       <div className="split">
         <form className="panel" onSubmit={async (e) => {
           e.preventDefault(); setBusy(true);
           try {
             await apiPost('/tickets', backendToken, { subject, message });
             setSubject(''); setMessage(''); await load();
-            say('Ticket saved in the backend database.');
+            say('Message sent. Support will reply here.');
           } catch (err) { say(err instanceof Error ? err.message : 'Could not save ticket.'); }
           finally { setBusy(false); }
         }}>
@@ -43,7 +43,7 @@ export default function Support() {
             <label className="wide">Subject<input value={subject} onChange={(e) => setSubject(e.target.value)} required placeholder="My order has not shipped" /></label>
             <label className="wide">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} required placeholder="Campaign, order, and what happened. Do not paste your home address." /></label>
           </div>
-          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save ticket in backend'}</button>
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Send to support'}</button>
           <p className="muted small">Address surveys stay encrypted for the seller and are never attached to tickets.</p>
           {tickets.length > 0 && <><h3>Your tickets</h3>{tickets.map((t) => <div className="row" key={String(t.id)}><span>{String(t.subject)}</span><strong>{String(t.status)}</strong></div>)}</>}
         </form>

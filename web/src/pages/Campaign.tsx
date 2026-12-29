@@ -10,14 +10,14 @@ export default function Campaign() {
   if (!c) return (
     <section className="section">
       <p className="eyebrow">Campaign</p>
-      <h1 className="page-title">Campaign data comes from the backend.</h1>
+      <h1 className="page-title">The example preorder</h1>
       <div className="split"><HoodieCard /><BackendRequired /></div>
     </section>
   );
   const v = c.variants[variant] || c.variants[0];
   return (
     <section className="section">
-      <p className="eyebrow">Campaign, backend database</p>
+      <p className="eyebrow">Campaign</p>
       <h1 className="page-title">{wallet ? 'Fund it together.' : 'Look first. Connect to join.'}</h1>
       <div className="split">
         <HoodieCard />
@@ -45,7 +45,7 @@ export default function Campaign() {
               <label>Quantity<input type="number" min={1} max={10} value={qty} onChange={(e) => setQty(Math.max(1, Number(e.target.value)))} /></label>
               <label>Total<input readOnly value={`${fmt(v.price * qty)} XLM`} /></label>
             </div>
-            <p className="muted">Use the live panel below to review the on-chain campaign and sign with Varial. The backend records order metadata; it never holds funds.</p>
+            <p className="muted">Use the live panel below to review the on-chain campaign and sign with Varial. Vavia records your order details. It never holds your funds.</p>
           </>) : <WalletButton />}
           <div className="stats">
             <Stat label="Already preordered" value={`${c.units} units, ${c.buyers} buyers`} />

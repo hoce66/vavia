@@ -15,13 +15,13 @@ export default function Buyer() {
   useEffect(() => { if (backendToken) loadOrders().catch(() => undefined); }, [backendToken, loadOrders]);
   useEffect(() => { if (!orderId && orders[0]) setOrderId(orders[0].id); }, [orders, orderId]);
   if (backendStatus !== 'ready' || !backendToken || !c) return (
-    <section className="section"><p className="eyebrow">Buyer</p><h1 className="page-title">Your preorder.</h1><BackendRequired title="Backend orders required" /></section>
+    <section className="section"><p className="eyebrow">Buyer</p><h1 className="page-title">Your orders</h1><p className="page-sub">Preorders you backed, with delivery and receipts in one place.</p><BackendRequired title="No orders yet" /></section>
   );
   const order = orders.find((o) => o.id === orderId);
   const context = `vavia-order:${orderId}:campaign:${c.id}`;
   return (
     <section className="section">
-      <p className="eyebrow">Buyer order, backend database</p><h1 className="page-title">Your preorder.</h1>
+      <p className="eyebrow">Buyer</p><h1 className="page-title">Your orders</h1><p className="page-sub">Preorders you backed, with delivery and receipts in one place.</p>
       <div className="split">
         <div className="panel">
           <div className="stats">
@@ -55,11 +55,11 @@ export default function Buyer() {
               catch (e) { say(e instanceof Error ? e.message : 'Could not open dispute.'); }
             }}>Open dispute</button>
           </div>
-          <p className="muted">Refund, release, and dispute money actions are signed in the live panel below. The backend never moves funds.</p>
+          <p className="muted">Refund, release, and dispute money actions are signed in the live panel below. Vavia never moves your funds.</p>
         </div>
         <form className="panel" onSubmit={async (e) => {
           e.preventDefault();
-          if (!orderId) { say('Select your backend order first.'); return; }
+          if (!orderId) { say('Pick one of your orders first.'); return; }
           try {
             const sellerKey = await apiGet(`/public/campaigns/${c.id}/seller-key`);
             const code = mode === 'pickup' ? makePickupCode() : '';
@@ -70,11 +70,11 @@ export default function Buyer() {
             await apiPost('/survey', backendToken, { order_id: orderId, encrypted });
             setPickupCode(code);
             setForm({ name: '', phone: '', address: '', city: '', postcode: '', country: '' });
-            say(mode === 'pickup' ? 'Pickup code encrypted for the seller. Save the code shown now.' : 'Address encrypted in your browser for the seller only. Server stored ciphertext.');
+            say(mode === 'pickup' ? 'Pickup code encrypted for the seller. Save the code shown now.' : 'Address encrypted in your browser for the seller only. Only the encrypted copy is stored.');
           } catch (err) { say(err instanceof Error ? err.message : 'Could not save encrypted survey.'); }
         }}>
           <h3>Private fulfillment</h3>
-          <p className="muted">Delivery address is encrypted in this browser for the seller only. Vavia owner and support cannot read it. The server stores ciphertext only. Or choose pickup and skip your home address.</p>
+          <p className="muted">Delivery address is encrypted in this browser for the seller only. Vavia owner and support cannot read it. Only the encrypted copy is stored. Or choose pickup and skip your home address.</p>
           <div className="btn-row" role="group" aria-label="Fulfillment mode">
             <button type="button" className={`btn ${mode === 'delivery' ? 'btn-primary' : ''}`} onClick={() => setMode('delivery')}>Delivery</button>
             <button type="button" className={`btn ${mode === 'pickup' ? 'btn-primary' : ''}`} onClick={() => setMode('pickup')}>Pickup code</button>

@@ -18,11 +18,11 @@ export default function Create() {
     <label>{label}<input type={type} value={f[k] as string | number} onChange={(e) => set(k, e.target.value)} /></label>
   );
   if (backendStatus !== 'ready' || !backendToken) return (
-    <section className="section narrow"><p className="eyebrow">Seller</p><h1 className="page-title">Start a preorder.</h1><BackendRequired title="Backend login required to register a campaign" /></section>
+    <section className="section narrow"><p className="eyebrow">Seller</p><h1 className="page-title">Start a preorder.</h1><BackendRequired title="Connect to start" /></section>
   );
   return (
     <section className="section narrow">
-      <p className="eyebrow">Seller, backend database</p><h1 className="page-title">Register a preorder.</h1>
+      <p className="eyebrow">Seller</p><h1 className="page-title">Start a preorder</h1><p className="page-sub">Set the target, price, and deadline. Buyers follow the rest.</p>
       <p className="muted">Create the campaign in the Stellar contract first with the CLI or MCP, then register its public metadata here. Your seller encryption public key is registered too. The private key is derived in memory from Varial and never stored.</p>
       <form className="panel" onSubmit={async (e) => {
         e.preventDefault();
@@ -42,7 +42,7 @@ export default function Create() {
             variants: [{ name: f.variant, price: f.price, quota: f.hardUnits, claimed: 0, shipping_enabled: f.shippingOn, shipping_zones: f.shippingOn ? [{ name: 'Local', price: f.shipLocal }, { name: 'Regional', price: f.shipRegional }, { name: 'International', price: f.shipInternational }] : [] }],
           });
           await refresh();
-          say('Campaign metadata and seller encryption public key saved in the backend database.');
+          say('Your preorder is saved and ready to share.');
           go('/campaign');
         } catch (err) { say(err instanceof Error ? err.message : 'Could not register campaign.'); }
         finally { setBusy(false); }
@@ -61,7 +61,7 @@ export default function Create() {
           <label className="wide">Terms hash<input value={f.termsHash} onChange={(e) => set('termsHash', e.target.value)} placeholder="64 character hex" /></label>
         </div>
         <p className="muted">{f.shippingOn ? `Each buyer locks ${f.price} XLM product plus their zone shipping (${f.shipLocal} / ${f.shipRegional} / ${f.shipInternational} XLM). ` : `Each buyer locks ${f.price} XLM, shipping off. `}Fee 2% only on success, paid by the seller. Failed target: zero fee, full refunds. Buyer addresses are encrypted in the buyer browser for you only.</p>
-        <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>{busy ? 'Registering...' : 'Register campaign in backend'}</button>
+        <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save and open my preorder'}</button>
       </form>
     </section>
   );

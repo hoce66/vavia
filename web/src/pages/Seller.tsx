@@ -16,7 +16,7 @@ export default function Seller() {
   const [pickupCode, setPickupCode] = useState('');
   const [txHashes, setTxHashes] = useState('');
   if (backendStatus !== 'ready' || !backendToken || !c) return (
-    <section className="section"><p className="eyebrow">Seller</p><h1 className="page-title">Seller dashboard.</h1><BackendRequired title="Backend campaign required" /></section>
+    <section className="section"><p className="eyebrow">Seller</p><h1 className="page-title">Your campaigns</h1><p className="page-sub">Releases, orders, and delivery in one place.</p><BackendRequired title="No campaigns yet" /></section>
   );
   const exportCsv = () => {
     const rows = [['variant', 'price_xlm', 'claimed', 'quota'], ...c.variants.map((v) => [v.name, v.price, v.claimed, v.quota])];
@@ -26,7 +26,7 @@ export default function Seller() {
   };
   return (
     <section className="section">
-      <p className="eyebrow">Seller dashboard, backend database</p><h1 className="page-title">{c.title}</h1>
+      <p className="eyebrow">Seller</p><h1 className="page-title">{c.title}</h1>
       <div className="stats">
         <Stat label="Phase" value={c.phase} /><Stat label="Raised" value={`${fmt(c.raised)} XLM`} />
         <Stat label="Units" value={`${c.units} / ${c.softUnits} minimum`} /><Stat label="Buyers" value={String(c.buyers)} />

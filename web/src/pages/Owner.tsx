@@ -20,10 +20,10 @@ export default function Owner() {
     if (!backendToken) return;
     Promise.all([apiGet('/owner/summary', backendToken), apiGet('/owner/campaigns', backendToken)])
       .then(([s, c]) => { setSummary(s); setRows(c.campaigns || []); })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Owner backend data unavailable.'));
+      .catch((e) => setError(e instanceof Error ? e.message : 'Owner numbers are unavailable right now.'));
   }, [backendToken]);
   if (backendStatus !== 'ready' || !backendToken) return (
-    <section className="section"><p className="eyebrow">Owner console</p><h1 className="page-title">See public aggregates. Touch nothing.</h1><BackendRequired title="Owner backend login required" /></section>
+    <section className="section"><p className="eyebrow">Owner console</p><h1 className="page-title">See public aggregates. Touch nothing.</h1><BackendRequired title="Owner view is private" /></section>
   );
   const xlm = (v:number) => fmt(v / 10_000_000);
   const exportReport = () => {
@@ -35,7 +35,7 @@ export default function Owner() {
   };
   return (
     <section className="section">
-      <p className="eyebrow">Owner console, read-only, backend database</p>
+      <p className="eyebrow">Owner console, read only</p>
       <h1 className="page-title">See everything public. Touch nothing.</h1>
       <p className="muted">Owner cannot move funds, edit campaigns, or read buyer names, addresses, phone numbers, surveys, pickup codes, or tracking. Survey ciphertext is seller-browser only.</p>
       {error && <p className="warn-box">{error}</p>}

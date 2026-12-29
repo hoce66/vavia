@@ -11,6 +11,26 @@ export const routes = [
   ['/buyer', 'Buyer'], ['/how', 'How it works'], ['/agent', 'Agent'], ['/owner', 'Owner'], ['/overlay', 'Overlay'], ['/support', 'Support'],
 ] as const;
 
+
+const navIcons: Record<string, string> = {
+  '/campaign': 'M4 20V10m6 10V4m6 16v-7m4 7H2',
+  '/create': 'M12 5v14M5 12h14',
+  '/seller': 'M4 7h16M4 12h16M4 17h10',
+  '/buyer': 'M6 8h12l-1 12H7L6 8Zm3 0a3 3 0 0 1 6 0',
+  '/how': 'M12 11v6m0-10h.01M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18Z',
+  '/agent': 'M8 8h8v8H8zM12 8V4m-6 8H2m20 0h-4m-6 4v4',
+  '/owner': 'M4 19V5m0 14h16M8 15v-4m4 4V8m4 7v-6',
+  '/overlay': 'M4 5h16v11H4zM9 20h6',
+  '/support': 'M5 12a7 7 0 0 1 14 0v5a3 3 0 0 1-3 3h-2m-9-8v5H4v-5h1Zm14 0v5h1v-5h-1Z',
+};
+export function NavIcon({ route }: { route: string }) {
+  return (
+    <svg className="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={navIcons[route] || navIcons['/campaign']} />
+    </svg>
+  );
+}
+
 export function useRoute() {
   const [route, setRoute] = useState(() => window.location.hash.replace('#', '') || '/');
   useEffect(() => {
@@ -53,10 +73,10 @@ export function WalletButton() {
         if (apiConfigured) {
           const token = await backendLogin(w.address, async (message) => (await stellar.signWalletMessage(message, w.address)).base64);
           setBackendToken(token); // memory only
-          say('Varial and backend database connected. Session stays in memory only.');
+          say('Wallet connected. You are in.');
         } else {
           setBackendToken('');
-          say('Varial connected. Backend database is not hosted yet, so private data cannot be saved here.');
+          say('Wallet connected.');
         }
         await refresh();
         go('/seller');
@@ -140,6 +160,23 @@ export function Guard({ title, hint, children }: { title: string; hint?: string;
   );
 }
 
+
+export function DashFooter() {
+  return (
+    <footer className="dash-footer">
+      <div className="dash-footer-brand">
+        <img src={wordmark} alt="Vavia" />
+        <p>Group preorder escrow on Stellar. Preorder together, or get 100% back.</p>
+      </div>
+      <nav aria-label="Dashboard footer">
+        <a href="#/campaign">Campaign</a><a href="#/create">Create</a><a href="#/buyer">My orders</a>
+        <a href="#/seller">Seller</a><a href="#/how">How it works</a><a href="#/support">Support</a>
+      </nav>
+      <p className="dash-footer-note">Testnet demo, no real funds. Campaigns belong to independent creators. Production funds already released cannot be pulled back.</p>
+    </footer>
+  );
+}
+
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
   const { toast } = useStore();
   const wallet = useWallet();
@@ -150,20 +187,38 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <div className="shell dashboard-shell">
         <aside className="sidebar" aria-label="Dashboard">
           <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
-          <p className="side-wallet">{wallet ? shortAddress(wallet.address) : ''}<span>Stellar Testnet</span></p>
+          <p className="side-wallet"><span className="wallet-dot" aria-hidden="true" /><span className="side-wallet-text"><strong>{wallet ? shortAddress(wallet.address) : ''}</strong><small>Stellar Testnet</small></span></p>
           <nav className="side-nav">
-            {routes.filter(([r]) => r !== '/').map(([r, label]) => (
-              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
+            <p className="side-group">Preorders</p>
+            {routes.filter(([r]) => ['/campaign', '/create', '/seller', '/buyer'].includes(r)).map(([r, label]) => (
+              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
+            ))}
+            <p className="side-group">More</p>
+            {routes.filter(([r]) => ['/how', '/agent', '/owner', '/overlay', '/support'].includes(r)).map(([r, label]) => (
+              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
             ))}
           </nav>
           <DisconnectButton />
         </aside>
-        <div className="dashboard-main"><main>{children}</main></div>
+        <div className="dashboard-main">
+          <header className="dash-header">
+            <div className="dash-crumb"><NavIcon route={route} /><strong>{routes.find(([r]) => r === route)?.[1] || 'Dashboard'}</strong></div>
+            <div className="dash-header-right">
+              <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Testnet</span>
+              <span className="dash-wallet">{wallet ? shortAddress(wallet.address) : ''}</span>
+            </div>
+          </header>
+          <main>{children}</main><DashFooter /></div>
+        <nav className="dock" aria-label="Dashboard">
+          {routes.filter(([r]) => ['/campaign', '/create', '/seller', '/buyer', '/support'].includes(r)).map(([r, label]) => (
+            <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
+          ))}
+        </nav>
         <button className="fab" aria-expanded={menuOpen} aria-label="Dashboard menu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         {menuOpen && (
           <nav className="fab-menu" aria-label="Dashboard menu">
             {routes.filter(([r]) => r !== '/').map(([r, label]) => (
-              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} onClick={() => setMenuOpen(false)}>{label}</a>
+              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} onClick={() => setMenuOpen(false)}><NavIcon route={r} /><span>{label}</span></a>
             ))}
             <DisconnectButton />
           </nav>
@@ -221,21 +276,26 @@ export function Layout({ route, children }: { route: string; children: ReactNode
   );
 }
 
-export function BackendRequired({ title = 'Backend database required' }: { title?: string }) {
+export function BackendRequired({ title = 'Nothing here yet' }: { title?: string }) {
   const { backendStatus } = useStore();
+  const loading = backendStatus === 'loading';
   return (
-    <section className="panel backend-required">
-      <p className="eyebrow">No local demo data</p>
-      <h3>{title}</h3>
+    <section className="panel empty-state">
+      <Mascot pose="parcel" className="empty-mascot" />
+      <h3>{loading ? 'One moment...' : title}</h3>
       <p className="muted">
-        {backendStatus === 'unconfigured'
-          ? 'The backend database is not hosted for this static page yet. Nothing is saved in localStorage, sessionStorage, IndexedDB, or a browser demo.'
+        {loading
+          ? 'We are fetching your preorder details.'
           : backendStatus === 'unreachable'
-            ? 'The backend database is configured but unreachable right now. Private data was not saved in your browser.'
-            : backendStatus === 'loading'
-              ? 'Loading campaign data from the backend database.'
-              : 'The backend database has no campaign record yet. Create the on-chain campaign, then register its metadata with the backend.'}
+            ? 'We could not reach Vavia just now. Your money stays locked in the contract, nothing is lost. Try again in a minute.'
+            : 'When a preorder is running, it will show up here with its progress, delivery, and receipts. Start one, or look at the example first.'}
       </p>
+      {!loading && (
+        <div className="btn-row empty-actions">
+          <button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button>
+          <button className="btn" onClick={() => go('/campaign')}>See the example</button>
+        </div>
+      )}
     </section>
   );
 }
@@ -323,7 +383,7 @@ export function HoodieCard({ compact = false, peek = false, example = false }: {
         </>) : (<>
           <p className="eyebrow">Campaign data source</p>
           <h3>{backendStatus === 'ready' ? 'No campaign in the database yet' : 'Backend database not hosted yet'}</h3>
-          <p className="muted">Volume, buyers, and locked funds appear here only when the backend database returns them. This page does not invent or store campaign data in your browser.</p>
+          <p className="muted">Volume, buyers, and locked funds show here once your preorder is running.</p>
         </>)}
       </div>}
     </article>
