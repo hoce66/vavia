@@ -28,7 +28,7 @@ export default function Create() {
   const [f, setF] = useState({
     title: '', description: '', price: '',
     softUnits: '', hardUnits: '', variant: '', deadline: '',
-    shippingOn: false, shipLocal: '', shipRegional: '', shipInternational: '',
+    shippingOn: false, shipFlat: '',
   });
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const num = (v: string) => Number(v) || 0;
@@ -40,7 +40,7 @@ export default function Create() {
   const valid = [
     Boolean(f.title.trim() && f.variant.trim() && num(f.price) > 0),
     Boolean(num(f.softUnits) >= 1 && num(f.hardUnits) >= num(f.softUnits) && f.deadline),
-    Boolean(!f.shippingOn || (f.shipLocal !== '' && f.shipRegional !== '' && f.shipInternational !== '')),
+    Boolean(!f.shippingOn || f.shipFlat !== ''),
     connected,
   ][step];
   const addPhotos = async (files: FileList | null) => {
@@ -77,18 +77,12 @@ export default function Create() {
         variants: [{
           name: f.variant.trim(), price, quota: hardUnits, claimed: 0,
           shipping_enabled: f.shippingOn,
-          shipping_zones: f.shippingOn ? [
-            { name: 'Local', price: num(f.shipLocal) },
-            { name: 'Regional', price: num(f.shipRegional) },
-            { name: 'International', price: num(f.shipInternational) },
-          ] : [],
+          shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
+          shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
         }],
         shipping_enabled: f.shippingOn,
-        shipping_zones: f.shippingOn ? [
-          { name: 'Local', price: num(f.shipLocal) },
-          { name: 'Regional', price: num(f.shipRegional) },
-          { name: 'International', price: num(f.shipInternational) },
-        ] : [],
+        shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
+        shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
       });
       await refresh();
       say('Campaign page saved. Share its link with your buyers.');
@@ -160,8 +154,8 @@ export default function Create() {
         {step === 2 && (<>
           <h3>Delivery</h3>
           <div className="form-grid">
-            <label className="wide shipping-toggle"><input type="checkbox" checked={f.shippingOn} onChange={(e) => set('shippingOn', e.target.checked)} /> Charge shipping by zone. Leave off for digital goods or pickup.</label>
-            {f.shippingOn && <>{field('Local (XLM)', 'shipLocal', 'number', '0')}{field('Regional (XLM)', 'shipRegional', 'number', '0')}{field('International (XLM)', 'shipInternational', 'number', '0')}</>}
+            <label className="wide shipping-toggle"><input type="checkbox" checked={f.shippingOn} onChange={(e) => set('shippingOn', e.target.checked)} /> Charge one flat shipping price for every buyer. Leave off for digital goods or pickup.</label>
+            {f.shippingOn && field('Flat shipping (XLM)', 'shipFlat', 'number', '5')}
           </div>
           <Note>Buyer addresses are encrypted in the buyer browser for you only.</Note>
         </>)}
@@ -170,7 +164,7 @@ export default function Create() {
           <div className="review-list">
             <div className="row"><span>Product</span><strong>{f.title || 'Not set'}, {f.variant || 'no variant'}</strong></div>
             <div className="row"><span>Photos</span><strong>{photos.length} of 3</strong></div>
-            <div className="row"><span>Price</span><strong>{f.price || '0'} XLM{f.shippingOn ? ` + shipping ${f.shipLocal || 0}/${f.shipRegional || 0}/${f.shipInternational || 0}` : ', shipping off'}</strong></div>
+            <div className="row"><span>Price</span><strong>{f.price || '0'} XLM{f.shippingOn ? ` + ${f.shipFlat || 0} XLM flat shipping` : ', shipping off'}</strong></div>
             <div className="row"><span>Target</span><strong>{f.softUnits || 0} to {f.hardUnits || 0} units</strong></div>
             <div className="row"><span>Deadline</span><strong>{f.deadline || 'Not set'}</strong></div>
             <div className="row"><span>Fee</span><strong>2% on success, paid by seller</strong></div>

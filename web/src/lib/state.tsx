@@ -3,7 +3,7 @@ import { apiConfigured, apiGet, apiPost, type BackendStatus } from './api';
 import type { RoleMembership } from './roles';
 
 export type ShippingZone = { name: string; price: number };
-export type Variant = { name: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingZones?: ShippingZone[] };
+export type Variant = { name: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
 export type Phase = 'open' | 'funded' | 'failed' | 'shipped' | 'completed' | 'disputed' | 'resolved';
 export type Campaign = {
   id: number; title: string; seller: string; supplier: string; arbiter: string; description: string;
@@ -11,7 +11,7 @@ export type Campaign = {
   raised: number; units: number; buyers: number; phase: Phase;
   feePaid: number; productionPaid: number; finalPaid: number; refunded: number;
   shipsBy: string; deadlineDays: number; reviewDays: number;
-  shippingEnabled: boolean; shippingZones: ShippingZone[]; images: string[];
+  shippingEnabled: boolean; shippingFlat: number; shippingZones: ShippingZone[]; images: string[];
   sellerName: string; sellerAvatarColor: string;
   sellerIdentities: { provider: string; handle: string; displayName: string }[];
   identityVerified: boolean; officialLinkUrl: string; officialLinkStatus: string;
@@ -32,7 +32,8 @@ function mapCampaign(raw: Record<string, any>): Campaign {
       name: String(v.name || 'Variant'), price: Number(v.price || 0), quota: Number(v.quota || v.max_units || 0),
       claimed: Number(v.claimed || v.sold_units || 0),
       shippingEnabled: typeof v.shipping_enabled === 'boolean' ? v.shipping_enabled : undefined,
-      shippingZones: Array.isArray(v.shipping_zones) ? v.shipping_zones.map((z: any) => ({ name: String(z.name || 'Zone'), price: Number(z.price || 0) })) : undefined,
+      shippingFlat: v.shipping_flat !== undefined || v.shipping_zones?.[0]?.price !== undefined ? Number(v.shipping_flat ?? v.shipping_zones[0].price) : undefined,
+      shippingZones: Array.isArray(v.shipping_zones) ? v.shipping_zones.map((z: any) => ({ name: String(z.name || 'Flat'), price: Number(z.price || 0) })) : undefined,
     })),
     softUnits: Number(raw.soft_units || 0), softFunds: stroops(raw.soft_funds_stroops),
     hardUnits: Number(raw.hard_units || 0), hardFunds: stroops(raw.hard_funds_stroops),
@@ -44,7 +45,8 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     deadlineDays: deadline ? Math.max(0, Math.ceil((deadline * 1000 - Date.now()) / 86_400_000)) : 0,
     reviewDays: Number(raw.review_days || 7),
     shippingEnabled: Boolean(raw.shipping_enabled),
-    shippingZones: Array.isArray(raw.shipping_zones) ? raw.shipping_zones.map((z: any) => ({ name: String(z.name || 'Zone'), price: Number(z.price || 0) })) : [],
+    shippingFlat: Number(raw.shipping_flat ?? raw.shipping_zones?.[0]?.price ?? 0),
+    shippingZones: Array.isArray(raw.shipping_zones) ? raw.shipping_zones.map((z: any) => ({ name: String(z.name || 'Flat'), price: Number(z.price || 0) })) : [],
     images: (Array.isArray(raw.image_urls) ? raw.image_urls : raw.image_url ? [raw.image_url] : []).filter((x: unknown) => typeof x === 'string').slice(0, 3),
     sellerName: String(raw.seller_name || ''), sellerAvatarColor: String(raw.seller_avatar_color || ''),
     sellerIdentities: Array.isArray(raw.seller_identities) ? raw.seller_identities.map((x: any) => ({ provider: String(x.provider || ''), handle: String(x.handle || ''), displayName: String(x.display_name || '') })) : [],

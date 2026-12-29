@@ -1215,6 +1215,9 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       variants: Array.isArray(row.variants_json) ? row.variants_json : [],
       product_kind: row.product_kind,
       shipping_enabled: row.shipping_enabled,
+      shipping_flat: Array.isArray(row.shipping_zones_json)
+        ? Number(row.shipping_zones_json[0]?.price || 0)
+        : 0,
       shipping_zones: Array.isArray(row.shipping_zones_json)
         ? row.shipping_zones_json
         : [],
@@ -1397,10 +1400,17 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   }
   const variants = Array.isArray(body.variants) ? body.variants.slice(0, 8) : [];
   const firstVariant = (variants[0] ?? {}) as Json;
-  const shippingZones = Array.isArray(body.shipping_zones)
+  const suppliedShippingZones = Array.isArray(body.shipping_zones)
     ? body.shipping_zones
     : Array.isArray(firstVariant.shipping_zones)
     ? firstVariant.shipping_zones
+    : [];
+  const shippingFlat = Number(
+    body.shipping_flat ?? firstVariant.shipping_flat ??
+      suppliedShippingZones[0]?.price ?? 0,
+  );
+  const shippingZones = Number.isFinite(shippingFlat) && shippingFlat > 0
+    ? [{ name: "Flat", price: shippingFlat }]
     : [];
   const shippingEnabled = typeof body.shipping_enabled === "boolean"
     ? body.shipping_enabled

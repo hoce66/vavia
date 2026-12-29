@@ -505,3 +505,38 @@
   .dash-page .social-setting-row{align-items:flex-start;flex-direction:column}
 }
 @media(max-width:620px){.dash-page .settings-live{display:none}.dash-page .settings-preview{padding:12px}}
+
+/* Product photos are never cropped. Every product frame fits the
+   whole image inside a warm mat, so a tall hoodie, a square vinyl,
+   or a wide seller upload all stay intact in showcase, detail,
+   thumbnails, orders, overlay, ticket, and the homepage box. */
+.show-thumb,.dash-page .show-thumb,.gallery-stage,.dash-page .gallery-stage,
+.stream-thumb,.dash-page .stream-thumb,.overlay-thumb,
+.dash-page .order-thumb,.dashboard-main .order-thumb{
+  background:linear-gradient(160deg,#fff8ef,#ffeedd)}
+.show-thumb>img,.dash-page .show-thumb img,
+.gallery-slide,.dash-page .gallery-slide,
+.gallery-thumbs img,.dash-page .gallery-thumbs img,
+.photo-preview-row img,.dash-page .photo-preview-row img,
+.order-thumb img,.dash-page .order-thumb img,.dashboard-main .order-thumb img,
+.overlay-thumb img,.stream-thumb img,.dash-page .stream-thumb img,
+.dash-page .ticket-main>img:first-child,
+.hoodie-visual>img:first-child{
+  object-fit:contain;object-position:center;box-sizing:border-box}
+.show-thumb>img,.dash-page .show-thumb img{padding:14px}
+.show-card:hover .show-thumb>img,.dash-page .show-card:hover .show-thumb img{transform:none}
+.gallery-slide,.dash-page .gallery-slide{padding:18px 18px 76px;transform:none}
+.gallery-slide.active,.dash-page .gallery-slide.active{transform:none}
+.dash-page .gallery-slide.view-detail,.dash-page .gallery-slide.view-mark{transform:none;object-position:center}
+.gallery-shade,.dash-page .gallery-shade{inset:auto 0 0;height:84px;
+  background:linear-gradient(to top,rgba(20,12,8,.66),transparent)}
+.gallery-thumbs button,.dash-page .gallery-thumbs button{background:#fff4ea}
+.gallery-thumbs img,.dash-page .gallery-thumbs img{padding:5px}
+.photo-preview-row img,.dash-page .photo-preview-row img{padding:6px;background:#fff4ea}
+.order-thumb img,.dash-page .order-thumb img,.dashboard-main .order-thumb img{padding:4px}
+.overlay-thumb img{padding:8px}
+.stream-thumb img,.dash-page .stream-thumb img{padding:10px;transform:none}
+.stream-thumb img.active,.dash-page .stream-thumb img.active{transform:none}
+.dash-page .ticket-main>img:first-child{padding:6px;background:rgba(255,244,234,.14)}
+.hoodie-visual{background:linear-gradient(160deg,#fff8ef,#ffeedd)}
+.hoodie-visual>img:first-child{padding:16px 16px 118px}

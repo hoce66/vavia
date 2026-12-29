@@ -28,7 +28,7 @@ const simColours = [
   ['Ink Black', '#191b1e'],
 ] as const;
 const simSizes = [['S', 40], ['M', 42], ['L', 44], ['XL', 46], ['2XL', 48]] as const;
-const simZones = [['Local', 3], ['Regional', 5], ['International', 9]] as const;
+const simFlatShipping = 5;
 const simPrints = [
   ['Screen print', '2 colours'],
   ['Digital print', 'full colour'],
@@ -41,11 +41,10 @@ function Simulator() {
   const [size, setSize] = useState<string>('M');
   const [printFinish, setPrintFinish] = useState<string>(simPrints[1][0]);
   const [shippingOn, setShippingOn] = useState(false);
-  const [zone, setZone] = useState<string>(simZones[1][0]);
   const price = simSizes.find(([s]) => s === size)?.[1] ?? 42;
   const minimum = 120;
   const maximum = 180;
-  const shipping = shippingOn ? (simZones.find(([z]) => z === zone)?.[1] ?? 0) : 0;
+  const shipping = shippingOn ? simFlatShipping : 0;
   const unitTotal = price + shipping;
   const raised = units * unitTotal;
   const reached = units >= minimum;
@@ -123,16 +122,14 @@ function Simulator() {
               </div>
             </div>
           <div className="variant-block variant-print">
-              <span className="variant-label">Shipping <strong>{shippingOn ? zone : 'Off'}</strong></span>
-              <div className="chip-row shipping-row" role="group" aria-label="Shipping zone">
+              <span className="variant-label">Shipping <strong>{shippingOn ? 'Flat' : 'Off'}</strong></span>
+              <div className="chip-row shipping-row" role="group" aria-label="Flat shipping">
                 <button type="button" aria-pressed={!shippingOn} className={!shippingOn ? 'selected' : ''} onClick={() => setShippingOn(false)}>Off<small>pickup / included</small></button>
-                {simZones.map(([z, zPrice]) => (
-                  <button key={z} type="button" aria-pressed={shippingOn && zone === z} className={shippingOn && zone === z ? 'selected' : ''} onClick={() => { setShippingOn(true); setZone(z); }}>{z}<small>+{zPrice} XLM</small></button>
-                ))}
+                <button type="button" aria-pressed={shippingOn} className={shippingOn ? 'selected' : ''} onClick={() => setShippingOn(true)}>Flat<small>+{simFlatShipping} XLM</small></button>
               </div>
             </div>
           </div>
-          <p className="variant-summary">Your pick: <strong>{colour}, {size}, {printFinish}</strong><span>{price} XLM product{shippingOn ? ` + ${shipping} XLM ${zone} shipping` : ', shipping off'} = {unitTotal} XLM locked per unit.</span></p>
+          <p className="variant-summary">Your pick: <strong>{colour}, {size}, {printFinish}</strong><span>{price} XLM product{shippingOn ? ` + ${shipping} XLM flat shipping` : ', shipping off'} = {unitTotal} XLM locked per unit.</span></p>
           <div className="preset-row" role="group" aria-label="Simulator presets">
             {presets.map(([label, value]) => (
               <button key={label} aria-pressed={units === value} className={units === value ? 'selected' : ''} onClick={() => setUnits(value)}>
