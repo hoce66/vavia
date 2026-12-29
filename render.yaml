@@ -1,0 +1,25 @@
+# Render Blueprint for the Vavia backend (server/app.py).
+# Secrets are sync:false placeholders: fill them in the Render dashboard, never commit real values.
+# DATABASE_URL is the Supabase PostgreSQL connection string (use the Supabase pooler URI).
+# NOTE: server/app.py still uses sqlite3 (VAVIA_DB); DATABASE_URL takes effect once the
+# backend is migrated to PostgreSQL. Until then the Free instance uses ephemeral local storage.
+services:
+  - type: web
+    name: vavia-backend
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server/app.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.4"
+      - key: HOST
+        value: 0.0.0.0
+      - key: VAVIA_CORS_ORIGINS
+        value: https://hoce66.github.io
+      - key: VAVIA_DATA_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
