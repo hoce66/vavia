@@ -373,11 +373,6 @@ export function Layout({ route, children }: { route: string; children: ReactNode
     <div className="shell">
       <header className="topbar">
         <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
-        <nav className="nav" aria-label="Main">
-          {[['/', 'Home'], ['/how', 'How it works']].map(([r, label]) => (
-            <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
-          ))}
-        </nav>
         {wallet
           ? <button className="btn btn-wallet" onClick={() => go('/campaign')}>Open dashboard</button>
           : <WalletButton />}

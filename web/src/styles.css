@@ -15,7 +15,7 @@ h3{font-size:1.2rem;font-weight:800}
 p{margin:0 0 14px}.muted{color:var(--muted)}.lede{font-size:1.15rem;max-width:34rem}
 .eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:.72rem;font-weight:800;color:var(--accent);margin:0 0 10px}
 .shell{min-height:100vh;display:flex;flex-direction:column}
-.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:18px;padding:12px clamp(14px,4vw,44px);background:rgba(246,240,228,.92);backdrop-filter:blur(10px)}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px clamp(14px,4vw,44px);background:rgba(246,240,228,.92);backdrop-filter:blur(10px)}
 .brand img{height:30px;display:block}
 .nav{display:flex;gap:4px;overflow-x:auto;flex:1;scrollbar-width:none}
 .nav a{color:var(--ink);text-decoration:none;font-size:.92rem;padding:8px 10px;border-radius:10px;white-space:nowrap}
@@ -2128,6 +2128,8 @@ button.creator-identity:hover{border-color:#f2b27a;box-shadow:0 8px 22px rgba(24
 .hero-ctas .btn{min-height:40px;padding:10px 17px}
 .footer-cta-actions .btn{min-height:38px}
 .topbar .btn{min-height:36px;padding:8px 14px;font-size:.9rem}
+.topbar{flex-wrap:nowrap}
+@media (max-width:680px){.brand img{height:24px}.topbar .btn{padding:7px 11px;font-size:.82rem;white-space:nowrap}}
 @media (max-width:680px){.hero-ctas .btn{width:auto;flex:1 1 auto}}
 
 /* Editable profile: name plus avatar color, shown everywhere. */

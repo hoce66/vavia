@@ -304,7 +304,6 @@ export default function Home() {
             {wallet
               ? <button className="btn btn-wallet" onClick={() => go('/campaign')}>Open dashboard</button>
               : <WalletButton />}
-            <button className="btn btn-ghost" onClick={() => go('/how')}>How it works</button>
           </div>
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
             <div className="sticker-stat s-refund"><strong>100%</strong><span>back if the minimum fails</span></div>
