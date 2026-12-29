@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
 import { feeOf, fmt, productionOf } from '../lib/state';
 import { mascot, mascotHoodie, mascotParcel } from '../assets/images';
@@ -96,11 +96,29 @@ const rules = [
 ] as const;
 
 const testimonials = [
-  ['Maya, community organizer', 5, 'The minimum rule is the whole point. Nobody is left funding a batch that cannot be made.'],
-  ['Jonas, indie label', 5, 'Staged release feels fair. Production gets moving, buyers still hold the final part.'],
-  ['Priya, class coordinator', 4, 'The address privacy story is clear, and the pickup code helps our local group.'],
-  ['Leo, small brand owner', 5, 'It reads like a preorder tool, not a marketplace pretending to bring buyers.'],
+  ['Maya', 'Community organizer', '4.9', 'The minimum rule is the whole point. Nobody is left funding a batch that cannot be made.', '#ffd9a8', '#7c3aed'],
+  ['Jonas', 'Indie label', '4.8', 'Staged release feels fair. Production gets moving, buyers still hold the final part.', '#cfe8ff', '#0e7c5b'],
+  ['Priya', 'Class coordinator', '4.6', 'The address privacy story is clear, and the pickup code helps our local group.', '#ffe0ec', '#c2410c'],
+  ['Leo', 'Small brand owner', '4.7', 'It reads like a preorder tool, not a marketplace pretending to bring buyers.', '#dcf2e7', '#2451e6'],
+  ['Sofia', 'Band manager', '4.9', 'Our fans lock in together, and if the run fails everyone simply gets refunded.', '#e9e0ff', '#b42318'],
+  ['Ken', 'Co-op treasurer', '4.8', 'Terms locked before the first buyer joins. That is the trust our group needed.', '#fff0c2', '#0f766e'],
 ] as const;
+
+function CartoonAvatar({ bg, hair }: { bg: string; hair: string }) {
+  return (
+    <svg className="voice-avatar" viewBox="0 0 64 64" role="img" aria-label="Cartoon avatar">
+      <circle cx="32" cy="32" r="30" fill={bg} />
+      <circle cx="32" cy="36" r="17" fill="#f2c49b" />
+      <path d="M15 34c0-13 8-21 17-21s17 8 17 21c-5-7-10-9-17-9s-12 2-17 9Z" fill={hair} />
+      <circle cx="26" cy="37" r="2.2" fill="#16191f" />
+      <circle cx="38" cy="37" r="2.2" fill="#16191f" />
+      <path d="M26 45c3 3 9 3 12 0" fill="none" stroke="#16191f" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="21" cy="43" r="3" fill="#f6a08c" opacity=".75" />
+      <circle cx="43" cy="43" r="3" fill="#f6a08c" opacity=".75" />
+      <path d="M14 62c4-8 10-11 18-11s14 3 18 11Z" fill={hair} opacity=".88" />
+    </svg>
+  );
+}
 
 const qna = [
   ['What is Vavia?', 'Group-preorder escrow on Stellar: buyers lock money together, the seller makes it only if the minimum hits.'],
@@ -114,6 +132,20 @@ const qna = [
 
 export default function Home() {
   const wallet = useWallet();
+  useEffect(() => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>('.home-parity .home-section, .home-parity .journey-card, .home-parity .rule-card, .home-parity .qna-item'));
+    els.forEach((el, i) => { el.classList.add('reveal'); el.style.transitionDelay = `${Math.min(i % 4, 3) * 70}ms`; });
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      els.forEach((el) => el.classList.add('in'));
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => { if (entry.isIntersecting) { entry.target.classList.add('in'); io.unobserve(entry.target); } });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    els.forEach((el) => io.observe(el));
+    const safety = window.setTimeout(() => els.forEach((el) => el.classList.add('in')), 4000);
+    return () => { io.disconnect(); window.clearTimeout(safety); };
+  }, []);
   return (<div className="home-parity">
     <section className="hero-band">
       <div className="wrap hero-grid">
@@ -200,23 +232,34 @@ export default function Home() {
       </div>
     </section>
 
-    <section className="home-section voices-section" aria-label="Example testimonials">
-      <div className="wrap">
-        <div className="section-head voices-head">
-          <div><p className="pill-eyebrow">05 · What people say</p><h2>Example voices, clearly labelled.</h2></div>
-          <p>These are example testimonials for layout only, not real user reviews yet.</p>
-        </div>
+    <section className="home-section voices-section" aria-label="What people say">
+      <div className="wrap voices-head">
+        <h2>What people say</h2>
+        <p className="voices-note">Illustrative examples, sample voices, not real reviews yet.</p>
       </div>
       <div className="voices-marquee">
         <div className="voices-track">
           {[0, 1].map((copy) => (
             <div className="voices-set" key={copy} aria-hidden={copy === 1}>
-              {testimonials.map(([name, rating, quote]) => (
-                <article className="voice-card" key={`${copy}-${name}`}>
-                  <span className="voice-example">Example</span>
-                  <p className="voice-stars" aria-label={`${rating} out of 5 stars`}>{'★'.repeat(rating)}{'☆'.repeat(5 - rating)}</p>
-                  <blockquote>{quote}</blockquote>
-                  <strong>{name}</strong>
+              {testimonials.map(([name, role, rating, quote, bg, hair], i) => (
+                <article className="voice-card" key={`${copy}-${name}`} style={{ animationDelay: `${i * 1.15}s` }}>
+                  <div className="voice-flip">
+                    <div className="voice-face voice-front">
+                      <div className="voice-person">
+                        <CartoonAvatar bg={bg} hair={hair} />
+                        <div><strong>{name}</strong><span>{role}</span></div>
+                        <span className="voice-rating" aria-label={`Rated ${rating} out of 5`}>★ {rating}</span>
+                      </div>
+                      <blockquote>{quote}</blockquote>
+                      <span className="voice-example">Example</span>
+                    </div>
+                    <div className="voice-face voice-back" aria-hidden="true">
+                      <span className="voice-back-rating">★ {rating}</span>
+                      <strong>{name}</strong>
+                      <span>{role}</span>
+                      <small>Example voice</small>
+                    </div>
+                  </div>
                 </article>
               ))}
             </div>
