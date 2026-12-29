@@ -209,7 +209,7 @@ export function Guard({ title, hint, requireOwner = false, children }: { title: 
           </div>
         </div>
         <AuthPanel />
-        <p className="guard-foot">No Varial wallet? Install Varial, formerly Freighter, and switch to Testnet. Connecting signs nothing.</p>
+        <p className="guard-foot">No wallet yet? <a href="https://varialwallet.com" target="_blank" rel="noreferrer">Install Varial</a>, formerly Freighter, and switch to Testnet. Connecting signs nothing.</p>
       </div>
     </section>
   );
@@ -221,7 +221,7 @@ export function DashFooter() {
     <footer className="dash-footer">
       <div className="dash-footer-brand">
         <img src={wordmark} alt="Vavia" />
-        <p>Group preorder escrow on Stellar. Preorder together, or get 100% back.</p>
+        <p>Group preorders on Stellar. Preorder together, or get 100% back.</p>
       </div>
       <nav aria-label="Dashboard footer">
         <a href="#/campaign">Campaigns</a><a href="#/create">Create</a><a href="#/buyer">My orders</a>
@@ -399,7 +399,6 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             {wallet
               ? <button className="btn btn-white" onClick={() => go('/campaign')}>Open dashboard</button>
               : <WalletButton className="btn-white" />}
-            <button className="btn footer-ghost" onClick={() => go('/how')}>How it works</button>
           </div>
         </div>
         <div className="footer-status" aria-label="Status">
@@ -408,17 +407,17 @@ export function Layout({ route, children }: { route: string; children: ReactNode
         <div className="footer-grid">
           <div>
             <img src={wordmark} alt="Vavia" className="footer-mark" />
-            <p className="footer-intro">Group preorder escrow on Stellar for creators and communities.</p>
+            <p className="footer-intro">Group preorders on Stellar for creators and communities.</p>
             <ul className="footer-terms" aria-label="Vavia terms">
               <li><strong>100%</strong><span>refund if missed</span></li>
               <li><strong>60 / 40</strong><span>staged release</span></li>
               <li><strong>2%</strong><span>seller-paid fee</span></li>
             </ul>
           </div>
-          <nav aria-label="Product"><strong>Product</strong><a href="#/how">How it works</a><a href="#/how">Money flow and fees</a><a href="#/support">Support</a></nav>
+          <nav aria-label="Product"><strong>Product</strong><a href="#/how">How it works and fees</a><a href="#/support">Support</a></nav>
           <nav aria-label="Roles"><strong>Inside the dashboard</strong><span>Campaigns and orders</span><span>Selling and delivery</span><span>Live stream card</span><span>Connect a wallet to enter</span></nav>
           <nav aria-label="Rules"><strong>Rules</strong><span>Terms locked at launch</span><span>Pickup code option</span><span>Private tracking</span><span>Creator responsibility</span></nav>
-          <nav aria-label="Resources"><strong>Resources</strong><a href="#/how">How it works &amp; fees</a><a href="#/support">Help and CS</a><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
+          <nav aria-label="Resources"><strong>Resources</strong><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
         </div>
         <p className="footer-disclaimer"><strong>Campaigns belong to independent creators.</strong> Vavia provides the contract and tools, not a guarantee of the creator, product, or delivery. Production funds already released cannot be pulled back.</p>
         <div className="footer-bar"><span>Built on Stellar</span><span><a href="#/">Home</a>, <a href="#/how">How it works</a>, <a href="#/support">Support</a></span></div>
@@ -469,7 +468,7 @@ export function Progress({ campaign, deadlineLabel, compact = false }: { campaig
         <span className="rail-marker" style={{ left: `${marker}%` }} aria-hidden="true" />
       </div>
       {!compact && <div className="progress-sub">
-        <span>{data.buyers} buyers</span><span>{fmt(data.raised)} XLM locked</span><span>cap {data.hardUnits}</span><span>{deadlineLabel || `${data.deadlineDays} days left`}</span>
+        <span>{data.buyers} buyers</span><span>{fmt(data.raised)} XLM locked</span><span>maximum {data.hardUnits}</span><span>{deadlineLabel || `${data.deadlineDays} days left`}</span>
       </div>}
     </div>
   );
@@ -585,7 +584,7 @@ export function Mascot({ className = '', pose = 'key' }: { className?: string; p
   const [wiggle, setWiggle] = useState(false);
   return (
     <span className={`mascot-wrap ${className}`}>
-      <img src={poses[pose]} alt="Vavia vault keeper mascot"
+      <img src={poses[pose]} alt="Vavia mascot"
         className={`mascot ${wiggle ? 'wiggle' : ''}`}
         onClick={() => { setWiggle(true); window.setTimeout(() => setWiggle(false), 700); }} />
       <span className="sparkle sp1" aria-hidden="true" />
@@ -818,7 +817,7 @@ export function CampaignGallery({ campaign, compact = false }: { campaign: Campa
     : source.map((src, i) => ({ src, label: `Photo ${i + 1}`, view: 'full' }));
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  useEffect(() => { setIndex(0); }, [campaign.id]);
+  useEffect(() => { setIndex(0); }, [campaign.id, campaign.images.join('|')]);
   useEffect(() => {
     if (slides.length < 2 || paused) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -839,7 +838,7 @@ export function CampaignGallery({ campaign, compact = false }: { campaign: Campa
         <span className="gallery-shade" aria-hidden="true" />
         <span className="gallery-caption">
           <strong>{campaign.title}</strong>
-          <span>{slides[current]?.label || 'Preview'}, {campaign.units}/{campaign.softUnits} units, {campaign.deadlineDays} days left</span>
+          <span>{slides[current]?.label || 'Preview'}{slides.length > 1 ? `, ${current + 1} of ${slides.length}` : ''}, {campaign.units}/{campaign.softUnits} units, {campaign.deadlineDays} days left</span>
         </span>
         {slides.length > 1 && (<>
           <button type="button" className="gallery-arrow prev" aria-label="Previous photo"

@@ -38,9 +38,9 @@ const simPrints = [
 function Simulator() {
   const [units, setUnits] = useState(96);
   const [colour, setColour] = useState<string>(simColours[0][0]);
-  const [size, setSize] = useState<string>('L');
+  const [size, setSize] = useState<string>('M');
   const [printFinish, setPrintFinish] = useState<string>(simPrints[1][0]);
-  const [shippingOn, setShippingOn] = useState(true);
+  const [shippingOn, setShippingOn] = useState(false);
   const [zone, setZone] = useState<string>(simZones[1][0]);
   const price = simSizes.find(([s]) => s === size)?.[1] ?? 42;
   const minimum = 120;
@@ -59,12 +59,12 @@ function Simulator() {
     ['Sold out', 180],
   ] as const;
   const ledger = useMemo(() => reached ? [
-    ['Locked in vault', raised, 'ledger-main'],
+    ['Locked by the contract', raised, 'ledger-main'],
     ['Production release (60%)', production, ''],
     ['Locked until delivery (40%)', delivery, ''],
     ['Vavia fee, seller pays', fee, ''],
   ] : [
-    ['Locked in vault', raised, 'ledger-main'],
+    ['Locked by the contract', raised, 'ledger-main'],
     ['Back to buyers (100%)', raised, ''],
     ['Vavia fee', 0, ''],
   ], [reached, raised, production, delivery, fee]);
@@ -175,7 +175,7 @@ const journey = [
 
 const rules = [
   ['1', 'No success, no fee', 'Vavia earns only when a campaign reaches its minimum. A failed batch costs the seller nothing.', 'Success only', 'rule-mint'],
-  ['2', 'Your address stays private', 'Encrypted, and only the seller of your campaign can open it. It never goes on-chain or into analytics, and the owner cannot read it.', 'Seller-only access', 'rule-periwinkle'],
+  ['2', 'Your address stays private', 'Encrypted, and only the seller of your campaign can open it. It is never published or used for analytics, and the owner cannot read it.', 'Seller-only access', 'rule-periwinkle'],
   ['3', 'Nobody holds your money', 'Funds sit in the Stellar contract. The owner of Vavia cannot move them or change locked terms either.', 'Contract enforced', 'rule-lavender'],
   ['4', 'Trust is still yours to give', 'The contract enforces the money, not the maker. Every campaign is created and run by its creator, and Vavia does not verify, endorse, or take responsibility for any creator, product, or delivery. Only join someone you know and trust outside Vavia, or who has a clear, good track record on social media and in their community.', 'Check the creator', 'rule-sand'],
 ] as const;
@@ -277,7 +277,7 @@ const qna = [
   ['What does Vavia charge?', '2% of a successful campaign, paid by the seller. If the minimum fails, the fee is zero and buyers are refunded in full.'],
   ['Can the seller change the terms later?', 'Price, targets, deadline, fee, and destination wallets lock before the first buyer joins.'],
   ['How does tracking work?', 'The seller enters the carrier, tracking number, and optional tracking link. Each buyer sees only their own details.'],
-  ['What if delivery is disputed?', 'The remaining locked funds can go to the campaign arbiter, who decides how that remainder is split.'],
+  ['What if delivery is disputed?', 'The remaining locked funds can go to the campaign referee, who decides how that remainder is split.'],
   ['Can social login move money?', 'No. Google, X, YouTube, and Discord are identity links only. Varial signs every money action.'],
   ['What happens to my address after delivery?', 'Private fulfilment data is deleted after receipt and the dispute window. Only anonymous campaign totals remain.'],
 ] as const;
@@ -313,7 +313,7 @@ export default function Home() {
     <section className="hero-band">
       <div className="wrap hero-grid">
         <div className="hero-copy">
-          <p className="pill-eyebrow"><i />Group preorder escrow, Stellar</p>
+          <p className="pill-eyebrow"><i />Group preorders, Stellar</p>
           <h1 className="hero-wave" aria-label="Preorder together. Or get 100% back."><span aria-hidden="true"><Wave text="Preorder" />{' '}<em><Wave text="together." offset={9} /></em><br /><Wave text="Or get" offset={18} /><br /><span className="hero-highlight"><Wave text="100% back." offset={24} /></span></span></h1>
           <p className="hero-lede">Your group's money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
           <div className="btn-row hero-ctas">

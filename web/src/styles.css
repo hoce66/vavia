@@ -1928,7 +1928,8 @@ main{width:100%;max-width:none;padding:0 0 0}
 .connect-preview h3,.connect-preview p{margin:0}
 .photo-upload{display:grid;gap:10px;margin-top:16px}
 .photo-pick{position:relative;justify-self:start;overflow:hidden;cursor:pointer}
-.photo-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.photo-pick .photo-file-input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
+.photo-pick.is-full{opacity:.55;cursor:not-allowed;pointer-events:none}
 .photo-preview-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .photo-preview-row figure{display:grid;gap:7px;margin:0}
 .photo-preview-row img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:1px solid var(--line)}

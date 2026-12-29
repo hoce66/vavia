@@ -116,8 +116,8 @@ export default function Campaign() {
       <section className="section dash-page">
         <BackButton label={wallet ? 'All campaigns' : 'Back to homepage'} onClick={() => go(wallet ? '/campaign' : '/')} />
         {backendStatus === 'ready'
-          ? <div className="panel empty-state"><h3>This campaign link does not match a campaign</h3>
-              <p className="muted">Check the link with the creator who shared it.</p></div>
+          ? <div className="panel empty-state"><h3>Campaign not found</h3>
+              <p className="muted">This link does not match a campaign. Check the link with the creator who shared it.</p></div>
           : <BackendRequired title="Campaign is loading" />}
       </section>
     );
