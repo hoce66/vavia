@@ -4,9 +4,19 @@ import { mascotWaving, mascotPointing, mascotParcel } from '../assets/mascots';
 import { feeOf, fmt, productionOf } from '../lib/state';
 
 function Wave({ text, offset = 0 }: { text: string; offset?: number }) {
-  return <>{[...text].map((ch, i) => (
-    <span key={i} className="wave-letter" style={{ animationDelay: `${(offset + i) * 45}ms` }}>{ch === ' ' ? '\u00a0' : ch}</span>
-  ))}</>;
+  let index = offset;
+  return <>{text.split(' ').map((word, w, words) => {
+    const start = index;
+    index += word.length + 1;
+    return (
+      <span key={w}>
+        <span className="wave-word">{[...word].map((ch, i) => (
+          <span key={i} className="wave-letter" style={{ animationDelay: `${(start + i) * 45}ms` }}>{ch}</span>
+        ))}</span>
+        {w < words.length - 1 ? ' ' : null}
+      </span>
+    );
+  })}</>;
 }
 
 const simColours = [
@@ -304,7 +314,7 @@ export default function Home() {
       <div className="wrap hero-grid">
         <div className="hero-copy">
           <p className="pill-eyebrow"><i />Group preorder escrow, Stellar</p>
-          <h1 className="hero-wave" aria-label="Preorder together. Or get 100% back."><span aria-hidden="true"><Wave text="Preorder " /><em><Wave text="together." offset={9} /></em><br /><Wave text="Or get" offset={18} /><br /><span className="hero-highlight"><Wave text="100% back." offset={24} /></span></span></h1>
+          <h1 className="hero-wave" aria-label="Preorder together. Or get 100% back."><span aria-hidden="true"><Wave text="Preorder" />{' '}<em><Wave text="together." offset={9} /></em><br /><Wave text="Or get" offset={18} /><br /><span className="hero-highlight"><Wave text="100% back." offset={24} /></span></span></h1>
           <p className="hero-lede">Your group's money locks on Stellar until the minimum is hit. Miss it, and everyone is refunded in full, automatically.</p>
           <div className="btn-row hero-ctas">
             {wallet
