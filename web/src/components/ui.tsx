@@ -535,7 +535,16 @@ export function HoodieCard({ compact = false, peek = false, example = false, cam
     return (
       <article className="hoodie-card example-card showcase-card" aria-label="Example preorder for Orbit Hoodie, Batch 01">
         {visual}
-        {peek && <img src={mascotPeek} alt="" aria-hidden="true" className="peek-mascot" />}
+        {peek && (
+          <span className="peek-mascot peek-alive" aria-hidden="true">
+            <img src={mascotPeek} alt="" className="peek-base" />
+            <img src={mascotPeek} alt="" className="peek-tail" />
+            <img src={mascotPeek} alt="" className="peek-ear peek-ear-left" />
+            <img src={mascotPeek} alt="" className="peek-ear peek-ear-right" />
+            <span className="peek-lid peek-lid-left" />
+            <span className="peek-lid peek-lid-right" />
+          </span>
+        )}
       </article>
     );
   }

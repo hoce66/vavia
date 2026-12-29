@@ -2410,9 +2410,26 @@ input:disabled,select:disabled,textarea:disabled{opacity:.65;background:var(--so
 .hero-wave .hero-highlight .wave-letter{background:linear-gradient(transparent 58%,#ffd9a8 58%)}
 .hero-wave em .wave-letter{text-decoration:underline wavy rgba(240,78,35,.75) 3px;text-underline-offset:8px}
 
-/* Thin chrome light travelling across the hero background */
-.hero-band{position:relative}
-.hero-band::before{content:"";position:absolute;inset:-25% auto -25% -30%;width:17%;pointer-events:none;background:linear-gradient(100deg,transparent 0%,rgba(168,184,202,.22) 28%,rgba(255,255,255,.95) 46%,rgba(198,214,230,1) 52%,rgba(255,255,255,.8) 58%,rgba(150,168,188,.2) 76%,transparent 100%);filter:blur(1px);transform:skewX(-16deg);animation:hero-chrome 10s ease-in-out infinite}
-@keyframes hero-chrome{0%{left:-30%;opacity:0}12%{opacity:1}62%{left:112%;opacity:1}74%,100%{left:112%;opacity:0}}
+/* Static soft orange light in the top right of the hero */
+.hero-band{position:relative;background:radial-gradient(620px 420px at 92% 0%,rgba(240,78,35,.16),transparent 65%),radial-gradient(520px 380px at 0% 100%,rgba(255,176,32,.16),transparent 65%),linear-gradient(180deg,#fff3ea,#ffeadd)}
 .hero-band .hero-grid{position:relative;z-index:1}
-@media (prefers-reduced-motion:reduce){.hero-wave .wave-letter{animation:none!important;opacity:1}.hero-band::before{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.hero-wave .wave-letter{animation:none!important;opacity:1}}
+
+/* Homepage mascot: ears twitch now and then, eyes blink, the grip
+   on the box stays put. Layers are clipped copies of the same art. */
+.peek-alive{display:block;aspect-ratio:572/760;transform-origin:7% 43%;animation:peek-breathe 4.8s ease-in-out infinite}
+.peek-alive>img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.peek-alive .peek-base{filter:drop-shadow(0 12px 16px rgba(90,55,20,.2))}
+.peek-alive .peek-tail{clip-path:polygon(40% 78%,50% 73.5%,60% 77%,65.5% 85%,61% 93.5%,49% 96%,40.5% 90.5%);transform-origin:41% 86%;will-change:transform;animation:peek-tail 3.6s ease-in-out infinite alternate}
+.peek-alive .peek-ear{will-change:transform}
+.peek-alive .peek-ear-left{clip-path:polygon(8% 25%,9% 11%,14% 4%,23% 1.5%,34% 5%,42% 13%,39% 21%,30% 26%,19% 27%);transform-origin:24% 25%;animation:peek-ear-left 6.8s ease-in-out infinite}
+.peek-alive .peek-ear-right{clip-path:polygon(70% 28%,78% 20%,90% 17.5%,98% 21%,97% 31%,90% 40%,82% 44%,74% 39%,70% 34%);transform-origin:73% 35%;animation:peek-ear-right 6.8s ease-in-out infinite}
+.peek-alive .peek-lid{position:absolute;display:block;background:linear-gradient(180deg,#fce3c9 0%,#fbd9b8 72%,#f5cda3 100%);border-bottom:2.5px solid rgba(74,42,24,.78);border-radius:50% 50% 46% 46%/58% 58% 42% 42%;transform-origin:50% 0;transform:scaleY(.03);opacity:0;will-change:transform,opacity;animation:peek-blink 5.6s ease-in-out infinite}
+.peek-alive .peek-lid-left{left:18.2%;top:27.2%;width:17.4%;height:15.8%;rotate:-6deg}
+.peek-alive .peek-lid-right{left:53.1%;top:32.4%;width:17.9%;height:15.6%;rotate:6deg}
+@keyframes peek-breathe{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-1.5px) rotate(.35deg)}}
+@keyframes peek-tail{from{transform:rotate(-3.2deg)}to{transform:rotate(4deg) translateY(-.6%)}}
+@keyframes peek-ear-left{0%,16%,27%,100%{transform:rotate(0)}19%{transform:rotate(-3deg)}22%{transform:rotate(1.4deg)}24%{transform:rotate(-1.2deg)}}
+@keyframes peek-ear-right{0%,60%,72%,100%{transform:rotate(0)}63%{transform:rotate(2.6deg)}66%{transform:rotate(-1.2deg)}69%{transform:rotate(1deg)}}
+@keyframes peek-blink{0%,2.2%,6.2%,70.5%,75%,100%{transform:scaleY(.03);opacity:0}3.4%,4.6%,72%,73.4%{transform:scaleY(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.peek-alive,.peek-alive .peek-tail,.peek-alive .peek-ear,.peek-alive .peek-lid{animation:none!important}.peek-alive .peek-lid{opacity:0}}
