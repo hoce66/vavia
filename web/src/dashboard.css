@@ -540,3 +540,8 @@
 .dash-page .ticket-main>img:first-child{padding:6px;background:rgba(255,244,234,.14)}
 .hoodie-visual{background:linear-gradient(160deg,#fff8ef,#ffeedd)}
 .hoodie-visual>img:first-child{padding:16px 16px 118px}
+.gallery .gallery-slide.view-full,.gallery .gallery-slide.view-detail,
+.gallery .gallery-slide.view-mark,.gallery .gallery-slide.view-full.active,
+.gallery .gallery-slide.view-detail.active,.gallery .gallery-slide.view-mark.active,
+.gallery-thumbs img.view-detail,.gallery-thumbs img.view-mark{
+  transform:none;animation:none;object-position:center}
