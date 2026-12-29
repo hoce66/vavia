@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiConfigured, apiGet, apiPost, type BackendStatus } from './api';
+import type { RoleMembership } from './roles';
 
 export type Variant = { name: string; price: number; quota: number; claimed: number };
 export type Phase = 'open' | 'funded' | 'failed' | 'shipped' | 'completed' | 'disputed' | 'resolved';
@@ -43,6 +44,8 @@ type Store = {
   c: Campaign | null;
   backendStatus: BackendStatus;
   backendToken: string;
+  roles: RoleMembership[];
+  rolesLoaded: boolean;
   orders: BackendOrder[];
   toast: string;
   say: (t: string) => void;
@@ -65,6 +68,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [c, setC] = useState<Campaign | null>(null);
   const [backendStatus, setBackendStatus] = useState<BackendStatus>(apiConfigured ? 'loading' : 'unconfigured');
   const [backendToken, setBackendTokenState] = useState(''); // memory only, never browser storage
+  const [roles, setRoles] = useState<RoleMembership[]>([]);
+  const [rolesLoaded, setRolesLoaded] = useState(false);
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [toast, setToast] = useState('');
   const say = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast(''), 6200); }, []);
@@ -91,12 +96,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setBackendToken = useCallback((token: string) => {
     setBackendTokenState(token);
+    setRoles([]);
+    setRolesLoaded(false);
     if (!token) setOrders([]);
   }, []);
 
+  useEffect(() => {
+    if (!backendToken) return;
+    let live = true;
+    apiGet('/me/roles', backendToken)
+      .then((data) => {
+        if (!live) return;
+        const rows = Array.isArray(data.roles) ? data.roles : [];
+        setRoles(rows.map((row: any) => ({
+          role: String(row.role || ''),
+          campaign_id: row.campaign_id == null ? null : Number(row.campaign_id),
+        })));
+      })
+      .catch(() => { if (live) setRoles([]); })
+      .finally(() => { if (live) setRolesLoaded(true); });
+    return () => { live = false; };
+  }, [backendToken]);
+
   const store = useMemo<Store>(() => ({
-    c, backendStatus, backendToken, orders, toast, say, refresh, setBackendToken, loadOrders,
-  }), [c, backendStatus, backendToken, orders, toast, say, refresh, setBackendToken, loadOrders]);
+    c, backendStatus, backendToken, roles, rolesLoaded, orders, toast, say, refresh, setBackendToken, loadOrders,
+  }), [c, backendStatus, backendToken, roles, rolesLoaded, orders, toast, say, refresh, setBackendToken, loadOrders]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

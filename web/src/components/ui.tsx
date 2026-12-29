@@ -3,6 +3,7 @@ import { hoodie, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek } from '../assets/mascots';
 import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiPost } from '../lib/api';
+import { canSeeRoute, hasGlobalRole } from '../lib/roles';
 import { shortAddress, explorerTx } from '../lib/config';
 import type { LiveAction, WalletState } from '../lib/stellar';
 
@@ -139,8 +140,26 @@ export function DisconnectButton() {
   return <button className="btn btn-disconnect" onClick={() => { setWalletGlobal(null); setBackendToken(''); say('Disconnected. Back to the public homepage.'); go('/'); }}>Disconnect</button>;
 }
 
-export function Guard({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+export function Guard({ title, hint, requireOwner = false, children }: { title: string; hint?: string; requireOwner?: boolean; children: ReactNode }) {
   const wallet = useWallet();
+  const { roles, rolesLoaded } = useStore();
+  if (wallet && requireOwner && !hasGlobalRole(roles, 'owner')) {
+    return (
+      <section className="section guard">
+        <div className="guard-card">
+          <div className="guard-head">
+            <span className="guard-tile"><Mascot pose="guard" className="guard-mascot" /></span>
+            <div>
+              <p className="eyebrow">{rolesLoaded ? 'Owner only' : 'Checking access'}</p>
+              <h1 className="page-title guard-title">{rolesLoaded ? 'This page is for the Vavia owner.' : 'One moment...'}</h1>
+              <p className="guard-hint">{rolesLoaded ? 'Your wallet can still create preorders, back campaigns, and use support.' : 'We are checking what this wallet can open.'}</p>
+            </div>
+          </div>
+          {rolesLoaded && <button className="btn btn-primary" onClick={() => go('/seller')}>Go to my campaigns</button>}
+        </div>
+      </section>
+    );
+  }
   if (wallet) return <>{children}</>;
   return (
     <section className="section guard">
@@ -178,13 +197,13 @@ export function DashFooter() {
 }
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { toast } = useStore();
+  const { toast, roles } = useStore();
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const dashboard = Boolean(wallet) && route !== '/' && route !== '/how';
   if (dashboard) {
     return (
-      <div className="shell dashboard-shell">
+      <div className="shell dashboard-shell" data-route={route}>
         <aside className="sidebar" aria-label="Dashboard">
           <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
           <p className="side-wallet"><span className="wallet-dot" aria-hidden="true" /><span className="side-wallet-text"><strong>{wallet ? shortAddress(wallet.address) : ''}</strong><small>Stellar Testnet</small></span></p>
@@ -194,7 +213,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
             ))}
             <p className="side-group">More</p>
-            {routes.filter(([r]) => ['/how', '/agent', '/owner', '/overlay', '/support'].includes(r)).map(([r, label]) => (
+            {routes.filter(([r]) => ['/how', '/agent', '/owner', '/overlay', '/support'].includes(r) && canSeeRoute(r, roles)).map(([r, label]) => (
               <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
             ))}
           </nav>
@@ -217,7 +236,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
         <button className="fab" aria-expanded={menuOpen} aria-label="Dashboard menu" onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
         {menuOpen && (
           <nav className="fab-menu" aria-label="Dashboard menu">
-            {routes.filter(([r]) => r !== '/').map(([r, label]) => (
+            {routes.filter(([r]) => r !== '/' && canSeeRoute(r, roles)).map(([r, label]) => (
               <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} onClick={() => setMenuOpen(false)}><NavIcon route={r} /><span>{label}</span></a>
             ))}
             <DisconnectButton />
@@ -264,7 +283,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             </ul>
           </div>
           <nav aria-label="Product"><strong>Product</strong><a href="#/campaign">Example campaign</a><a href="#/how">Money flow</a><a href="#/create">Create a preorder</a><a href="#/overlay">Stream overlay</a></nav>
-          <nav aria-label="Roles"><strong>Roles</strong><a href="#/buyer">My order</a><a href="#/seller">Seller dashboard</a><a href="#/agent">Agent / MCP</a><a href="#/owner">Owner dashboard</a><a href="#/support">Support</a></nav>
+          <nav aria-label="Roles"><strong>Roles</strong><a href="#/buyer">My order</a><a href="#/seller">Seller dashboard</a><a href="#/agent">Agent / MCP</a>{canSeeRoute('/owner', roles) && <a href="#/owner">Owner dashboard</a>}<a href="#/support">Support</a></nav>
           <nav aria-label="Rules"><strong>Rules</strong><span>Terms locked at launch</span><span>Pickup code option</span><span>Private tracking</span><span>Creator responsibility</span></nav>
           <nav aria-label="Resources"><strong>Resources</strong><a href="#/how">How it works &amp; fees</a><a href="#/support">Help and CS</a><a href="#/">Homepage</a><span>Private data deleted after delivery</span></nav>
         </div>

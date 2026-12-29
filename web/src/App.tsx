@@ -18,7 +18,7 @@ export default function App() {
     : route === '/buyer' ? <Guard title="Orders you backed" hint="Refunds, delivery, and receipts, tied to your wallet."><Buyer /></Guard>
     : route === '/how' ? <How />
     : route === '/agent' ? <Guard title="Agent tools" hint="Read campaigns and prepare transactions. Signing stays with the wallet."><Agent /></Guard>
-    : route === '/owner' ? <Guard title="Vavia at a glance" hint="Totals and contract health. No private buyer data."><Owner /></Guard>
+    : route === '/owner' ? <Guard requireOwner title="Vavia at a glance" hint="Totals and contract health. No private buyer data."><Owner /></Guard>
     : route === '/overlay' ? <Guard title="Show it live" hint="Put preorder progress on your stream."><Overlay /></Guard>
     : route === '/support' ? <Guard title="Need a hand?" hint="Help, linked identity, and notifications."><Support /></Guard>
     : <Home />;
