@@ -203,6 +203,17 @@ export default function Home() {
     const safety = window.setTimeout(() => els.forEach((el) => el.classList.add('in')), 4000);
     return () => { io.disconnect(); window.clearTimeout(safety); };
   }, []);
+  useEffect(() => {
+    if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('.home-parity .voice-card'));
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        entry.target.classList.toggle('is-flipping', entry.isIntersecting);
+      });
+    }, { threshold: 0.35 });
+    cards.forEach((card) => io.observe(card));
+    return () => io.disconnect();
+  }, []);
   return (<div className="home-parity">
     <section className="hero-band">
       <div className="wrap hero-grid">
@@ -293,8 +304,8 @@ export default function Home() {
         <div className="voices-track">
           {[0, 1].map((copy) => (
             <div className="voices-set" key={copy} aria-hidden={copy === 1}>
-              {testimonials.map(([name, role, rating, quote, bg, hair], i) => (
-                <article className="voice-card" key={`${copy}-${name}`} style={{ animationDelay: `${i * 1.15}s` }}>
+              {testimonials.map(([name, role, rating, quote, bg, hair]) => (
+                <article className="voice-card" key={`${copy}-${name}`}>
                   <div className="voice-flip">
                     <div className="voice-face voice-front">
                       <div className="voice-person">
