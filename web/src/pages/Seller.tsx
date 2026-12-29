@@ -32,8 +32,7 @@ export default function Seller() {
   );
   if (!c) return (
     <section className="section dash-page">
-      <PageHead eyebrow="Selling" title="Your campaigns" sub="Pick one to manage production, orders, and delivery."
-        action={<button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button>} />
+      <PageHead eyebrow="Selling" title="Your campaigns" sub="Pick one to manage production, orders, and delivery." />
       {mine.length ? <div className="show-grid">{mine.map((x) => <CampaignCard key={x.id} campaign={x} actionLabel="Manage" onOpen={() => setSelectedId(x.id)} />)}</div>
         : <div className="panel empty-state"><h3>No campaigns yet</h3><p className="muted">Campaigns from this wallet will show up here.</p>
           <div className="btn-row empty-actions"><button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button></div></div>}

@@ -105,8 +105,7 @@ export default function Create() {
       {!connected && (
         <div className="panel connect-preview">
           <h3>Preview before you connect</h3>
-          <p className="muted">Fill this in freely. Nothing is saved or signed until you connect Varial and press save on the last step.</p>
-          <WalletButton stay />
+          <p className="muted">Fill this in freely. Nothing is saved or signed until you connect Varial on the last step and press save.</p>
         </div>
       )}
       <ol className="wizard-steps" aria-label="Create steps">

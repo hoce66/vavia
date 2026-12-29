@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { hoodie, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
-import { backendLogin, fmt, useStore, type Campaign } from '../lib/state';
+import { AVATAR_COLORS, backendLogin, fmt, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiGet, apiPost } from '../lib/api';
 import { canSeeRoute, hasGlobalRole } from '../lib/roles';
 import { shortAddress, explorerTx } from '../lib/config';
@@ -31,6 +31,13 @@ export function NavIcon({ route }: { route: string }) {
     </svg>
   );
 }
+
+export function Avatar({ name, color, className = '' }: { name: string; color?: string; className?: string }) {
+  const initial = (name.replace(/^@/, '').trim().charAt(0) || 'V').toUpperCase();
+  return <span className={`avatar-dot ${className}`} style={{ background: color || AVATAR_COLORS[0] }} aria-hidden="true">{initial}</span>;
+}
+export const creatorName = (c: Campaign) => c.sellerName || c.sellerIdentities[0]?.displayName
+  || (c.sellerIdentities[0] ? `@${c.sellerIdentities[0].handle.replace(/^@/, '')}` : `Creator ${shortAddress(c.seller)}`);
 
 export function useRoute() {
   const [route, setRoute] = useState(() => (window.location.hash.replace('#', '') || '/').split('?')[0]);
@@ -219,11 +226,16 @@ export function DashFooter() {
 }
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { toast, roles, say, setBackendToken } = useStore();
+  const { toast, roles, say, setBackendToken, profile, saveProfile } = useStore();
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [nameDraft, setNameDraft] = useState('');
+  const [colorDraft, setColorDraft] = useState(AVATAR_COLORS[0]);
+  const [profileBusy, setProfileBusy] = useState(false);
+  useEffect(() => { setNameDraft(profile.displayName); setColorDraft(profile.avatarColor); }, [profile.displayName, profile.avatarColor]);
+  const shownName = profile.displayName || (wallet ? shortAddress(wallet.address) : '');
   const headerRightRef = useRef<HTMLDivElement>(null);
   const dashboard = Boolean(wallet) && route !== '/';
   useEffect(() => { setProfileOpen(false); setMenuOpen(false); }, [route]);
@@ -274,20 +286,40 @@ export function Layout({ route, children }: { route: string; children: ReactNode
               </button>
               <button type="button" className="profile-btn glass-btn" aria-label="Profile menu" aria-haspopup="menu"
                 aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)}>
-                <img src={mascotParcel} alt="" aria-hidden="true" />
-                <span className="profile-btn-wallet">{wallet ? shortAddress(wallet.address) : ''}</span>
+                <Avatar name={shownName} color={profile.avatarColor} className="profile-avatar" />
+                <span className="profile-btn-wallet">{shownName}</span>
                 <svg className="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
               {profileOpen && (
                 <div className="header-panel glass-panel" role="menu" aria-label="Profile">
                   <div className="glass-panel-head">
-                    <img src={mascotParcel} alt="" aria-hidden="true" />
+                    <Avatar name={nameDraft || shownName} color={colorDraft} className="profile-avatar-lg" />
                     <div>
-                      <strong>Your wallet</strong>
+                      <strong>{profile.displayName || 'Set your name'}</strong>
                       <span>{wallet ? shortAddress(wallet.address) : ''}, Stellar Testnet</span>
                     </div>
                     <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Live</span>
                   </div>
+                  <form className="profile-edit" onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!nameDraft.trim()) { say('Write a display name first.'); return; }
+                    setProfileBusy(true);
+                    try { await saveProfile({ displayName: nameDraft, avatarColor: colorDraft }); say('Profile saved.'); }
+                    catch (err) { say(err instanceof Error ? err.message : 'Profile could not be saved.'); }
+                    finally { setProfileBusy(false); }
+                  }}>
+                    <label>Display name
+                      <input value={nameDraft} maxLength={40} placeholder="Your name or studio" onChange={(e) => setNameDraft(e.target.value)} />
+                    </label>
+                    <span className="glass-label">Avatar color</span>
+                    <span className="color-swatches" role="group" aria-label="Avatar color">
+                      {AVATAR_COLORS.map((color) => (
+                        <button key={color} type="button" aria-label={`Avatar color ${color}`} aria-pressed={colorDraft === color}
+                          className={colorDraft === color ? 'selected' : ''} style={{ background: color }} onClick={() => setColorDraft(color)} />
+                      ))}
+                    </span>
+                    <button type="submit" className="btn btn-primary btn-small" disabled={profileBusy}>{profileBusy ? 'Saving...' : 'Save profile'}</button>
+                  </form>
                   <p className="header-panel-wallet">{wallet?.address}</p>
                   <p className="muted small">{roles.length ? `Roles: ${[...new Set(roles.map((r) => r.role))].join(', ')}` : 'Buyer and seller by activity. No special role.'}</p>
                   <div className="glass-divider" />
@@ -342,11 +374,13 @@ export function Layout({ route, children }: { route: string; children: ReactNode
       <header className="topbar">
         <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
         <nav className="nav" aria-label="Main">
-          {[['/', 'Home'], ['/campaign', 'Campaign'], ['/how', 'How it works'], ['/buyer', 'Buyers'], ['/seller', 'Sellers'], ['/agent', 'Assistant'], ['/overlay', 'Live stream']].map(([r, label]) => (
+          {[['/', 'Home'], ['/campaign', 'Campaigns'], ['/create', 'Create'], ['/how', 'How it works'], ['/buyer', 'Buyers'], ['/seller', 'Sellers']].map(([r, label]) => (
             <a key={r} href={`#${r}`} className={route === r ? 'active' : ''}>{label}</a>
           ))}
         </nav>
-        {wallet ? <><button className="btn btn-wallet" onClick={() => go('/seller')}>Open dashboard</button><DisconnectButton /></> : <><WalletButton /><button className="btn btn-black nav-create" onClick={() => go('/create')}>Create a preorder</button></>}
+        {wallet
+          ? <button className="btn btn-wallet" onClick={() => go('/seller')}>Open dashboard</button>
+          : <WalletButton />}
       </header>
       <main>{children}</main>
       <footer className="footer">
@@ -402,8 +436,7 @@ export function BackendRequired({ title = 'Nothing here yet' }: { title?: string
       </p>
       {!loading && (
         <div className="btn-row empty-actions">
-          <button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button>
-          <button className="btn" onClick={() => go('/campaign')}>Browse campaigns</button>
+          <button className="btn btn-primary" onClick={() => go('/campaign')}>Browse campaigns</button>
         </div>
       )}
     </section>
@@ -457,6 +490,7 @@ const exampleCampaign: Campaign = {
   deadlineDays: 2,
   reviewDays: 7,
   shippingEnabled: false, shippingZones: [], images: [],
+  sellerName: 'Orbit Studio', sellerAvatarColor: '#f04e23',
   sellerIdentities: [], identityVerified: false, officialLinkUrl: '', officialLinkStatus: 'not_submitted',
 };
 
@@ -721,12 +755,11 @@ const providerLabel = (provider: string) =>
 // only turns on after OAuth plus official link confirmation, so an
 // unverified creator reads unverified here too.
 export function CreatorIdentity({ campaign }: { campaign: Campaign }) {
-  const primary = campaign.sellerIdentities[0];
-  const name = primary?.displayName || (primary ? `@${primary.handle.replace(/^@/, '')}` : `Creator ${shortAddress(campaign.seller)}`);
+  const name = creatorName(campaign);
   return (
     <button type="button" className="creator-identity" aria-label={`View public profile of ${name}`}
       onClick={() => { window.location.hash = `/creator?seller=${encodeURIComponent(campaign.seller)}`; }}>
-      <img src={mascotWaving} alt="" aria-hidden="true" className="creator-pp" />
+      <Avatar name={name} color={campaign.sellerAvatarColor} className="creator-pp" />
       <div className="creator-identity-text">
         <strong>{name}</strong>
         {campaign.sellerIdentities.length > 0 && (
@@ -834,12 +867,15 @@ export function CourierLoader({ pct, label }: { pct: number; label: string }) {
   );
 }
 
+// Showcase card, editorial split: the product image on top, every
+// word below it on white. Nothing sits on the photo except the
+// phase, so buyers read price and progress without a gradient.
 export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }: {
   campaign: Campaign; onOpen: () => void; actionLabel?: string;
 }) {
   const price = campaign.variants.length ? Math.min(...campaign.variants.map((v) => v.price)) : 0;
   const pct = campaign.softUnits ? Math.min(100, Math.round((campaign.units / campaign.softUnits) * 100)) : 0;
-  const creator = campaign.sellerIdentities[0];
+  const name = creatorName(campaign);
   return (
     <article className="show-card">
       <button type="button" className="show-card-main" onClick={onOpen} aria-label={`${actionLabel}: ${campaign.title}`}>
@@ -849,18 +885,23 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
             : /hoodie|shirt|tee|jacket/i.test(campaign.title)
               ? <img src={hoodie} alt="" />
               : <span className="show-initial">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
-          <span className="show-thumb-shade" />
-          <span className="show-creator-chip">
-            <img src={mascotWaving} alt="" />
-            <span>{creator ? `@${creator.handle.replace(/^@/, '')}` : shortAddress(campaign.seller)}</span>
-            {campaign.identityVerified && <i className="show-badge" title="Vavia verified">✓</i>}
-          </span>
           <PhasePill phase={campaign.phase} />
-          <span className="show-price">from {price} XLM</span>
-          <span className="show-overlay">
-            <strong className="show-title">{campaign.title}</strong>
-            <span className="show-progress"><span style={{ width: `${pct}%` }} /></span>
-            <span className="show-meta"><strong>{campaign.units}/{campaign.softUnits} units</strong><span>{pct}% of minimum</span><span>{campaign.deadlineDays} days left</span></span>
+        </span>
+        <span className="show-body">
+          <span className="show-creator-row">
+            <span className="show-creator">
+              <Avatar name={name} color={campaign.sellerAvatarColor} className="chip-avatar" />
+              <span>{name}</span>
+              {campaign.identityVerified && <i className="show-badge" title="Vavia verified">✓</i>}
+            </span>
+            <span className="show-days">{campaign.deadlineDays}d left</span>
+          </span>
+          <strong className="show-title">{campaign.title}</strong>
+          <span className="show-progress"><span style={{ width: `${pct}%` }} /></span>
+          <span className="show-meta">
+            <span><strong>{campaign.units}/{campaign.softUnits}</strong> units</span>
+            <span>{pct}% of minimum</span>
+            <strong className="show-price">from {fmt(price)} XLM</strong>
           </span>
         </span>
       </button>

@@ -19,8 +19,7 @@ export default function Buyer() {
   );
   if (!orderId) return (
     <section className="section dash-page">
-      <PageHead eyebrow="My orders" title="Your orders" sub="Pick one for delivery, tracking, and refunds."
-        action={<button className="btn btn-primary" onClick={() => go('/campaign')}>Browse campaigns</button>} />
+      <PageHead eyebrow="My orders" title="Your orders" sub="Pick one for delivery, tracking, and refunds." />
       {orders.length ? (
         <div className="order-list">{orders.map((o) => (
           <button type="button" className="order-card" key={o.id} onClick={() => setOrderId(o.id)}>

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackButton, BackendRequired, CampaignCard, Note, PageHead, go } from '../components/ui';
-import { mascotWaving } from '../assets/mascots';
+import { Avatar, BackButton, BackendRequired, CampaignCard, Note, PageHead, creatorName, go } from '../components/ui';
 import { shortAddress } from '../lib/config';
 import { fmt, useStore } from '../lib/state';
 
@@ -27,7 +26,7 @@ export default function Creator() {
   const first = mine[0];
   const identities = first?.sellerIdentities || [];
   const primary = identities[0];
-  const name = primary?.displayName || (primary ? `@${primary.handle.replace(/^@/, '')}` : `Creator ${shortAddress(seller)}`);
+  const name = first ? creatorName(first) : `Creator ${shortAddress(seller)}`;
   const verified = mine.some((x) => x.identityVerified);
   const buyers = mine.reduce((sum, x) => sum + x.buyers, 0);
   const units = mine.reduce((sum, x) => sum + x.units, 0);
@@ -44,7 +43,7 @@ export default function Creator() {
           : <BackendRequired title="Creator profile is loading" />
       ) : (<>
         <div className="creator-hero">
-          <img src={mascotWaving} alt="" aria-hidden="true" className="creator-hero-pp" />
+          <Avatar name={name} color={first.sellerAvatarColor} className="creator-hero-pp" />
           <div className="creator-hero-text">
             <strong>{name}</strong>
             <span className="creator-hero-wallet">Wallet {shortAddress(seller)}</span>

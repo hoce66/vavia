@@ -2120,3 +2120,115 @@ button.creator-identity:hover{border-color:#f2b27a;box-shadow:0 8px 22px rgba(24
 @keyframes road-run{to{background-position-x:28px}}
 .dashboard-shell[data-theme="dark"] .comment-item.is-reply{background:rgba(255,176,32,.1)}
 @media (prefers-reduced-motion:reduce){.gallery-slide.view-full.active,.courier-track::after{animation:none}}
+
+/* Compact actions: one primary per screen, no oversized buttons. */
+.btn{min-height:38px;padding:9px 15px;font-size:.92rem;border-radius:11px}
+.btn-wallet{padding:9px 15px;box-shadow:0 4px 12px rgba(240,78,35,.26)}
+.btn-small{min-height:34px;padding:7px 12px;font-size:.86rem}
+.hero-ctas .btn{min-height:40px;padding:10px 17px}
+.footer-cta-actions .btn{min-height:38px}
+.topbar .btn{min-height:36px;padding:8px 14px;font-size:.9rem}
+@media (max-width:680px){.hero-ctas .btn{width:auto;flex:1 1 auto}}
+
+/* Editable profile: name plus avatar color, shown everywhere. */
+.avatar-dot{display:inline-grid;place-items:center;flex:0 0 auto;border-radius:50%;color:#fff;font-weight:900;line-height:1}
+.profile-avatar{width:29px;height:29px;font-size:13px}
+.profile-avatar-lg{width:44px;height:44px;font-size:19px}
+.creator-pp{display:grid;place-items:center;font-size:20px;color:#fff;border:0}
+.creator-hero-pp{display:grid;place-items:center;font-size:44px;color:#fff;border:0}
+.chip-avatar{width:24px;height:24px;font-size:12px}
+.comment-avatar{color:#fff}
+.profile-btn-wallet{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.profile-edit{display:grid;gap:8px;margin:12px 0}
+.profile-edit label{display:grid;gap:5px;font-size:12.5px;font-weight:800}
+.profile-edit input{height:38px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;font-weight:600;background:var(--card);color:inherit}
+.color-swatches{display:flex;gap:7px;flex-wrap:wrap}
+.color-swatches button{width:26px;height:26px;padding:0;border:2px solid transparent;border-radius:50%;cursor:pointer}
+.color-swatches button.selected{border-color:#fff;box-shadow:0 0 0 2px #f04e23}
+.profile-edit .btn{justify-self:start}
+
+/* Join panel compact; dead fields truly unclickable. */
+.join-panel{padding:16px}
+.join-panel .variant-list{gap:7px;margin:10px 0}
+.join-panel .variant{min-height:44px;padding:8px 11px;border-radius:10px}
+.join-panel .zone-field{margin:0 0 10px;gap:4px;font-size:13px}
+.join-panel .zone-field select{height:38px}
+.join-qty-row{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:start;margin:2px 0 12px}
+.join-qty-row label{display:grid;gap:4px;font-size:13px;font-weight:750}
+.join-qty-row input{height:38px;width:100%}
+.join-summary{display:grid;gap:3px;font-size:13px;color:var(--mut2)}
+.join-summary span{display:flex;justify-content:space-between;gap:10px}
+.join-summary strong{color:inherit}
+.join-summary .join-total{margin-top:4px;padding-top:7px;border-top:1px solid var(--line);font-size:15px;font-weight:850;color:inherit}
+.join-panel .btn-wallet{min-height:40px}
+input:disabled,select:disabled,textarea:disabled,button:disabled{pointer-events:none;cursor:not-allowed}
+button:disabled{opacity:.55}
+input:disabled,select:disabled,textarea:disabled{opacity:.65;background:var(--soft)}
+.header-panel.glass-panel{background:rgba(255,253,249,.96);max-height:calc(100dvh - 76px);overflow-y:auto}
+.dashboard-shell[data-theme="dark"] .header-panel.glass-panel{background:rgba(23,20,18,.97)}
+
+/* Dashboard rebuild, editorial split. Chosen from three variants:
+   overlay text on photos was the complaint, ledger rows buried the
+   product. Here the image wins, words sit below it on white, the
+   campaign view is gallery plus one sticky buy rail, and every
+   screen keeps one compact primary button. */
+.btn{min-height:38px;padding:8px 15px;font-size:13.5px;border-radius:10px}
+.btn-dark{background:#211a13;color:#fff}
+.btn-dark:hover{background:#37322b}
+.btn-ghost{background:transparent;border:1px solid #e0d2bd;color:var(--ink)}
+.btn-ghost:hover{background:rgba(255,255,255,.6)}
+.hero-ctas{gap:8px}
+.dashboard-main .show-grid{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
+.dashboard-main .show-card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;transition:transform .25s ease,box-shadow .25s ease}
+.dashboard-main .show-card:hover{transform:translateY(-3px);box-shadow:0 16px 34px rgba(60,40,15,.12)}
+.dashboard-main .show-thumb{height:auto;aspect-ratio:4/3;display:block;position:relative;overflow:hidden;background:#efe6d8}
+.dashboard-main .show-thumb>img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.dashboard-main .show-card:hover .show-thumb>img{transform:scale(1.04)}
+.dashboard-main .show-thumb .phase-pill{left:12px;right:auto;top:12px;background:rgba(255,255,255,.92);color:#7c2d12}
+.dashboard-main .show-initial{display:grid;place-items:center;width:100%;height:100%;font-size:88px;font-weight:900;color:#c2410c;background:linear-gradient(150deg,#fff3ea,#ffe4cf)}
+.dashboard-main .show-body{display:grid;gap:8px;padding:14px 16px 16px;text-align:left}
+.dashboard-main .show-creator-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dashboard-main .show-creator{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800;min-width:0}
+.dashboard-main .show-creator .chip-avatar{width:22px;height:22px;font-size:11px;flex:none}
+.dashboard-main .show-badge{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:linear-gradient(120deg,#f97316,#fbbf24);color:#fff;font-size:10px;font-style:normal;flex:none}
+.dashboard-main .show-days{font-size:12px;color:var(--mut2,#7a6a58);white-space:nowrap}
+.dashboard-main .show-title{font-size:16px;line-height:1.3;color:inherit}
+.dashboard-main .show-progress{display:block;height:6px;border-radius:99px;background:#eee3d6;overflow:hidden}
+.dashboard-main .show-progress>span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f04e23,#ffb020);transition:width .7s cubic-bezier(.2,.8,.2,1)}
+.dashboard-main .show-meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mut2,#7a6a58)}
+.dashboard-main .show-meta strong{color:inherit}
+.dashboard-main .show-price{position:static;margin-left:auto;padding:0;background:none;box-shadow:none;color:inherit;font-size:13px;font-weight:900}
+.detail-grid{grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:20px}
+.gallery-stage{border-radius:16px}
+.gallery-caption{left:14px;bottom:14px;padding:7px 12px;border-radius:99px;background:rgba(20,14,8,.55);backdrop-filter:blur(8px)}
+.gallery-caption strong{display:none}
+.gallery-caption span{font-size:12px;font-weight:700}
+.join-panel{display:grid;gap:12px;padding:18px;align-content:start}
+.join-panel .creator-identity{width:100%;box-shadow:none}
+.join-head{display:flex;justify-content:space-between;align-items:center}
+.join-head h3{margin:0;font-size:16px}
+.join-label{font-size:12.5px;font-weight:800}
+.variant-chips{display:flex;gap:6px;flex-wrap:wrap}
+.variant-chip{display:grid;gap:1px;min-height:44px;min-width:58px;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer;color:inherit;text-align:center}
+.variant-chip small{font-size:11px;font-weight:650;color:var(--mut2,#7a6a58)}
+.variant-chip:hover{border-color:#f2b27a}
+.variant-chip.selected{border-color:#f04e23;background:#fff3ea;color:#c2410c}
+.variant-chip.selected small{color:#c2410c}
+.variant-chip:disabled{opacity:.45;pointer-events:none;cursor:not-allowed}
+.join-claimed{margin:0;font-size:12.5px;color:var(--mut2,#7a6a58)}
+.join-panel .btn-wallet{width:100%;justify-content:center;min-height:40px}
+.dashboard-shell[data-theme="dark"] .show-card{background:#171412}
+.dashboard-shell[data-theme="dark"] .show-progress{background:rgba(255,255,255,.14)}
+.dashboard-shell[data-theme="dark"] .variant-chip{background:#1d1917}
+.dashboard-shell[data-theme="dark"] .variant-chip.selected{background:rgba(240,78,35,.16);color:#ffb38a}
+.dashboard-shell[data-theme="dark"] .variant-chip.selected small{color:#ffb38a}
+@media (max-width:900px){.detail-grid{grid-template-columns:1fr}}
+@media (max-width:640px){
+  .dashboard-main .show-grid{grid-template-columns:1fr}
+  .join-qty-row{grid-template-columns:96px 1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  .dashboard-main .show-card,.dashboard-main .show-thumb>img{transition:none}
+  .dashboard-main .show-card:hover{transform:none}
+  .dashboard-main .show-card:hover .show-thumb>img{transform:none}
+}

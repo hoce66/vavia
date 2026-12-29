@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AuthPanel, Note, PageHead, WalletButton } from '../components/ui';
+import { AuthPanel, Note, PageHead } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { useStore } from '../lib/state';
 
@@ -39,8 +39,7 @@ export default function Support() {
       {!connected && (
         <div className="panel connect-preview">
           <h3>Preview before you connect</h3>
-          <p className="muted">You can read what support can and cannot see below. Sending a ticket needs your wallet so replies stay private to you.</p>
-          <WalletButton stay />
+          <p className="muted">You can read what support can and cannot see below. Connect in the Identity panel to send a ticket, so replies stay private to you.</p>
         </div>
       )}
       <div className="split">
@@ -62,7 +61,7 @@ export default function Support() {
               <label className="wide">Subject<input value={subject} onChange={(e) => setSubject(e.target.value)} required placeholder="My order has not shipped" /></label>
               <label className="wide">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} required placeholder="Campaign, order, and what happened. Do not paste your home address." /></label>
             </div>
-            <button className="btn btn-primary" type="submit" disabled={busy || !connected}>{busy ? 'Saving...' : connected ? 'Send to support' : 'Connect to send'}</button>
+            <button className="btn btn-primary" type="submit" disabled={busy || !connected}>{busy ? 'Saving...' : 'Send to support'}</button>
             <Note>Do not paste your home address. Addresses stay encrypted for the seller.</Note>
           </form>
           <h3>Your tickets</h3>

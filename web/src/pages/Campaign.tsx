@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
-import { feeOf, fmt, productionOf, useStore, type Campaign as CampaignType } from '../lib/state';
+import { fmt, useStore, type Campaign as CampaignType } from '../lib/state';
 import { apiGet, apiPost } from '../lib/api';
 
 function campaignIdFromHash() {
@@ -11,7 +11,7 @@ function campaignIdFromHash() {
 
 type Comment = { id: string; parent_id: string | null; body: string; created_at: string;
   author_wallet: string; author_name: string; author_handle: string | null;
-  author_provider: string | null; is_creator: boolean };
+  author_provider: string | null; author_avatar_color?: string; is_creator: boolean };
 
 function CampaignComments({ campaignId }: { campaignId: number }) {
   const { backendToken, say } = useStore();
@@ -47,7 +47,7 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
   const replies = (id: string) => comments.filter((x) => x.parent_id === id);
   const item = (x: Comment, reply = false) => (
     <article key={x.id} className={`comment-item ${reply ? 'is-reply' : ''}`}>
-      <span className="comment-avatar" aria-hidden="true">{x.author_name.replace(/^@/, '').charAt(0).toUpperCase()}</span>
+      <span className="comment-avatar" style={{ background: x.author_avatar_color || '#f04e23' }} aria-hidden="true">{x.author_name.replace(/^@/, '').charAt(0).toUpperCase()}</span>
       <div className="comment-body">
         <p className="comment-meta"><strong>{x.author_name}</strong>
           {x.is_creator && <span className="comment-creator">Creator</span>}
@@ -72,13 +72,12 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
     <section className="panel comments-panel" id="campaign-comments" aria-label="Campaign comments">
       <div className="comments-head"><h3>Comments</h3><span>{comments.length}</span></div>
       <form className="comment-form" onSubmit={(e) => { e.preventDefault(); void post(draft, null); }}>
-        <textarea aria-label="Write a comment" maxLength={1000} rows={3}
+        <textarea aria-label="Write a comment" maxLength={1000} rows={3} disabled={!wallet || busy}
           placeholder={wallet ? 'Ask the creator or talk with other buyers...' : 'Connect Varial to join the conversation.'}
           value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <button className="btn btn-primary" disabled={busy || !draft.trim()}>
-          {wallet ? 'Post comment' : 'Connect to comment'}</button>
+        <button className="btn btn-primary btn-small" disabled={busy || !draft.trim() || !wallet}>
+          {wallet ? 'Post comment' : 'Connect in the join panel to comment'}</button>
       </form>
-      {!wallet && <WalletButton />}
       <div className="comment-list">
         {roots.length ? roots.map((x) => item(x))
           : <p className="muted">{loaded ? 'No comments yet. Ask about sizing, delivery, or the batch.' : 'Loading comments...'}</p>}
@@ -113,8 +112,7 @@ export default function Campaign() {
     const searching = query.trim().length > 0;
     return (
       <section className="section dash-page">
-        <PageHead eyebrow="Campaigns" title="Preorders open now" sub="Pick one to see the creator, target, price, and join form."
-          action={<button className="btn btn-primary" onClick={() => go('/create')}>Create a preorder</button>} />
+        <PageHead eyebrow="Campaigns" title="Preorders open now" sub="Pick one to see the creator, target, price, and join form." />
         {campaigns.length > 1 && (
           <div className="toolbar"><input aria-label="Search campaigns" placeholder="Search campaigns" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
         )}
@@ -140,11 +138,11 @@ export default function Campaign() {
   const productTotal = (v?.price || 0) * qty;
   const shippingTotal = shippingPerUnit * qty;
   const grandTotal = productTotal + shippingTotal;
+  const joinable = selected.phase === 'open';
   return (
     <section className="section dash-page">
       <BackButton label="All campaigns" onClick={back} />
-      <PageHead eyebrow="Campaign" title={selected.title} sub={selected.description}
-        action={<CreatorIdentity campaign={selected} />} />
+      <PageHead eyebrow="Campaign" title={selected.title} sub={selected.description} />
       <div className="detail-grid">
         <div className="detail-main">
           <CampaignGallery campaign={selected} />
@@ -161,35 +159,47 @@ export default function Campaign() {
         </div>
         <div className="detail-side">
           <div className="panel join-panel">
+            <CreatorIdentity campaign={selected} />
             <div className="join-head"><h3>Join this preorder</h3><a className="comment-jump" href="#campaign-comments">Comments</a></div>
-            <p className="official-link-note">
-              {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
-              {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
-            </p>
             {v ? (<>
-              <div className="variant-list">
-                {selected.variants.map((x, i) => (
-                  <button key={`${x.name}-${i}`} type="button" className={`variant ${i === variant ? 'selected' : ''}`} onClick={() => { setVariant(i); setZoneName(''); }}>
-                    <span className="variant-name">{x.name}<small>{x.claimed} / {x.quota} claimed</small></span><strong className="variant-price">{fmt(x.price)} XLM</strong>
-                  </button>
-                ))}
+              <span className="join-label">Variant</span>
+              <div className="variant-chips" role="group" aria-label="Choose a variant">
+                {selected.variants.map((x, i) => {
+                  const soldOut = x.quota > 0 && x.claimed >= x.quota;
+                  return (
+                    <button key={`${x.name}-${i}`} type="button" disabled={!joinable || soldOut}
+                      aria-pressed={i === variant}
+                      className={`variant-chip ${i === variant ? 'selected' : ''}`}
+                      onClick={() => { setVariant(i); setZoneName(''); }}>
+                      {x.name}<small>{soldOut ? 'Sold out' : `${fmt(x.price)} XLM`}</small>
+                    </button>
+                  );
+                })}
               </div>
+              <p className="join-claimed">{v.claimed} of {v.quota} claimed for {v.name}.</p>
               {shippingOn && zones.length > 0 && (
                 <label className="zone-field">Shipping zone
-                  <select value={zone?.name || ''} onChange={(e) => setZoneName(e.target.value)}>
+                  <select disabled={!joinable} value={zone?.name || ''} onChange={(e) => setZoneName(e.target.value)}>
                     {zones.map((z) => <option key={z.name} value={z.name}>{z.name}, +{fmt(z.price)} XLM each</option>)}
                   </select>
                 </label>
               )}
-              <div className="form-grid">
-                <label>Quantity<input type="number" min={1} max={10} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
-                <label>Product<input readOnly value={`${fmt(productTotal)} XLM`} /></label>
-                <label>Shipping<input readOnly value={shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'} /></label>
-                <label>Total<input readOnly value={`${fmt(grandTotal)} XLM`} /></label>
+              <div className="join-qty-row">
+                <label>Quantity<input type="number" min={1} max={10} disabled={!joinable} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
+                <div className="join-summary" aria-label="Order total">
+                  <span>Product <strong>{fmt(productTotal)} XLM</strong></span>
+                  <span>Shipping <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
+                  <span className="join-total">Total <strong>{fmt(grandTotal)} XLM</strong></span>
+                </div>
               </div>
             </>) : <Note>No variant is available for this campaign yet.</Note>}
-            {!wallet && <><WalletButton /><Note>Pick your variant and total first. Connect only when you are ready to sign.</Note></>}
-            <Note>Miss the minimum and every buyer claims 100% back. Fee {fmt(feeOf(selected.raised))} XLM only if funded, production release {fmt(productionOf(selected.raised))} XLM. Know your creator first, released production money cannot be pulled back.</Note>
+            {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}
+            {joinable && !wallet && <><WalletButton /><Note>Pick your variant and total first. Connect only when you are ready to sign.</Note></>}
+            <p className="official-link-note">
+              {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
+              {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
+            </p>
+            <Note>Miss the minimum: 100% back. Know your creator first, released production money cannot be pulled back.</Note>
           </div>
           {wallet && <LivePanel campaign={selected} campaignId={selected.id} variantId={variant} quantity={qty}
             shippingZone={zone?.name || ''} shippingPerUnit={shippingPerUnit} context="campaign" />}
