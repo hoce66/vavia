@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { BackendRequired, CourierLoader, Note, PageHead } from '../components/ui';
-import { hoodie } from '../assets/images';
+import { BackendRequired, CourierLoader, Note, PageHead, productFallback } from '../components/ui';
 import { apiGet } from '../lib/api';
 import { fmt, useStore } from '../lib/state';
 
@@ -19,7 +18,7 @@ export default function Overlay() {
   const [chat, setChat] = useState<ChatLine[]>([]);
   const link = c ? `${window.location.href.split('#')[0]}#/campaign?id=${c.id}` : '';
   const images = c?.images.length ? c.images
-    : c && /hoodie|shirt|tee|jacket/i.test(c.title) ? [hoodie] : [];
+    : c ? [productFallback(c.title)] : [];
 
   useEffect(() => {
     if (!link) { setQr(''); return; }
@@ -59,9 +58,7 @@ export default function Overlay() {
           {campaigns.map((x) => (
             <button key={x.id} type="button" role="tab" aria-selected={x.id === c.id}
               className={x.id === c.id ? 'active' : ''} onClick={() => setSelectedId(x.id)}>
-              {x.images[0] || /hoodie|shirt|tee|jacket/i.test(x.title)
-                ? <img src={x.images[0] || hoodie} alt="" aria-hidden="true" />
-                : <i aria-hidden="true">{x.title.replace(/^The /, '').charAt(0)}</i>}
+              <img src={x.images[0] || productFallback(x.title)} alt="" aria-hidden="true" />
               <span>{x.title}</span>
             </button>
           ))}
@@ -91,7 +88,7 @@ export default function Overlay() {
           <span className="stream-thumb" aria-hidden="true">
             {images.length
               ? images.map((src, i) => <img key={i} src={src} alt="" className={i === slide % images.length ? 'active' : ''} />)
-              : <span className="show-initial">{c.title.replace(/^The /, '').charAt(0)}</span>}
+              : <img src={productFallback(c.title)} alt="" className="active" />}
             {images.length > 1 && <span className="stream-dots">{images.map((_, i) => <i key={i} className={i === slide % images.length ? 'active' : ''} />)}</span>}
           </span>
 

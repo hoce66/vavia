@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { hoodie, wordmark } from '../assets/images';
+import { bookCover, hoodie, vinylCover, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
 import { AVATAR_COLORS, backendLogin, fmt, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiGet, apiPost } from '../lib/api';
@@ -39,6 +39,13 @@ export function Avatar({ name, color, className = '' }: { name: string; color?: 
 export const creatorName = (c: Campaign) => c.sellerName || c.sellerIdentities[0]?.displayName
   || (c.sellerIdentities[0] ? `@${c.sellerIdentities[0].handle.replace(/^@/, '')}` : `Creator ${shortAddress(c.seller)}`);
 
+export function productFallback(title: string) {
+  if (/hoodie|shirt|tee|jacket|clothing/i.test(title)) return hoodie;
+  if (/vinyl|album|record|cd|music|band/i.test(title)) return vinylCover;
+  if (/book|novel|atlas|print|paperback|hardcover/i.test(title)) return bookCover;
+  return bookCover;
+}
+
 export function useRoute() {
   const [route, setRoute] = useState(() => (window.location.hash.replace('#', '') || '/').split('?')[0]);
   useEffect(() => {
@@ -70,7 +77,7 @@ export function WalletButton({ stay = false, className = '' }: { stay?: boolean;
   const [busy, setBusy] = useState(false);
   const { say, setBackendToken, refresh } = useStore();
   return (
-    <button type="button" className={`btn btn-wallet ${className}`} disabled={busy} aria-label={wallet ? `Varial connected on Stellar Testnet: ${wallet.address}` : 'Connect Varial wallet on Stellar Testnet'} title={wallet ? wallet.address : 'Connect Varial wallet on Stellar Testnet'} onClick={async () => {
+    <button type="button" className={`btn btn-wallet ${className}`} disabled={busy} aria-label={wallet ? `Wallet connected: ${wallet.address}` : 'Connect wallet'} title={wallet ? wallet.address : 'Connect wallet'} onClick={async () => {
       if (wallet) { say(`Connected on testnet: ${wallet.address}`); return; }
       setBusy(true);
       try {
@@ -91,7 +98,7 @@ export function WalletButton({ stay = false, className = '' }: { stay?: boolean;
       } catch (e) { setWalletGlobal(null); setBackendToken(''); say(e instanceof Error ? e.message : 'Wallet connection failed.'); }
       finally { setBusy(false); }
     }}>
-      {busy ? 'Opening Varial...' : wallet ? `Connected, ${shortAddress(wallet.address)}` : 'Connect Varial, Testnet'}
+      {busy ? 'Opening Varial...' : wallet ? `Connected, ${shortAddress(wallet.address)}` : 'Connect wallet'}
     </button>
   );
 }
@@ -259,12 +266,16 @@ export function Layout({ route, children }: { route: string; children: ReactNode
         <aside className="sidebar" aria-label="Dashboard">
           <a className="brand" href="#/" aria-label="Vavia home"><img src={wordmark} alt="Vavia" /></a>
           <nav className="side-nav">
-            <p className="side-group">Preorders</p>
-            {routes.filter(([r]) => ['/campaign', '/create', '/seller', '/buyer'].includes(r)).map(([r, label]) => (
+            <p className="side-group">Discover</p>
+            {routes.filter(([r]) => ['/campaign', '/how'].includes(r)).map(([r, label]) => (
               <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
             ))}
-            <p className="side-group">More</p>
-            {routes.filter(([r]) => ['/how', '/agent', '/owner', '/overlay', '/support'].includes(r) && canSeeRoute(r, roles)).map(([r, label]) => (
+            <p className="side-group">My workspace</p>
+            {routes.filter(([r]) => ['/buyer', '/seller', '/create'].includes(r)).map(([r, label]) => (
+              <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
+            ))}
+            <p className="side-group">Help</p>
+            {routes.filter(([r]) => ['/agent', '/overlay', '/support', '/owner'].includes(r) && canSeeRoute(r, roles)).map(([r, label]) => (
               <a key={r} href={`#${r}`} className={route === r ? 'active' : ''} aria-current={route === r ? 'page' : undefined}><NavIcon route={r} /><span>{label}</span></a>
             ))}
           </nav>
@@ -503,9 +514,9 @@ export function HoodieCard({ compact = false, peek = false, example = false, cam
     <div className="hoodie-visual">
 {c?.images?.length
         ? <img src={c.images[Math.min(photo, c.images.length - 1)]} alt={`${c.title} product photo ${Math.min(photo, c.images.length - 1) + 1} of ${c.images.length}`} />
-        : c && /hoodie|shirt|tee|jacket|clothing/i.test(c.title)
-          ? <img src={hoodie} alt="Midnight navy community hoodie with a small orange orbit mark" />
-          : <span className="campaign-visual-initial" aria-hidden="true">{c ? c.title.replace(/^The /, '').charAt(0) : 'V'}</span>}
+        : c
+          ? <img src={productFallback(c.title)} alt={`${c.title} product preview`} />
+          : <img src={bookCover} alt="Vavia product preview" />}
       {c && c.images.length > 1 && (
         <span className="photo-slide-controls">
           <button type="button" aria-label="Previous product photo" onClick={() => setPhoto((photo - 1 + c.images.length) % c.images.length)}>‹</button>
@@ -795,7 +806,7 @@ export function PhasePill({ phase }: { phase: string }) {
 // focus, and stop entirely for reduced motion.
 export function CampaignGallery({ campaign, compact = false }: { campaign: Campaign; compact?: boolean }) {
   const clothing = /hoodie|shirt|tee|jacket|clothing/i.test(campaign.title);
-  const source = campaign.images.length ? campaign.images : clothing ? [hoodie] : [];
+  const source = campaign.images.length ? campaign.images : [productFallback(campaign.title)];
   // One clothing photo still previews like stock: full look, fabric
   // detail, and the mark, sliding on their own so buyers see the item.
   const slides = source.length === 1 && clothing
@@ -824,7 +835,7 @@ export function CampaignGallery({ campaign, compact = false }: { campaign: Campa
           <img key={i} src={slide.src} alt={i === current ? `${campaign.title}, ${slide.label}` : ''}
             aria-hidden={i !== current}
             className={`gallery-slide view-${slide.view} ${i === current ? 'active' : ''}`} />
-        )) : <span className="gallery-initial" aria-hidden="true">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
+        )) : <img src={productFallback(campaign.title)} alt={`${campaign.title} product preview`} className="gallery-slide active" />}
         <span className="gallery-shade" aria-hidden="true" />
         <span className="gallery-caption">
           <strong>{campaign.title}</strong>
@@ -887,11 +898,7 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
     <article className="show-card">
       <button type="button" className="show-card-main" onClick={onOpen} aria-label={`${actionLabel}: ${campaign.title}`}>
         <span className="show-thumb" aria-hidden="true">
-          {campaign.images[0]
-            ? <img src={campaign.images[0]} alt="" />
-            : /hoodie|shirt|tee|jacket/i.test(campaign.title)
-              ? <img src={hoodie} alt="" />
-              : <span className="show-initial">{campaign.title.replace(/^The /, '').charAt(0)}</span>}
+          <img src={campaign.images[0] || productFallback(campaign.title)} alt="" />
           <PhasePill phase={campaign.phase} />
         </span>
         <span className="show-body">

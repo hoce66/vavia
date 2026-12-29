@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackButton, BackendRequired, CampaignGallery, LivePanel, Note, PageHead, Stat, go } from '../components/ui';
-import { hoodie } from '../assets/images';
+import { BackButton, BackendRequired, CampaignGallery, LivePanel, Note, PageHead, Stat, go, productFallback } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
 import { encryptSurveyForSeller, makePickupCode } from '../lib/crypto';
 import { fmt, useStore } from '../lib/state';
@@ -23,7 +22,7 @@ export default function Buyer() {
       {orders.length ? (
         <div className="order-list">{orders.map((o) => (
           <button type="button" className="order-card" key={o.id} onClick={() => setOrderId(o.id)}>
-            <span className="order-thumb" aria-hidden="true">{(() => { const oc = campaigns.find((x) => x.id === o.campaign_id); const src = oc?.images[0] || (/hoodie|shirt|tee|jacket/i.test(o.title) ? hoodie : ''); return src ? <img src={src} alt="" /> : <span className="show-initial">{o.title.replace(/^The /, '').charAt(0)}</span>; })()}</span>
+            <span className="order-thumb" aria-hidden="true">{(() => { const oc = campaigns.find((x) => x.id === o.campaign_id); const src = oc?.images[0] || productFallback(o.title); return <img src={src} alt="" />; })()}</span>
             <span className="order-card-main"><strong>{o.title}</strong><small>Receipt {o.receipt}</small></span>
             <span className="order-card-meta"><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.qty} unit{o.qty === 1 ? '' : 's'} , {o.received_at ? 'Received' : 'In progress'}</small></span>
             <span className="show-open">Open →</span>
