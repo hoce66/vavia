@@ -102,8 +102,9 @@ export default function Campaign() {
   const wallet = useWallet();
   const [selectedId, setSelectedId] = useState<number | null>(() => campaignIdFromHash());
   const [query, setQuery] = useState('');
-  const [variant, setVariant] = useState(0);
-  const [qty, setQty] = useState(1);
+  // Cart: quantity per variant, so one order can mix sizes and
+  // colors. Flat shipping is charged once for the whole cart.
+  const [cart, setCart] = useState<Record<number, number>>({});
   const selected: CampaignType | null = campaigns.find((x) => x.id === selectedId) || null;
   const shown = useMemo(() => campaigns.filter((x) => x.title.toLowerCase().includes(query.trim().toLowerCase())), [campaigns, query]);
 
@@ -112,7 +113,7 @@ export default function Campaign() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => { setVariant(0); setQty(1); }, [selectedId]);
+  useEffect(() => { setCart({}); }, [selectedId]);
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
   const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };
@@ -175,12 +176,19 @@ export default function Campaign() {
     );
   }
 
-  const v = selected.variants[variant] || selected.variants[0];
-  const shippingOn = v?.shippingEnabled ?? selected.shippingEnabled;
-  const shippingPerUnit = shippingOn ? (v?.shippingFlat ?? selected.shippingFlat ?? 0) : 0;
-  const productTotal = (v?.price || 0) * qty;
-  const shippingTotal = shippingPerUnit * qty;
+  const cartItems = selected.variants
+    .map((x, i) => ({ variantId: i, name: x.name, price: x.price, qty: cart[i] || 0 }))
+    .filter((x) => x.qty > 0);
+  const cartUnits = cartItems.reduce((sum, x) => sum + x.qty, 0);
+  const productTotal = cartItems.reduce((sum, x) => sum + x.price * x.qty, 0);
+  const shippingTotal = cartUnits > 0 && selected.shippingEnabled ? selected.shippingFlat : 0;
   const grandTotal = productTotal + shippingTotal;
+  const setQty = (i: number, next: number, stockLeft: number) => {
+    const capped = Math.max(0, Math.min(100, stockLeft, next));
+    setCart((prev) => ({ ...prev, [i]: capped }));
+  };
+  const stepQty = (i: number, delta: number, stockLeft: number) =>
+    setCart((prev) => ({ ...prev, [i]: Math.max(0, Math.min(100, stockLeft, (prev[i] || 0) + delta)) }));
   const joinable = selected.phase === 'open';
   return (
     <section className="section dash-page">
@@ -204,41 +212,52 @@ export default function Campaign() {
           <div className="panel join-panel">
             <CreatorIdentity campaign={selected} />
             <div className="join-head"><h3>Join this preorder</h3><button type="button" className="comment-jump" onClick={scrollToComments}>Comments</button></div>
-            {v ? (<>
-              <span className="join-label">Variant</span>
-              <div className="variant-chips" role="group" aria-label="Choose a variant">
+            {selected.variants.length ? (<>
+              <span className="join-label">Pick sizes and colors</span>
+              <div className="cart-rows" role="group" aria-label="Choose quantities per variant">
                 {selected.variants.map((x, i) => {
-                  const soldOut = x.quota > 0 && x.claimed >= x.quota;
+                  const stockLeft = x.quota > 0 ? Math.max(0, x.quota - x.claimed) : 100;
+                  const soldOut = stockLeft <= 0;
+                  const qty = cart[i] || 0;
                   return (
-                    <button key={`${x.name}-${i}`} type="button" disabled={!joinable || soldOut}
-                      aria-pressed={i === variant}
-                      className={`variant-chip ${i === variant ? 'selected' : ''}`}
-                      onClick={() => setVariant(i)}>
-                      {x.name}{soldOut && <small>Sold out</small>}
-                    </button>
+                    <div key={`${x.name}-${i}`} className={`cart-row ${qty > 0 ? 'picked' : ''}`}>
+                      <div className="cart-row-main">
+                        <strong>{x.name}</strong>
+                        <span className="cart-row-price">
+                          <svg className="xlm-icon" viewBox="0 0 24 24" role="img" aria-label="XLM"><circle cx="12" cy="12" r="9" /><path d="M4.8 15.2 15.2 4.8M8.8 19.2 19.2 8.8" /></svg>
+                          {fmt(x.price)} XLM
+                        </span>
+                        <small>{soldOut ? 'Sold out' : `${x.claimed} of ${x.quota} claimed`}</small>
+                      </div>
+                      <div className="cart-stepper">
+                        <button type="button" aria-label={`Remove one ${x.name}`} disabled={!joinable || qty <= 0}
+                          onClick={() => stepQty(i, -1, stockLeft)}>-</button>
+                        <input type="number" inputMode="numeric" min={0} max={stockLeft} disabled={!joinable || soldOut}
+                          aria-label={`Quantity for ${x.name}`} value={qty}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => setQty(i, Number(e.target.value) || 0, stockLeft)} />
+                        <button type="button" aria-label={`Add one ${x.name}`} disabled={!joinable || soldOut || qty >= stockLeft}
+                          onClick={() => stepQty(i, 1, stockLeft)}>+</button>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
-              <p className="variant-price" aria-live="polite">
-                <span>{v.name} price</span>
-                <strong><svg className="xlm-icon" viewBox="0 0 24 24" role="img" aria-label="XLM"><circle cx="12" cy="12" r="9" /><path d="M4.8 15.2 15.2 4.8M8.8 19.2 19.2 8.8" /></svg>{fmt(v.price)} XLM</strong>
-                <small>{v.claimed} of {v.quota} claimed</small>
-              </p>
-              <div className="join-qty-row">
-                <label>Quantity<input type="number" inputMode="numeric" min={1} max={10} disabled={!joinable} value={qty}
-                  onFocus={(e) => e.target.select()} onChange={(e) => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
-                <div className="join-summary" aria-label="Order total">
-                  <span>Product <strong>{fmt(productTotal)} XLM</strong></span>
-                  <span>Shipping, flat <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
-                  <span className="join-total">Total shown <strong>{fmt(grandTotal)} XLM</strong></span>
-                </div>
+              <div className="join-summary cart-summary" aria-label="Order total">
+                {cartItems.map((x) => (
+                  <span key={x.variantId}>{x.name} x {x.qty} <strong>{fmt(x.price * x.qty)} XLM</strong></span>
+                ))}
+                <span>Product, {cartUnits} {cartUnits === 1 ? 'item' : 'items'} <strong>{fmt(productTotal)} XLM</strong></span>
+                <span>Shipping, flat once <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
+                <span className="join-total">Total shown <strong>{fmt(grandTotal)} XLM</strong></span>
               </div>
-              {shippingTotal > 0 && <Note>Shipping is recorded with your order, but it is not locked in the Stellar contract yet. The amount you sign now is the product price, {fmt(productTotal)} XLM.</Note>}
+              {cartUnits === 0 && <Note>Add at least one item. Mix sizes and colors in one order, shipping stays one flat price.</Note>}
+              {shippingTotal > 0 && <Note>Shipping is one flat price for this whole order. It is recorded with your order, but it is not locked in the Stellar contract yet. The amount you sign now is the product total, {fmt(productTotal)} XLM.</Note>}
             </>) : <Note>No variant is available for this campaign yet.</Note>}
             {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}
-            {joinable && !wallet && <><WalletButton stay /><Note>Pick your variant and total first. Connect only when you are ready to sign.</Note></>}
-            {wallet && <LivePanel campaign={selected} campaignId={selected.id} variantId={variant} quantity={qty}
-              shippingPerUnit={shippingPerUnit} context="campaign" embedded />}
+            {joinable && !wallet && <><WalletButton stay /><Note>Pick your sizes, colors, and total first. Connect only when you are ready to sign.</Note></>}
+            {wallet && <LivePanel campaign={selected} campaignId={selected.id} cartItems={cartItems}
+              shippingFlat={shippingTotal} context="campaign" embedded />}
             <p className="official-link-note">
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
               {selected.officialLinkStatus === 'confirmed' && selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}

@@ -597,7 +597,8 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
   const image = c.images[0] || productFallback(c.title);
   const pct = c.softUnits ? Math.min(100, Math.round(((c.units + data.qty) / c.softUnits) * 100)) : 0;
   const link = `${window.location.href.split('#')[0]}#/campaign?id=${c.id}`;
-  const text = `I joined ${c.title} on Vavia. ${data.qty} x ${data.variantName}, ${fmt(data.total)} XLM locked. Preorder together, or get 100% back. ${link}`;
+  const itemsLabel = data.variantName.includes(' x ') ? data.variantName : `${data.qty} x ${data.variantName}`;
+  const text = `I joined ${c.title} on Vavia. ${itemsLabel}, ${fmt(data.total)} XLM locked. Preorder together, or get 100% back. ${link}`;
   const download = async () => {
     const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 630;
     const x = canvas.getContext('2d'); if (!x) return;
@@ -617,7 +618,7 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
     for (const w of words) { if ((line + ' ' + w).length > 22) { x.fillText(line, 510, y); y += 68; line = w; } else line = line ? `${line} ${w}` : w; }
     x.fillText(line, 510, y);
     x.font = '700 34px Arial'; x.fillStyle = '#ffd9c4';
-    x.fillText(`${data.qty} x ${data.variantName}  |  ${fmt(data.total)} XLM locked`, 510, y + 62);
+    x.fillText(`${itemsLabel}  |  ${fmt(data.total)} XLM locked`, 510, y + 62);
     x.font = '600 27px Arial'; x.fillText(`By ${creatorName(c)}`, 510, y + 108);
     x.fillStyle = 'rgba(255,244,234,.22)'; x.fillRect(510, 492, 610, 16);
     x.fillStyle = '#ffb020'; x.fillRect(510, 492, Math.max(24, 610 * pct / 100), 16);
@@ -636,7 +637,7 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
         <div>
           <p>Vavia preorder ticket</p>
           <h3>{c.title}</h3>
-          <span>{data.qty} x {data.variantName} by {creatorName(c)}</span>
+          <span>{itemsLabel} by {creatorName(c)}</span>
           <div className="ticket-progress"><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
           <small>{pct}% of minimum. Miss it and buyers get 100% back.</small>
         </div>
@@ -659,9 +660,11 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
   );
 }
 
-export function LivePanel({ campaignId, variantId, quantity, campaign, shippingPerUnit = 0, context = 'campaign', embedded = false }: {
+export type CartLine = { variantId: number; name: string; price: number; qty: number };
+export function LivePanel({ campaignId, variantId, quantity, campaign, cartItems, shippingFlat = 0, context = 'campaign', embedded = false }: {
   campaignId?: number; variantId?: number; quantity?: number; campaign?: Campaign;
-  shippingPerUnit?: number; context?: 'campaign' | 'buyer' | 'seller'; embedded?: boolean;
+  cartItems?: CartLine[]; shippingFlat?: number;
+  context?: 'campaign' | 'buyer' | 'seller'; embedded?: boolean;
 } = {}) {
   const { say, backendToken, loadOrders, refresh, roles, orders, profile } = useStore();
   const wallet = useWallet();
@@ -681,20 +684,38 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); setReceiptOpen(false); setTicketOpen(false); setPopupStep('summary'); } }, [campaignId]);
   useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); setLockError(''); } }, [variantId]);
   useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); setLockError(''); } }, [quantity]);
-  useEffect(() => { setConfirmed(false); }, [shippingPerUnit]);
+  const cartKey = JSON.stringify(cartItems || []);
+  useEffect(() => { setConfirmed(false); setLockError(''); }, [cartKey, shippingFlat]);
   useEffect(() => {
     if (!receiptOpen && !ticketOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { setReceiptOpen(false); setTicketOpen(false); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [receiptOpen, ticketOpen, busy]);
-  const valid = Number.isInteger(id) && id >= 1 && Number.isInteger(variant)
-    && variant >= 0 && variant <= 7 && Number.isInteger(qty) && qty >= 1 && qty <= 100;
+  const cartMode = cartItems !== undefined;
+  const cart = (cartItems || []).filter((x) => x.qty > 0);
+  const cartUnits = cart.reduce((sum, x) => sum + x.qty, 0);
+  const valid = Number.isInteger(id) && id >= 1 && (cartMode
+    ? cart.length >= 1 && cart.length <= 8
+      && cart.every((x) => Number.isInteger(x.variantId) && x.variantId >= 0 && x.variantId <= 7
+        && Number.isInteger(x.qty) && x.qty >= 1)
+      && new Set(cart.map((x) => x.variantId)).size === cart.length
+    : Number.isInteger(variant) && variant >= 0 && variant <= 7
+      && Number.isInteger(qty) && qty >= 1 && qty <= 100);
   const variants = (review?.variants as Array<Record<string, unknown>> | undefined) ?? [];
-  const price = variants[variant] ? Number(variants[variant].price) / 10_000_000 : campaign?.variants[variant]?.price || 0;
-  const shippingTotal = shippingPerUnit * qty;
-  const productTotal = price * qty;
+  const priceOf = (variantId: number) => variants[variantId]
+    ? Number(variants[variantId].price) / 10_000_000
+    : campaign?.variants[variantId]?.price || 0;
+  const price = priceOf(variant);
+  // Flat shipping is once per order, never per item or per variant.
+  const shippingTotal = cartUnits > 0 || !cartMode ? shippingFlat : 0;
+  const productTotal = cartMode
+    ? cart.reduce((sum, x) => sum + priceOf(x.variantId) * x.qty, 0)
+    : price * qty;
   const grandTotal = productTotal + shippingTotal;
+  const cartLabel = cartMode
+    ? cart.map((x) => `${x.name} x ${x.qty}`).join(', ')
+    : `${campaign?.variants[variant]?.name || `Variant ${variant + 1}`} x ${qty}`;
 
   const statusText = (value: unknown) => {
     // Soroban unit enums can arrive as a number, a numeric string, or a
@@ -778,7 +799,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   };
   const reviewLive = async () => {
     if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; fail(m); return; }
-    if (!valid) { const m='Pick a campaign, variant, and quantity first.'; fail(m); return; }
+    if (!valid) { const m='Add at least one item first, then check the campaign.'; fail(m); return; }
     setLockError(''); setBusy('review'); setConfirmed(false); setPopupStep('summary');
     try {
       const { readCampaign } = await import('../lib/stellar');
@@ -790,13 +811,16 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   };
   const run = async (action: LiveAction) => {
     if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; fail(m); return; }
-    if (!valid) { const m='Pick a variant and quantity first.'; fail(m); return; }
+    if (!valid) { const m='Add at least one item first.'; fail(m); return; }
     if (!review) { const m='Lock is not ready yet. Tap Check campaign first, read the summary, then tick the confirmation.'; fail(m); return; }
     if (!confirmed) { const m='Tick the Terms box first, then continue.'; fail(m); return; }
     setLockError(''); setBusy(action);
     try {
       const { invokeLive } = await import('../lib/stellar');
-      const r = await invokeLive(action, wallet.address, id, variant, qty);
+      const r = await invokeLive(
+        action === 'contribute' && cartMode ? 'contribute_cart' : action,
+        wallet.address, id, variant, qty,
+        cart.map((x) => ({ variantId: x.variantId, qty: x.qty })));
       setLastTx(r.hash); setReceiptOpen(false);
       if (action === 'contribute') {
         const locked = typeof r.result === 'number' || typeof r.result === 'bigint'
@@ -805,23 +829,28 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
         if (backendToken && locked > 0) {
           try {
             const order = await apiPost('/orders', backendToken, {
-              campaign_id: id, variant_id: variant, qty,
+              campaign_id: id,
+              variant_id: cartMode ? cart[0].variantId : variant,
+              qty: cartMode ? cartUnits : qty,
+              items: cartMode
+                ? cart.map((x) => ({ variant_id: x.variantId, name: x.name, qty: x.qty, price: priceOf(x.variantId) }))
+                : [{ variant_id: variant, name: campaign?.variants[variant]?.name || `Variant ${variant + 1}`, qty, price }],
               amount_stroops: locked + shippingStroops,
               shipping_zone: shippingTotal ? 'Flat' : undefined,
               shipping_stroops: shippingStroops,
             });
             await loadOrders(); await refresh();
-            if (campaign) { setTicketOpen(true); setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: String(order.receipt || 'recorded'), tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) }); }
+            if (campaign) { setTicketOpen(true); setTicket({ campaign, variantName: cartLabel, qty: cartMode ? cartUnits : qty, total: grandTotal, receipt: String(order.receipt || 'recorded'), tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) }); }
             say(`Order recorded. Receipt ${order.receipt}. Total shown ${fmt(grandTotal)} XLM.`);
           } catch {
             const warning = `Your preorder is locked on Stellar, but the order record did not save. Do not lock again. Keep this transaction hash and contact support: ${r.hash}`;
             setOrderWarning(warning);
-            if (campaign) { setTicketOpen(true); setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) }); }
+            if (campaign) { setTicketOpen(true); setTicket({ campaign, variantName: cartLabel, qty: cartMode ? cartUnits : qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) }); }
             say(warning, 'error');
           }
           return;
         }
-        if (campaign) { setTicketOpen(true); setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) }); }
+        if (campaign) { setTicketOpen(true); setTicket({ campaign, variantName: cartLabel, qty: cartMode ? cartUnits : qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) }); }
         say('Preorder confirmed on testnet. Your ticket is ready below.', 'success');
         return;
       }
@@ -887,17 +916,22 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
               </div>
               {popupStep === 'summary' ? (<>
                 <div className="receipt-lines">
-                  {line('Item', `${campaign?.variants[variant]?.name || `Variant ${variant + 1}`} x ${qty}`)}
-                  {line('Price per item', price ? `${fmt(price)} XLM each` : 'unknown')}
-                  {line('Product subtotal', price ? `${fmt(price)} x ${qty} = ${fmt(productTotal)} XLM` : 'unknown')}
-                  {line('Shipping, flat', shippingTotal ? `${fmt(shippingTotal)} XLM` : 'Free')}
+                  {cartMode ? cart.map((x) => line(
+                    `${x.name} x ${x.qty}`,
+                    `${fmt(priceOf(x.variantId))} XLM each = ${fmt(priceOf(x.variantId) * x.qty)} XLM`,
+                  )) : (<>
+                    {line('Item', `${campaign?.variants[variant]?.name || `Variant ${variant + 1}`} x ${qty}`)}
+                    {line('Price per item', price ? `${fmt(price)} XLM each` : 'unknown')}
+                  </>)}
+                  {line('Product subtotal', productTotal ? `${fmt(productTotal)} XLM` : 'unknown')}
+                  {line('Shipping, flat once', shippingTotal ? `${fmt(shippingTotal)} XLM` : 'Free')}
                   {line('Minimum', `${String(review.min_units)} units`)}
                   {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleDateString() : 'not set')}
                 </div>
                 <div className="receipt-total">
                   <span>Total shown</span>
-                  <strong>{price ? `${fmt(grandTotal)} XLM` : 'unknown'}</strong>
-                  <small>You sign now: {price ? `${fmt(productTotal)} XLM` : 'unknown'}{shippingTotal ? '. Shipping is recorded, not locked in the contract yet.' : ''}</small>
+                  <strong>{productTotal ? `${fmt(grandTotal)} XLM` : 'unknown'}</strong>
+                  <small>You sign now: {productTotal ? `${fmt(productTotal)} XLM` : 'unknown'}{shippingTotal ? '. Shipping is recorded, not locked in the contract yet.' : ''}</small>
                 </div>
                 {lockError && <div className="lock-error" role="alert"><strong>Could not continue</strong><span>{lockError}</span></div>}
                 {visibleActions.length > 0 ? (<>
@@ -936,7 +970,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
                 </div>
                 <div className="receipt-total receipt-total-compact">
                   <span>You sign now</span>
-                  <strong>{price ? `${fmt(productTotal)} XLM` : 'unknown'}</strong>
+                  <strong>{productTotal ? `${fmt(productTotal)} XLM` : 'unknown'}</strong>
                   <small>Approve in Varial only if this looks right.</small>
                 </div>
                 {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}

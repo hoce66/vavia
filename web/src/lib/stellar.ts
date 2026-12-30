@@ -4,7 +4,7 @@ import {
   nativeToScVal, scValToNative, rpc, xdr,
 } from '@stellar/stellar-sdk';
 
-export const CONTRACT_ID = 'CBOCI2GLXU7HOAK4JBYYBSKCGDQBQEG4Z7L4NZM2HUMUVFG3QK756C2A';
+export const CONTRACT_ID = 'CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T';
 export const RPC_URL = 'https://soroban-testnet.stellar.org';
 export const PASSPHRASE = Networks.TESTNET;
 const server = new rpc.Server(RPC_URL);
@@ -31,17 +31,24 @@ async function assertTestnet() {
   }
 }
 
+export type CartItem = { variantId: number; qty: number };
 export type LiveAction =
-  | 'contribute' | 'claim_refund' | 'release_production' | 'confirm_received'
+  | 'contribute' | 'contribute_cart' | 'claim_refund' | 'release_production' | 'confirm_received'
   | 'cancel_contribution' | 'cancel_campaign' | 'dispute'
   | 'release_final' | 'finalize_failed';
 
-function argsFor(action: LiveAction, address: string, campaignId: number, variantId: number, qty: number) {
+function argsFor(action: LiveAction, address: string, campaignId: number, variantId: number, qty: number, cart: CartItem[] = []) {
   const who = new Address(address).toScVal();
   const id = nativeToScVal(BigInt(campaignId), { type: 'u64' });
   switch (action) {
     case 'contribute':
       return [who, id, nativeToScVal(variantId, { type: 'u32' }), nativeToScVal(qty, { type: 'u32' })];
+    case 'contribute_cart':
+      // Vec<(u32, u32)>: every size and color in one signed transfer.
+      return [who, id, xdr.ScVal.scvVec(cart.map((item) => xdr.ScVal.scvVec([
+        nativeToScVal(item.variantId, { type: 'u32' }),
+        nativeToScVal(item.qty, { type: 'u32' }),
+      ])))];
     case 'release_final':
     case 'finalize_failed':
       return [id];
@@ -51,13 +58,13 @@ function argsFor(action: LiveAction, address: string, campaignId: number, varian
 }
 
 export async function invokeLive(
-  action: LiveAction, address: string, campaignId: number, variantId = 0, qty = 1,
+  action: LiveAction, address: string, campaignId: number, variantId = 0, qty = 1, cart: CartItem[] = [],
 ): Promise<{ hash: string; result: unknown }> {
   await assertTestnet();
   const account = await server.getAccount(address);
   const contract = new Contract(CONTRACT_ID);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(contract.call(action, ...argsFor(action, address, campaignId, variantId, qty)))
+    .addOperation(contract.call(action, ...argsFor(action, address, campaignId, variantId, qty, cart)))
     .setTimeout(120)
     .build();
   const prepared = await server.prepareTransaction(tx); // simulation gate: rejects before signing

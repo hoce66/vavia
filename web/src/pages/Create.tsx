@@ -29,10 +29,15 @@ export default function Create() {
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [f, setF] = useState({
-    title: '', description: '', price: '',
-    softUnits: '', hardUnits: '', variant: '', deadline: '',
+    title: '', description: '',
+    softUnits: '', hardUnits: '', deadline: '',
     shippingOn: false, shipFlat: '',
   });
+  // Free variants: any color, size, or edition name, each with its
+  // own price and stock. Buyers can mix them in one cart order.
+  const [variants, setVariants] = useState([{ name: '', price: '', quota: '' }]);
+  const setVariant = (i: number, k: 'name' | 'price' | 'quota', v: string) =>
+    setVariants((prev) => prev.map((row, x) => (x === i ? { ...row, [k]: v } : row)));
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const tomorrow = new Date(); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
   const num = (v: string) => Number(v) || 0;
@@ -43,15 +48,25 @@ export default function Create() {
       value={f[k] as string}
       placeholder={placeholder} onChange={(e) => set(k, e.target.value)} /></label>
   );
-  const price = num(f.price);
+  const cleanVariants = variants.map((row) => ({
+    name: row.name.trim(), price: num(row.price), quota: num(row.quota),
+  }));
+  const variantNames = cleanVariants.map((row) => row.name.toLowerCase());
+  const variantsValid = cleanVariants.length >= 1 && cleanVariants.length <= 8
+    && cleanVariants.every((row) => row.name && row.name.length <= 80
+      && Number.isFinite(row.price) && row.price > 0 && row.price <= 1_000_000
+      && Number.isInteger(row.quota) && row.quota >= 1 && row.quota <= 1_000_000)
+    && new Set(variantNames).size === variantNames.length;
+  const minPrice = cleanVariants.length ? Math.min(...cleanVariants.map((r) => r.price || 0)) : 0;
+  const maxPrice = cleanVariants.length ? Math.max(...cleanVariants.map((r) => r.price || 0)) : 0;
+  const stockTotal = cleanVariants.reduce((sum, r) => sum + (r.quota || 0), 0);
   const softUnits = num(f.softUnits);
   const hardUnits = num(f.hardUnits);
   const shipFlat = num(f.shipFlat);
   const deadlineTime = f.deadline ? new Date(`${f.deadline}T23:59:59`).getTime() : 0;
   const connected = backendStatus === 'ready' && Boolean(backendToken && wallet);
   const valid = [
-    Boolean(f.title.trim() && f.title.trim().length <= 200 && f.variant.trim() && f.variant.trim().length <= 80
-      && Number.isFinite(price) && price > 0 && price <= 1_000_000),
+    Boolean(f.title.trim() && f.title.trim().length <= 200 && variantsValid),
     Boolean(Number.isInteger(softUnits) && softUnits >= 1 && softUnits <= 1_000_000
       && Number.isInteger(hardUnits) && hardUnits >= softUnits && hardUnits <= 1_000_000
       && deadlineTime >= tomorrow.getTime()),
@@ -59,7 +74,11 @@ export default function Create() {
     connected && (!turnstileConfigured || Boolean(turnstileToken)),
   ][step];
   const missing = [
-    [!f.title.trim() && 'product name', !f.variant.trim() && 'variant', !(price > 0) && 'price above 0 XLM'],
+    [!f.title.trim() && 'product name',
+      cleanVariants.some((r) => !r.name) && 'a name for every variant, like Midnight Navy, size M',
+      cleanVariants.some((r) => !(r.price > 0)) && 'price above 0 XLM for every variant',
+      cleanVariants.some((r) => !(r.quota >= 1)) && 'stock for every variant',
+      new Set(variantNames).size !== variantNames.length && 'different names, two variants cannot share one name'],
     [!(softUnits >= 1) && 'minimum units', !(hardUnits >= Math.max(1, softUnits)) && 'maximum at or above the minimum',
       !(deadlineTime >= tomorrow.getTime()) && 'a deadline from tomorrow on'],
     [f.shippingOn && f.shipFlat === '' && 'flat shipping amount, or turn shipping off'],
@@ -89,17 +108,14 @@ export default function Create() {
       await apiPost('/me/encryption-key', backendToken, { public_key: sellerKey.publicKey, fingerprint: sellerKey.fingerprint });
       const saved = await apiPost('/campaigns', backendToken, {
         title: f.title.trim(), description: f.description.trim(),
-        soft_units: softUnits, soft_funds_stroops: Math.round(softUnits * price * 10_000_000),
-        hard_units: hardUnits, hard_funds_stroops: Math.round(hardUnits * price * 10_000_000),
+        soft_units: softUnits, soft_funds_stroops: Math.round(softUnits * minPrice * 10_000_000),
+        hard_units: hardUnits, hard_funds_stroops: Math.round(hardUnits * maxPrice * 10_000_000),
         deadline: Math.floor(new Date(`${f.deadline}T23:59:59`).getTime() / 1000),
         phase: 'open',
         image_urls: photos,
-        variants: [{
-          name: f.variant.trim(), price, quota: hardUnits, claimed: 0,
-          shipping_enabled: f.shippingOn,
-          shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
-          shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
-        }],
+        variants: cleanVariants.map((row) => ({
+          name: row.name, price: row.price, quota: row.quota, claimed: 0,
+        })),
         shipping_enabled: f.shippingOn,
         shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
         shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
@@ -132,9 +148,38 @@ export default function Create() {
           <h3>What are you making?</h3>
           <div className="form-grid">
             {field('Product name', 'title', 'text', 'Your product name')}
-            {field('Variant', 'variant', 'text', 'Size M, paperback, vinyl...')}
             <label className="wide">Description<textarea value={f.description} placeholder="What buyers get, in plain words." onChange={(e) => set('description', e.target.value)} /></label>
-            {field('Price (XLM)', 'price', 'number', 'XLM amount')}
+          </div>
+          <div className="variant-editor">
+            <div className="variant-editor-head">
+              <strong>Variants</strong>
+              <span>Any color, size, or edition. Buyers can mix them in one order.</span>
+            </div>
+            {variants.map((row, i) => (
+              <div className="variant-row" key={i}>
+                <label>Variant name<input type="text" maxLength={80} value={row.name}
+                  placeholder="Midnight Navy, size M" aria-label={`Variant ${i + 1} name`}
+                  onChange={(e) => setVariant(i, 'name', e.target.value)} /></label>
+                <label>Price (XLM)<input type="number" min={0} step="any" inputMode="decimal" value={row.price}
+                  placeholder="42" aria-label={`Variant ${i + 1} price`}
+                  onChange={(e) => setVariant(i, 'price', e.target.value)} /></label>
+                <label>Stock<input type="number" min={1} step={1} inputMode="numeric" value={row.quota}
+                  placeholder="40" aria-label={`Variant ${i + 1} stock`}
+                  onChange={(e) => setVariant(i, 'quota', e.target.value)} /></label>
+                {variants.length > 1 && (
+                  <button type="button" className="btn btn-small variant-remove"
+                    aria-label={`Remove variant ${row.name || i + 1}`}
+                    onClick={() => setVariants((prev) => prev.filter((_, x) => x !== i))}>Remove</button>
+                )}
+              </div>
+            ))}
+            {variants.length < 8 && (
+              <button type="button" className="btn variant-add"
+                onClick={() => setVariants((prev) => [...prev, { name: '', price: '', quota: '' }])}>
+                Add another variant
+              </button>
+            )}
+            <p className="muted small">{variants.length} of 8 variants, {stockTotal} units of stock in total.</p>
           </div>
           <div className="photo-upload">
             {photos.length < 3 ? (
@@ -183,9 +228,10 @@ export default function Create() {
         {step === 3 && (<>
           <h3>Review</h3>
           <div className="review-list">
-            <div className="row"><span>Product</span><strong>{f.title || 'Not set'}, {f.variant || 'no variant'}</strong></div>
+            <div className="row"><span>Product</span><strong>{f.title || 'Not set'}</strong></div>
+            <div className="row"><span>Variants</span><strong>{cleanVariants.map((r) => `${r.name || 'unnamed'} ${r.price || 0} XLM, stock ${r.quota || 0}`).join(' / ')}</strong></div>
             <div className="row"><span>Photos</span><strong>{photos.length} of 3</strong></div>
-            <div className="row"><span>Price</span><strong>{f.price || '0'} XLM{f.shippingOn ? ` + ${f.shipFlat || 0} XLM flat shipping` : ', shipping off'}</strong></div>
+            <div className="row"><span>Shipping</span><strong>{f.shippingOn ? `${f.shipFlat || 0} XLM flat once per order` : 'Off'}</strong></div>
             <div className="row"><span>Target</span><strong>{f.softUnits || 0} to {f.hardUnits || 0} units</strong></div>
             <div className="row"><span>Deadline</span><strong>{f.deadline || 'Not set'}</strong></div>
             <div className="row"><span>Fee</span><strong>2% on success, paid by seller</strong></div>

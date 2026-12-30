@@ -21,7 +21,9 @@ social channels. A campaign page on Vavia is not an endorsement.
    paid by the seller side. Production funds release first; the
    remainder releases after buyer confirmation or review expiry.
 4. The seller sets one flat shipping price or switches shipping off
-   for digital goods. The buyer sees shipping in the total before
+   for digital goods. One cart order can mix variants, and flat
+   shipping is charged once for that order. The buyer sees shipping
+   in the total before
    signing. Tracking is a fulfillment status; the seller enters any
    carrier and tracking number, shown privately to that buyer. The
    current contract still needs explicit shipping support before

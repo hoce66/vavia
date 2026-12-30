@@ -755,3 +755,70 @@ fn dispute_pool_splits_by_amount_paid_not_units() {
     assert!(cheap + expensive <= pool);
     assert!(cheap < pool / 2);
 }
+
+#[test]
+fn cart_locks_many_variants_in_one_transfer_or_none() {
+    let f = setup();
+    let id = f.client.create_campaign(
+        &f.seller,
+        &f.arbiter,
+        &Some(f.supplier.clone()),
+        &vec![
+            &f.env,
+            variant(&f.env, 400_000, 30),
+            variant(&f.env, 420_000, 2),
+            variant(&f.env, 440_000, 40),
+        ],
+        &3,
+        &1_200_000,
+        &100,
+        &0,
+        &2_000,
+        &6_000,
+        &86_400,
+        &604_800,
+        &hash(&f.env, 7),
+    );
+    // S x1 + M x2 + L x1 in one call, one transfer of the sum.
+    let amount = f.client.contribute_cart(
+        &f.buyers[0],
+        &id,
+        &vec![&f.env, (0, 1), (1, 2), (2, 1)],
+    );
+    assert_eq!(amount, 400_000 + 840_000 + 440_000);
+    assert_eq!(f.token.balance(&f.client.address), amount);
+    let c = f.client.get_campaign(&id);
+    assert_eq!(c.total_units, 4);
+    assert_eq!(c.buyer_count, 1);
+    assert_eq!(c.variants.get(1).unwrap().sold_units, 2);
+    let contribution = f.client.get_contribution(&id, &f.buyers[0]);
+    assert_eq!(contribution.qty, 4);
+    assert_eq!(contribution.variant_qtys.get(0).unwrap(), 1);
+    assert_eq!(contribution.variant_qtys.get(1).unwrap(), 2);
+    assert_eq!(contribution.variant_qtys.get(2).unwrap(), 1);
+    // Duplicate variant, empty cart, zero qty, and a cart touching a
+    // sold-out variant all reject without moving money or stock.
+    let before = f.token.balance(&f.buyers[1]);
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env, (0, 1), (0, 1)])
+        .is_err());
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env])
+        .is_err());
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env, (0, 0)])
+        .is_err());
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env, (0, 1), (1, 1)])
+        .is_err());
+    assert_eq!(f.token.balance(&f.buyers[1]), before);
+    assert_eq!(f.client.get_campaign(&id).total_units, 4);
+    assert_eq!(
+        f.client.get_campaign(&id).variants.get(0).unwrap().sold_units,
+        1
+    );
+}

@@ -560,6 +560,32 @@ def op_contribute(signer, campaign_id, qty, cid=None, variant_id=0):
                 "qty": qty, "amount_stroops": amount})
     return out
 
+def op_contribute_cart(signer, campaign_id, items, cid=None):
+    """items: [(variant_id, qty), ...] locked in one transfer."""
+    campaign_id = validate_id(campaign_id)
+    if not items or len(items) > 8:
+        raise PreorderError("cart needs 1 to 8 variant lines")
+    seen = set()
+    vals = []
+    for variant_id, qty in items:
+        variant_id = validate_int(variant_id, "variant_id", 0, 7)
+        qty = validate_int(qty, "qty", 1, MAX_UNITS)
+        if variant_id in seen:
+            raise PreorderError("duplicate variant in cart")
+        seen.add(variant_id)
+        vals.append(scval.to_vec([scval.to_uint32(variant_id),
+                                  scval.to_uint32(qty)]))
+    tx, amount = invoke(signer, "contribute_cart", [
+        scval.to_address(signer.public_key),
+        scval.to_uint64(campaign_id),
+        scval.to_vec(vals)], cid)
+    out = base("contribute-cart", cid)
+    out.update({"tx": tx, "campaign_id": campaign_id,
+                "buyer": signer.public_key,
+                "items": [{"variant_id": v, "qty": q} for v, q in items],
+                "amount_stroops": amount})
+    return out
+
 def op_signed_simple(signer, action, campaign_id, cid=None):
     campaign_id = validate_id(campaign_id)
     fn = {"refund": "claim_refund",

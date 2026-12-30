@@ -7,7 +7,7 @@ percent of successful campaigns, paid by the seller. Not a marketplace,
 not a token presale.
 
 Testnet proof contract:
-`CBOCI2GLXU7HOAK4JBYYBSKCGDQBQEG4Z7L4NZM2HUMUVFG3QK756C2A`
+`CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T`
 
 ## Layout
 

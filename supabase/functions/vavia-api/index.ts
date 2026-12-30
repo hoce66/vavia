@@ -1145,7 +1145,7 @@ async function handleOfficialLinkReview(
 // never from client-supplied totals.
 
 const DEFAULT_CONTRACT_ID =
-  "CBOCI2GLXU7HOAK4JBYYBSKCGDQBQEG4Z7L4NZM2HUMUVFG3QK756C2A";
+  "CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T";
 // Testnet referee for campaigns created from the simple website form. A
 // production deployment overrides this with VAVIA_DEFAULT_ARBITER.
 const DEFAULT_ARBITER_ADDRESS =
@@ -1518,16 +1518,37 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   if (existing && existing.seller_id !== session.userId) {
     return fail(req, 403, "Campaign belongs to another seller.");
   }
-  const variants = Array.isArray(body.variants) ? body.variants.slice(0, 8) : [];
-  const firstVariant = (variants[0] ?? {}) as Json;
+  const rawVariants = Array.isArray(body.variants) ? body.variants : [];
+  if (rawVariants.length < 1 || rawVariants.length > 8) {
+    return fail(req, 400, "Add between 1 and 8 variants.");
+  }
+  const variants: Json[] = [];
+  const variantNames = new Set<string>();
+  for (const raw of rawVariants) {
+    const row = (raw ?? {}) as Json;
+    const name = asText(row.name, 80);
+    const price = Number(row.price);
+    const quota = asInt(row.quota, 1, 1_000_000);
+    if (!name || !Number.isFinite(price) || price <= 0 ||
+      price > 1_000_000 || !quota) {
+      return fail(
+        req,
+        400,
+        "Every variant needs a name, a price above 0 XLM, and whole-unit stock.",
+      );
+    }
+    if (variantNames.has(name.toLowerCase())) {
+      return fail(req, 400, "Two variants cannot share one name.");
+    }
+    variantNames.add(name.toLowerCase());
+    variants.push({ name, price, quota, claimed: 0 });
+  }
+  const firstVariant = variants[0];
   const suppliedShippingZones = Array.isArray(body.shipping_zones)
     ? body.shipping_zones
-    : Array.isArray(firstVariant.shipping_zones)
-    ? firstVariant.shipping_zones
     : [];
   const shippingFlat = Number(
-    body.shipping_flat ?? firstVariant.shipping_flat ??
-      suppliedShippingZones[0]?.price ?? 0,
+    body.shipping_flat ?? suppliedShippingZones[0]?.price ?? 0,
   );
   if (!Number.isFinite(shippingFlat) || shippingFlat < 0 ||
     shippingFlat > 1_000_000) {
@@ -1538,8 +1559,6 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     : [];
   const shippingEnabled = typeof body.shipping_enabled === "boolean"
     ? body.shipping_enabled
-    : typeof firstVariant.shipping_enabled === "boolean"
-    ? firstVariant.shipping_enabled
     : shippingZones.length > 0;
   const productKind = body.product_kind === "digital" ? "digital" : "physical";
   const deadlineSeconds = asInt(body.deadline, 0, 4_102_444_800);
@@ -1694,6 +1713,7 @@ async function handleMyOrders(req: Request): Promise<Response> {
       buyer: session.wallet,
       variant_id: order.variant_id,
       qty: order.qty,
+      items: Array.isArray(order.items_json) ? order.items_json : [],
       amount_stroops: Number(order.amount_stroops),
       shipping_zone: order.shipping_zone,
       shipping_stroops: Number(order.shipping_stroops || 0),
@@ -1734,6 +1754,7 @@ async function handleSellerOrders(req: Request): Promise<Response> {
       buyer: addressOf.get(order.buyer_id) ?? "",
       variant_id: order.variant_id,
       qty: order.qty,
+      items: Array.isArray(order.items_json) ? order.items_json : [],
       amount_stroops: Number(order.amount_stroops),
       shipping_zone: order.shipping_zone,
       shipping_stroops: Number(order.shipping_stroops || 0),
@@ -1765,35 +1786,62 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   }
   const body = await readJson(req);
   const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
-  const variantId = asInt(body.variant_id, 0, 7);
-  const qty = asInt(body.qty, 1, 100_000);
   const amount = asInt(body.amount_stroops, 1, 9_007_199_254_740_991);
-  if (campaignId === null || variantId === null || qty === null ||
-    amount === null) {
-    return fail(req, 400, "Order needs campaign, variant, quantity, and amount.");
+  if (campaignId === null || amount === null) {
+    return fail(req, 400, "Order needs campaign and amount.");
   }
   const campaign = await fetchCampaign(campaignId);
   if (!campaign) return fail(req, 404, "Campaign not found.");
   const variants = Array.isArray(campaign.variants_json)
     ? campaign.variants_json
     : [];
-  if (variants.length && variantId >= variants.length) {
-    return fail(req, 400, "Variant does not exist on this campaign.");
+  // Cart lines: many variants, one order, flat shipping once. A
+  // legacy single variant_id/qty body still works as a one-line cart.
+  const rawItems = Array.isArray(body.items) && body.items.length
+    ? body.items
+    : [{ variant_id: body.variant_id, qty: body.qty }];
+  if (rawItems.length > 8) {
+    return fail(req, 400, "A cart holds at most 8 variants.");
+  }
+  const items: Json[] = [];
+  const seen = new Set<number>();
+  let totalQty = 0;
+  for (const raw of rawItems) {
+    const row = (raw ?? {}) as Json;
+    const variantId = asInt(row.variant_id, 0, 7);
+    const qty = asInt(row.qty, 1, 100_000);
+    if (variantId === null || qty === null) {
+      return fail(req, 400, "Every cart line needs a variant and quantity.");
+    }
+    if (variants.length && variantId >= variants.length) {
+      return fail(req, 400, "Variant does not exist on this campaign.");
+    }
+    if (seen.has(variantId)) {
+      return fail(req, 400, "Combine duplicate variants into one cart line.");
+    }
+    seen.add(variantId);
+    totalQty += qty;
+    items.push({
+      variant_id: variantId,
+      name: asText(row.name, 80) ??
+        String((variants[variantId] as Json | undefined)?.name ?? ""),
+      qty,
+      price: Number(row.price ?? (variants[variantId] as Json | undefined)?.price ?? 0),
+    });
   }
   const receipt = `VV-${randomToken(4).replace(/[^A-Za-z0-9]/g, "X").toUpperCase().slice(0, 8)}`;
-  const { data, error } = await db.from("orders").upsert({
+  const { data, error } = await db.from("orders").insert({
     campaign_id: campaignId,
     buyer_id: session.userId,
-    variant_id: variantId,
-    qty,
+    variant_id: Number(items[0].variant_id),
+    qty: totalQty,
+    items_json: items,
     amount_stroops: amount,
     shipping_zone: asText(body.shipping_zone, 100),
     shipping_stroops: asInt(body.shipping_stroops, 0, 9_007_199_254_740_991) ?? 0,
     receipt_code: receipt,
     status: "joined",
-  }, { onConflict: "campaign_id,buyer_id,variant_id" })
-    .select("id, receipt_code")
-    .single();
+  }).select("id, receipt_code").single();
   if (error || !data) return fail(req, 503, "Order could not be saved.");
   await grantRole(session.userId, "buyer", campaignId);
   await notify(
@@ -1809,6 +1857,7 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   return json(req, 201, {
     order_id: data.id,
     receipt: data.receipt_code,
+    items,
     on_chain_verified: false,
   });
 }
@@ -2229,6 +2278,7 @@ async function handleArbiterEvidence(req: Request): Promise<Response> {
       buyer: addressOf.get(order.buyer_id) ?? "",
       variant_id: order.variant_id,
       qty: order.qty,
+      items: Array.isArray(order.items_json) ? order.items_json : [],
       amount_stroops: Number(order.amount_stroops),
       receipt: order.receipt_code,
     })),

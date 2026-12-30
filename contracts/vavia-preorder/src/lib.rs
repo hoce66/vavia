@@ -444,41 +444,78 @@ impl VaviaPreorder {
         qty: u32,
     ) -> Result<i128, Error> {
         buyer.require_auth();
-        let mut campaign = Self::load(&env, id)?;
+        Self::contribute_items(&env, &buyer, id, &vec![&env, (variant_id, qty)])
+    }
+
+    // One buyer, many variants, one transfer. A cart either locks in
+    // full or not at all, so a buyer never pays shipping twice or
+    // ends up with half an order when one size sells out.
+    pub fn contribute_cart(
+        env: Env,
+        buyer: Address,
+        id: u64,
+        items: Vec<(u32, u32)>,
+    ) -> Result<i128, Error> {
+        buyer.require_auth();
+        Self::contribute_items(&env, &buyer, id, &items)
+    }
+
+    fn contribute_items(
+        env: &Env,
+        buyer: &Address,
+        id: u64,
+        items: &Vec<(u32, u32)>,
+    ) -> Result<i128, Error> {
+        let mut campaign = Self::load(env, id)?;
         if campaign.status != Status::Open {
             return Err(Error::WrongStatus);
         }
         if env.ledger().timestamp() > campaign.deadline {
             return Err(Error::TooLate);
         }
-        if qty == 0 {
-            return Err(Error::InvalidUnits);
+        if items.is_empty() || items.len() > MAX_VARIANTS {
+            return Err(Error::InvalidVariant);
         }
-        if buyer == campaign.seller
-            || buyer == campaign.arbiter
-            || buyer == campaign.fee_recipient
-            || campaign.supplier.as_ref() == Some(&buyer)
+        if *buyer == campaign.seller
+            || *buyer == campaign.arbiter
+            || *buyer == campaign.fee_recipient
+            || campaign.supplier.as_ref() == Some(buyer)
         {
             return Err(Error::PartyCannotBuy);
         }
-        let mut variant = campaign
-            .variants
-            .get(variant_id)
-            .ok_or(Error::InvalidVariant)?;
-        if variant.sold_units.checked_add(qty).ok_or(Error::Overflow)? > variant.max_units {
-            return Err(Error::VariantCapReached);
+        // Validate the whole cart before touching state: duplicate
+        // variants, zero quantities, and every cap.
+        let mut cart_qty: u32 = 0;
+        let mut amount: i128 = 0;
+        for i in 0..items.len() {
+            let (variant_id, qty) = items.get(i).unwrap();
+            if qty == 0 {
+                return Err(Error::InvalidUnits);
+            }
+            for j in (i + 1)..items.len() {
+                if items.get(j).unwrap().0 == variant_id {
+                    return Err(Error::InvalidVariant);
+                }
+            }
+            let variant = campaign
+                .variants
+                .get(variant_id)
+                .ok_or(Error::InvalidVariant)?;
+            if variant.sold_units.checked_add(qty).ok_or(Error::Overflow)? > variant.max_units {
+                return Err(Error::VariantCapReached);
+            }
+            cart_qty = cart_qty.checked_add(qty).ok_or(Error::Overflow)?;
+            amount = amount
+                .checked_add(variant.price.checked_mul(qty as i128).ok_or(Error::Overflow)?)
+                .ok_or(Error::Overflow)?;
         }
         let new_total = campaign
             .total_units
-            .checked_add(qty)
+            .checked_add(cart_qty)
             .ok_or(Error::Overflow)?;
         if new_total > campaign.max_units {
             return Err(Error::ExceedsMax);
         }
-        let amount = variant
-            .price
-            .checked_mul(qty as i128)
-            .ok_or(Error::Overflow)?;
         let new_raised = campaign
             .total_raised
             .checked_add(amount)
@@ -496,7 +533,7 @@ impl VaviaPreorder {
                 buyer: buyer.clone(),
                 qty: 0,
                 amount: 0,
-                variant_qtys: Self::zero_qtys(&env, campaign.variants.len()),
+                variant_qtys: Self::zero_qtys(env, campaign.variants.len()),
                 survey_hash: None,
                 survey_at: 0,
                 shipment_hash: None,
@@ -519,13 +556,19 @@ impl VaviaPreorder {
             contribution.shipment_at = 0;
         }
         if contribution.variant_qtys.len() != campaign.variants.len() {
-            contribution.variant_qtys = Self::zero_qtys(&env, campaign.variants.len());
+            contribution.variant_qtys = Self::zero_qtys(env, campaign.variants.len());
         }
-        let variant_qty = contribution.variant_qtys.get(variant_id).unwrap_or(0);
-        contribution
-            .variant_qtys
-            .set(variant_id, variant_qty.checked_add(qty).ok_or(Error::Overflow)?);
-        contribution.qty = contribution.qty.checked_add(qty).ok_or(Error::Overflow)?;
+        for i in 0..items.len() {
+            let (variant_id, qty) = items.get(i).unwrap();
+            let variant_qty = contribution.variant_qtys.get(variant_id).unwrap_or(0);
+            contribution
+                .variant_qtys
+                .set(variant_id, variant_qty.checked_add(qty).ok_or(Error::Overflow)?);
+            let mut variant = campaign.variants.get(variant_id).unwrap();
+            variant.sold_units += qty;
+            campaign.variants.set(variant_id, variant);
+        }
+        contribution.qty = contribution.qty.checked_add(cart_qty).ok_or(Error::Overflow)?;
         contribution.amount = contribution
             .amount
             .checked_add(amount)
@@ -533,14 +576,12 @@ impl VaviaPreorder {
         if !contribution.listed {
             contribution.listed = true;
             let buyer_key = DataKey::BuyerAt(id, campaign.buyer_count);
-            env.storage().persistent().set(&buyer_key, &buyer);
+            env.storage().persistent().set(&buyer_key, buyer);
             env.storage()
                 .persistent()
                 .extend_ttl(&buyer_key, TTL_THRESHOLD, TTL_EXTEND);
             campaign.buyer_count += 1;
         }
-        variant.sold_units += qty;
-        campaign.variants.set(variant_id, variant);
         campaign.total_units = new_total;
         campaign.total_raised = new_raised;
 
@@ -550,23 +591,26 @@ impl VaviaPreorder {
         env.storage()
             .persistent()
             .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
-        Self::save(&env, id, &campaign);
+        Self::save(env, id, &campaign);
 
         let token_addr: Address = env.storage().instance().get(&DataKey::Token).unwrap();
-        let token = token::Client::new(&env, &token_addr);
+        let token = token::Client::new(env, &token_addr);
         let contract_addr = env.current_contract_address();
         let before = token.balance(&contract_addr);
-        token.transfer(&buyer, &contract_addr, &amount);
+        token.transfer(buyer, &contract_addr, &amount);
         if token.balance(&contract_addr) - before != amount {
             return Err(Error::TransferMismatch);
         }
-        Contributed {
-            id,
-            variant_id,
-            qty,
-            total_units: new_total,
+        for i in 0..items.len() {
+            let (variant_id, qty) = items.get(i).unwrap();
+            Contributed {
+                id,
+                variant_id,
+                qty,
+                total_units: new_total,
+            }
+            .publish(env);
         }
-        .publish(&env);
         Ok(amount)
     }
 

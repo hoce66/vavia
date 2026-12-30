@@ -16,8 +16,9 @@ export type Campaign = {
   sellerIdentities: { provider: string; handle: string; displayName: string }[];
   identityVerified: boolean; officialLinkUrl: string; officialLinkStatus: string;
 };
+export type OrderItem = { variant_id: number; name: string; qty: number; price: number };
 export type BackendOrder = {
-  id: string; campaign_id: number; buyer: string; variant_id: number; qty: number;
+  id: string; campaign_id: number; buyer: string; variant_id: number; qty: number; items?: OrderItem[];
   amount_stroops: number; shipping_zone?: string; shipping_stroops?: number; receipt: string; title: string; received_at?: number; dispute_deadline?: number; status?: string;
 };
 

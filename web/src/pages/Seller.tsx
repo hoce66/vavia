@@ -72,7 +72,7 @@ export default function Seller() {
           {sellerOrders.length ? (
             <div className="seller-order-list">{sellerOrders.map((o) => (
               <button type="button" key={o.id} className={`seller-order ${orderId === o.id ? 'selected' : ''}`} onClick={() => { setOrderId(o.id); setSurvey(null); }}>
-                <span><strong>{c.variants[o.variant_id]?.name || `Variant ${o.variant_id + 1}`}</strong><small>Receipt {o.receipt}, {o.qty} unit{o.qty === 1 ? '' : 's'}</small></span>
+                <span><strong>{o.items?.length ? o.items.map((x) => `${x.name || c.variants[x.variant_id]?.name || `Variant ${x.variant_id + 1}`} x ${x.qty}`).join(', ') : c.variants[o.variant_id]?.name || `Variant ${o.variant_id + 1}`}</strong><small>Receipt {o.receipt}, {o.qty} unit{o.qty === 1 ? '' : 's'}</small></span>
                 <span><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.status || 'joined'}</small></span>
               </button>
             ))}</div>
