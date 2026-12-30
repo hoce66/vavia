@@ -727,7 +727,7 @@ export function TicketButton({ data, label = 'View my ticket' }: { data: Preorde
   return (<>
     <button type="button" className="btn btn-primary ticket-open-btn" onClick={() => setOpen(true)}>{label}</button>
     {open && createPortal(
-      <div className="receipt-overlay ticket-overlay" role="presentation" onClick={() => setOpen(false)}>
+      <div className="receipt-overlay ticket-overlay dash-page" role="presentation" onClick={() => setOpen(false)}>
         <div className="ticket-popup" role="dialog" aria-modal="true" aria-label="Your preorder ticket"
           onClick={(e) => e.stopPropagation()}>
           <button type="button" className="receipt-close" aria-label="Close ticket" onClick={() => setOpen(false)}>×</button>
@@ -1109,7 +1109,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
         </div>, document.body)}
       {ticket && <div className="ticket-ready"><span>Your preorder ticket is ready.</span><TicketButton data={ticket} /></div>}
       {ticket && ticketOpen && createPortal(
-        <div className="receipt-overlay ticket-overlay" role="presentation" onClick={() => setTicketOpen(false)}>
+        <div className="receipt-overlay ticket-overlay dash-page" role="presentation" onClick={() => setTicketOpen(false)}>
           <div className="ticket-popup" role="dialog" aria-modal="true" aria-label="Your preorder ticket"
             onClick={(e) => e.stopPropagation()}>
             <button type="button" className="receipt-close" aria-label="Close ticket" onClick={() => setTicketOpen(false)}>×</button>

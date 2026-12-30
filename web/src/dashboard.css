@@ -819,7 +819,9 @@
    download and share side by side. */
 .ticket-ready{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px;border:1px solid #f0dcc0;border-radius:14px;background:#fff7e8;color:#6b3a12;font-weight:750}
 .ticket-open-btn{flex:0 0 auto}
-.ticket-popup{width:min(680px,100%)}
+.ticket-popup{width:min(860px,100%);overflow-x:hidden}
+.ticket-popup .ticket-popup-title{margin:2px 44px 4px}
+.ticket-popup .ticket-popup-sub{margin:0 44px 2px}
 .ticket-popup-sub{margin:0 40px 2px;color:#75634f;font-size:13.5px}
 .ticket-popup .ticket-wrap{margin-top:12px}
 .ticket-popup .ticket-style-picker{margin-top:14px}
