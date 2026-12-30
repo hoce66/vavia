@@ -33,7 +33,9 @@ const MAX_SHIP_SECS: u64 = 45 * 24 * 3600;
 const PRODUCTION_RELEASE_WINDOW_SECS: u64 = 7 * 24 * 3600;
 const ARBITER_TIMEOUT_SECS: u64 = 30 * 24 * 3600;
 const MAX_UNITS: u32 = 1_000_000;
-const MAX_VARIANTS: u32 = 8;
+// 30 combinations cover a Shopee-style matrix such as 5 sizes by
+// 6 colours without letting one campaign bloat storage or carts.
+const MAX_VARIANTS: u32 = 30;
 // One cart entry per variant is enough; duplicates still aggregate.
 const MAX_CART_ITEMS: u32 = MAX_VARIANTS;
 

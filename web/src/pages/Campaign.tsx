@@ -113,6 +113,8 @@ export default function Campaign() {
   const [selectedId, setSelectedId] = useState<number | null>(() => campaignIdFromHash());
   const [query, setQuery] = useState('');
   const [cart, setCart] = useState<number[]>([]);
+  const [pickedSize, setPickedSize] = useState('');
+  const [pickedColor, setPickedColor] = useState('');
   const selected: CampaignType | null = campaigns.find((x) => x.id === selectedId) || null;
   const shown = useMemo(() => campaigns.filter((x) => x.title.toLowerCase().includes(query.trim().toLowerCase())), [campaigns, query]);
 
@@ -121,7 +123,7 @@ export default function Campaign() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => { setCart([]); }, [selectedId]);
+  useEffect(() => { setCart([]); setPickedSize(''); setPickedColor(''); }, [selectedId]);
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
   const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };
@@ -203,6 +205,31 @@ export default function Campaign() {
   const shippingStroops = cartUnits > 0 ? stroopsOf(shippingFlat) : 0n;
   const grandStroops = productStroops + shippingStroops;
   const joinable = selected.phase === 'open';
+  // Shopee order: size first, then the colours that exist in that
+  // size. A sold-out colour stays visible but grey and unpressable,
+  // so buyers see it existed instead of wondering where it went.
+  // Legacy campaigns stored the option only in the variant name
+  // (S, M, Paperback). Treat that name as the single option axis so
+  // every legacy variant stays pickable, not only the first.
+  const pickerVariants = selected.variants.map((v) => ({
+    ...v,
+    color: v.color || (!v.size && selected.variants.length > 1 ? v.name : ''),
+  }));
+  const sizeOptions = [...new Set(pickerVariants.map((v) => v.size || '').filter(Boolean))];
+  const colorOptions = [...new Set(pickerVariants
+    .filter((v) => !sizeOptions.length || (v.size || '') === pickedSize)
+    .map((v) => v.color || '').filter(Boolean))];
+  const allColors = [...new Set(pickerVariants.map((v) => v.color || '').filter(Boolean))];
+  const variantIndex = (size: string, color: string) => pickerVariants.findIndex(
+    (v) => (v.size || '') === size && (v.color || '') === color);
+  const soldOutAt = (i: number) => i < 0 || (selected.variants[i].quota > 0
+    && selected.variants[i].claimed >= selected.variants[i].quota);
+  const sizeSoldOut = (size: string) => selected.variants
+    .every((v, i) => (v.size || '') !== size || soldOutAt(i));
+  const pickedIndex = variantIndex(sizeOptions.length ? pickedSize : '', allColors.length ? pickedColor : '');
+  const pickedReady = pickedIndex >= 0
+    && (!sizeOptions.length || Boolean(pickedSize))
+    && (!allColors.length || Boolean(pickedColor));
   return (
     <section className="section dash-page">
       <BackButton label={wallet ? 'All campaigns' : 'Back to homepage'} onClick={back} />
@@ -225,38 +252,91 @@ export default function Campaign() {
           <div className="panel join-panel">
             <CreatorIdentity campaign={selected} />
             {selected.variants.length ? (<>
-              <span className="join-label">Pick quantities</span>
-              <div className="cart-rows">
-                {selected.variants.map((x, i) => {
-                  const soldOut = x.quota > 0 && x.claimed >= x.quota;
-                  const remaining = x.quota > 0 ? Math.max(0, x.quota - x.claimed) : null;
-                  return (
-                    <div className={`cart-row${qtys[i] > 0 ? ' picked' : ''}`} key={`${x.name}-${i}`}>
+              {sizeOptions.length > 0 && (<>
+                <span className="join-label">1. Pick a size</span>
+                <div className="pick-chips" role="group" aria-label="Size">
+                  {sizeOptions.map((size) => {
+                    const out = sizeSoldOut(size);
+                    return (
+                      <button type="button" key={size} disabled={!joinable || out}
+                        className={`pick-chip${pickedSize === size ? ' picked' : ''}${out ? ' sold-out' : ''}`}
+                        aria-pressed={pickedSize === size}
+                        onClick={() => { setPickedSize(size); setPickedColor(''); }}>
+                        {size}{out ? ' · sold out' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>)}
+              {allColors.length > 0 && (<>
+                <span className="join-label">{sizeOptions.length ? '2. Pick a colour' : 'Pick an option'}</span>
+                {sizeOptions.length > 0 && !pickedSize
+                  ? <Note>Pick a size first. Colours and stock for that size appear here.</Note>
+                  : (
+                    <div className="pick-chips" role="group" aria-label="Colour">
+                      {(sizeOptions.length ? colorOptions : allColors).map((color) => {
+                        const i = variantIndex(sizeOptions.length ? pickedSize : '', color);
+                        const out = soldOutAt(i);
+                        const v = i >= 0 ? pickerVariants[i] : null;
+                        return (
+                          <button type="button" key={color} disabled={!joinable || out}
+                            className={`pick-chip${pickedColor === color ? ' picked' : ''}${out ? ' sold-out' : ''}`}
+                            aria-pressed={pickedColor === color}
+                            onClick={() => setPickedColor(color)}>
+                            {v?.image && <img className="pick-thumb" src={v.image} alt="" />}
+                            {color}{out ? ' · sold out' : v ? ` · ${fmt(v.price)} XLM` : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+              </>)}
+              {pickedReady && (() => {
+                const i = pickedIndex;
+                const x = selected.variants[i];
+                const out = soldOutAt(i);
+                const remaining = x.quota > 0 ? Math.max(0, x.quota - x.claimed) : null;
+                return (
+                  <div className="cart-rows">
+                    <div className={`cart-row${qtys[i] > 0 ? ' picked' : ''}`}>
                       <div className="cart-row-main">
                         {x.image && <img className="cart-thumb" src={x.image} alt="" />}
                         <strong>{x.name}</strong>
-                        <small><XlmCoin size={13} /> {fmt(x.price)} XLM{remaining !== null ? ` · ${x.claimed}/${x.quota}` : ''}{soldOut ? ' · sold out' : ''}</small>
+                        <small><XlmCoin size={13} /> {fmt(x.price)} XLM{remaining !== null ? ` · ${remaining} left` : ''}{out ? ' · sold out' : ''}</small>
                         {qtys[i] > 0 && <em className="cart-line-total">= {fmtStroops(stroopsOf(x.price) * BigInt(qtys[i]))} XLM</em>}
                       </div>
                       <div className="cart-stepper">
                         <button type="button" aria-label={`One less ${x.name}`} disabled={!joinable || qtys[i] === 0}
                           onClick={() => setQty(i, qtys[i] - 1)}>-</button>
                         <input type="number" inputMode="numeric" min={0} max={10} aria-label={`Quantity for ${x.name}`}
-                          disabled={!joinable || soldOut} value={qtys[i]}
+                          disabled={!joinable || out} value={qtys[i]}
                           onFocus={(e) => e.target.select()} onChange={(e) => setQty(i, Number(e.target.value))} />
-                        <button type="button" aria-label={`One more ${x.name}`} disabled={!joinable || soldOut || qtys[i] >= 10}
+                        <button type="button" aria-label={`One more ${x.name}`} disabled={!joinable || out || qtys[i] >= 10}
                           onClick={() => setQty(i, qtys[i] + 1)}>+</button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  </div>
+                );
+              })()}
+              {qtys.some((q, i) => q > 0 && i !== pickedIndex) && (
+                <div className="cart-picked-lines" aria-label="Also in your preorder">
+                  <span className="join-label">Also picked</span>
+                  {selected.variants.map((x, i) => qtys[i] > 0 && i !== pickedIndex ? (
+                    <div className="cart-picked-line" key={`${x.name}-${i}`}>
+                      <span>{x.name} x {qtys[i]}</span>
+                      <strong>{fmtStroops(stroopsOf(x.price) * BigInt(qtys[i]))} XLM</strong>
+                      <button type="button" className="cart-remove" aria-label={`Remove ${x.name}`}
+                        onClick={() => setQty(i, 0)}>Remove</button>
+                    </div>
+                  ) : null)}
+                </div>
+              )}
               <div className="join-summary" aria-label="Order total">
                 <span>Product ({cartUnits}) <strong>{fmtStroops(productStroops)} XLM</strong></span>
                 <span>Shipping (flat, once) <strong>{shippingStroops ? `${fmtStroops(shippingStroops)} XLM` : 'No charge'}</strong></span>
                 <span className="join-total">Total you sign <strong><XlmCoin size={18} /> {fmtStroops(grandStroops)} XLM</strong></span>
               </div>
-              {cartUnits === 0 && <Note>Pick at least one variant quantity to join.</Note>}
+              {cartUnits === 0 && <Note>{sizeOptions.length && !pickedSize ? 'Pick a size, then a colour, then a quantity.' : 'Pick at least one quantity to join.'}</Note>}
               {shippingStroops > 0n && <Note>Shipping is charged once, on your first order here.</Note>}
             </>) : <Note>No variant is available for this campaign yet.</Note>}
             {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}

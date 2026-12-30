@@ -4,14 +4,18 @@ import {
   nativeToScVal, scValToNative, rpc, xdr,
 } from '@stellar/stellar-sdk';
 
-export const CONTRACT_ID = 'CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA';
+// New campaigns use the 30-combination contract. Campaigns created
+// before it keep their locked funds on the legacy contract; each
+// campaign row names its own contract address and chain calls use it.
+export const LEGACY_CONTRACT_ID = 'CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA';
+export const CONTRACT_ID = 'CBKE6DH5LCHIHCW7ZIORHEVDDTOFMIBINDAYP2YQPM4EV32G2Y4OCAJ6';
 // Testnet dispute referee for website-created campaigns. Must match the
 // backend default so the page and the contract name the same arbiter.
 export const DEFAULT_ARBITER = 'GCO6ULXBOCAKW2WCOXLWE5CHMJIRGWAV5O3JAUHEFYACY4KG6KSH2C6O';
 export const PRODUCTION_BPS = 6000;
 export const REVIEW_SECS = 7 * 86_400;
 export const SHIP_SECS = 14 * 86_400;
-export const MAX_VARIANTS = 8;
+export const MAX_VARIANTS = 30;
 
 export const STROOPS_PER_XLM = 10_000_000n;
 // Exact decimal to stroops. Floats would let the signed total drift from
@@ -97,10 +101,11 @@ export async function readSpendableBalance(address: string): Promise<bigint> {
 
 async function invokeContract(
   fn: string, address: string, args: xdr.ScVal[], expectedSpendStroops = 0n,
+  contractAddress: string = CONTRACT_ID,
 ): Promise<{ hash: string; result: unknown }> {
   await assertTestnet();
   const account = await server.getAccount(address);
-  const contract = new Contract(CONTRACT_ID);
+  const contract = new Contract(contractAddress);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(contract.call(fn, ...args))
     .setTimeout(120)
@@ -148,8 +153,9 @@ async function invokeContract(
 
 export async function invokeLive(
   action: LiveAction, address: string, campaignId: number, variantId = 0, qty = 1,
+  contractAddress: string = CONTRACT_ID,
 ): Promise<{ hash: string; result: unknown }> {
-  return invokeContract(action, address, argsFor(action, address, campaignId, variantId, qty));
+  return invokeContract(action, address, argsFor(action, address, campaignId, variantId, qty), 0n, contractAddress);
 }
 
 export type OnChainVariant = { priceStroops: bigint; maxUnits: number };
@@ -211,6 +217,7 @@ export async function createCampaignOnChain(
 // charged once by the contract. Returns the stroops actually locked.
 export async function contributeCart(
   buyer: string, contractCampaignId: number, qtys: number[], expectedSpendStroops = 0n,
+  contractAddress: string = CONTRACT_ID,
 ): Promise<{ hash: string; lockedStroops: bigint | null }> {
   if (!qtys.length || qtys.length > MAX_VARIANTS || qtys.every((q) => q === 0)
       || qtys.some((q) => !Number.isInteger(q) || q < 0)) {
@@ -227,15 +234,15 @@ export async function contributeCart(
     nativeToScVal(BigInt(contractCampaignId), { type: 'u64' }),
     xdr.ScVal.scvVec(items),
   ];
-  const { hash, result } = await invokeContract('contribute_cart', buyer, args, expectedSpendStroops);
+  const { hash, result } = await invokeContract('contribute_cart', buyer, args, expectedSpendStroops, contractAddress);
   const locked = typeof result === 'bigint' ? result
     : typeof result === 'number' ? BigInt(result) : null;
   return { hash, lockedStroops: locked };
 }
 
-export async function readCampaign(campaignId: number, source: string): Promise<Record<string, unknown>> {
+export async function readCampaign(campaignId: number, source: string, contractAddress: string = CONTRACT_ID): Promise<Record<string, unknown>> {
   const account = await server.getAccount(source);
-  const contract = new Contract(CONTRACT_ID);
+  const contract = new Contract(contractAddress);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(contract.call('get_campaign', nativeToScVal(BigInt(campaignId), { type: 'u64' })))
     .setTimeout(60)
@@ -249,10 +256,10 @@ export async function readCampaign(campaignId: number, source: string): Promise<
 // Null when this wallet has no contribution yet. Used so a returning
 // buyer is not shown flat shipping the contract will not charge again.
 export async function readContribution(
-  campaignId: number, buyer: string,
+  campaignId: number, buyer: string, contractAddress: string = CONTRACT_ID,
 ): Promise<Record<string, unknown> | null> {
   const account = await server.getAccount(buyer);
-  const contract = new Contract(CONTRACT_ID);
+  const contract = new Contract(contractAddress);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(contract.call('get_contribution',
       nativeToScVal(BigInt(campaignId), { type: 'u64' }), new Address(buyer).toScVal()))

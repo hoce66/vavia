@@ -6,6 +6,7 @@ export type ShippingZone = { name: string; price: number };
 export type Variant = { name: string; color?: string; size?: string; image?: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
 export type Phase = 'open' | 'funded' | 'cancelled' | 'failed' | 'production' | 'shipped' | 'completed' | 'disputed' | 'resolved' | 'unknown';
 export type ProductKind = 'physical' | 'digital';
+export type VariantCategory = 'physical-size-color' | 'physical-no-size' | 'digital';
 export type FulfillmentStatus = 'open' | 'minimum_reached' | 'in_production' | 'ready_to_ship' | 'ready_for_pickup'
   | 'digital_ready' | 'shipped' | 'delivered' | 'completed' | 'refunded' | 'disputed' | 'cancelled' | 'failed';
 export const FULFILLMENT_STATUSES: FulfillmentStatus[] = ['open', 'minimum_reached', 'in_production', 'ready_to_ship',
@@ -24,7 +25,7 @@ export const statusLabel = (status?: string | null): string => {
   return STATUS_LABELS[key] || (key ? key.replace(/_/g, ' ').replace(/^./, (ch) => ch.toUpperCase()) : 'Open');
 };
 export type Campaign = {
-  id: number; contractCampaignId: number | null; title: string; seller: string; supplier: string; arbiter: string; description: string;
+  id: number; contractCampaignId: number | null; contractAddress: string; variantCategory: VariantCategory; title: string; seller: string; supplier: string; arbiter: string; description: string;
   variants: Variant[]; softUnits: number; softFunds: number; hardUnits: number; hardFunds: number;
   raised: number; units: number; buyers: number; phase: Phase;
   productKind: ProductKind; fulfillmentStatus: FulfillmentStatus | '';
@@ -72,6 +73,14 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     // On-chain id saved at creation; null on legacy rows created before it.
     contractCampaignId: raw.contract_campaign_id != null && Number(raw.contract_campaign_id) >= 1
       ? Number(raw.contract_campaign_id) : null,
+    // Each campaign names the contract holding its funds. Legacy
+    // campaigns stay on the old contract after a redeploy.
+    contractAddress: String(raw.contract_id || ''),
+    variantCategory: (['physical-size-color', 'physical-no-size', 'digital'].includes(String(raw.variant_category || ''))
+      ? String(raw.variant_category)
+      : String(raw.product_kind || '').toLowerCase() === 'digital' ? 'digital'
+      : (Array.isArray(raw.variants) && raw.variants.some((v: any) => v?.size) && raw.variants.some((v: any) => v?.color))
+        ? 'physical-size-color' : 'physical-no-size') as VariantCategory,
     title: String(raw.title || 'Untitled campaign'),
     seller: String(raw.seller || ''), supplier: String(raw.supplier || ''), arbiter: String(raw.arbiter || ''),
     description: String(raw.description || ''),

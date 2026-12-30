@@ -473,7 +473,7 @@ export function Progress({ campaign, deadlineLabel, compact = false }: { campaig
 
 const exampleCampaign: Campaign = {
   id: 0,
-  contractCampaignId: null,
+  contractCampaignId: null, contractAddress: '', variantCategory: 'physical-no-size',
   title: 'Orbit Hoodie, Batch 01',
   seller: 'example',
   supplier: 'example',
@@ -779,13 +779,14 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
   // which is how the first testnet campaigns were numbered.
   const backendId = campaignId ?? campaign?.id ?? id;
   const contractId = campaign?.contractCampaignId ?? (campaign ? backendId : id);
+  const contractAddress = campaign?.contractAddress || undefined;
   const variantCount = Math.max(campaign?.variants.length ?? 0, cart?.length ?? 0, variant + 1);
   const qtys = Array.from({ length: variantCount }, (_, i) =>
     cart ? (cart[i] || 0) : (i === variant ? qty : 0));
   const cartUnits = qtys.reduce((a, b) => a + b, 0);
   const cartLines = qtys.map((q, i) => ({ variantId: i, qty: q })).filter((l) => l.qty > 0);
   const valid = Number.isInteger(contractId) && contractId >= 1
-    && qtys.length >= 1 && qtys.length <= 8
+    && qtys.length >= 1 && qtys.length <= 30
     && qtys.every((q) => Number.isInteger(q) && q >= 0 && q <= 100)
     && (context !== 'campaign' || cartUnits >= 1);
   const variants = (review?.variants as Array<Record<string, unknown>> | undefined) ?? [];
@@ -903,8 +904,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
     try {
       const { readCampaign, readContribution, readSpendableBalance } = await import('../lib/stellar');
       const [checked, mine, balance] = await Promise.all([
-        readCampaign(contractId, wallet.address),
-        readContribution(contractId, wallet.address).catch(() => null),
+        readCampaign(contractId, wallet.address, contractAddress),
+        readContribution(contractId, wallet.address, contractAddress).catch(() => null),
         readSpendableBalance(wallet.address),
       ]);
       setSpendable(balance);
@@ -930,7 +931,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
           fail(`Not enough testnet XLM: this preorder locks ${fmtStroops(grandStroops)} XLM plus a small network fee, but your Stellar Testnet balance is only ${fmtStroops(balance)} XLM. Mainnet XLM does not count here. Top up testnet XLM, then check again. Nothing was signed.`);
           return;
         }
-        const r = await stellar.contributeCart(wallet.address, contractId, qtys, grandStroops);
+        const r = await stellar.contributeCart(wallet.address, contractId, qtys, grandStroops, contractAddress);
         setLastTx(r.hash); setReceiptOpen(false);
         const locked = r.lockedStroops ?? grandStroops;
         if (locked !== grandStroops) {
@@ -972,7 +973,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
         say('Preorder confirmed on testnet. Tap View my ticket to save it.', 'success');
         return;
       }
-      const r = await stellar.invokeLive(action, wallet.address, contractId, variant, qty);
+      const r = await stellar.invokeLive(action, wallet.address, contractId, variant, qty, contractAddress);
       setLastTx(r.hash); setReceiptOpen(false);
       await refresh();
       say('Done on testnet.', 'success');
@@ -997,7 +998,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
       {!campaign && (
         <div className="form-grid">
           <label>Contract campaign number<input type="number" min={1} step={1} value={id || ''} onChange={(e) => { setId(Number(e.target.value)); setReview(null); setConfirmed(false); }} /></label>
-          <label>Variant number<input type="number" min={0} max={7} step={1} value={variant} onChange={(e) => { setVariant(Number(e.target.value)); setConfirmed(false); }} /></label>
+          <label>Variant number<input type="number" min={0} max={29} step={1} value={variant} onChange={(e) => { setVariant(Number(e.target.value)); setConfirmed(false); }} /></label>
           <label>Quantity<input type="number" min={1} max={100} step={1} value={qty} onChange={(e) => { setQty(Number(e.target.value)); setConfirmed(false); }} /></label>
         </div>
       )}

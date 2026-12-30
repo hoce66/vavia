@@ -7,7 +7,7 @@ import { deriveSellerKey, toHex } from '../lib/crypto';
 import { useStore } from '../lib/state';
 
 const steps = ['Product', 'Target', 'Delivery', 'Review'];
-const MAX_VARIANTS = 8;
+const MAX_VARIANTS = 30;
 const DAY = 86_400;
 
 // Shopee-style two-tier variations: option groups (colour, size) the
@@ -53,11 +53,14 @@ export default function Create() {
   const [onChain, setOnChain] = useState<{ contractCampaignId: number; hash: string; termsHashHex: string } | null>(null);
   const cancelledOld = useRef(false);
   const [f, setF] = useState({
-    title: '', description: '', kind: 'physical' as 'physical' | 'digital',
+    title: '', description: '',
+    category: 'physical-size-color' as 'physical-size-color' | 'physical-no-size' | 'digital',
     softUnits: '', hardUnits: '', deadline: '',
     shippingOn: false, shipFlat: '',
   });
-  const digital = f.kind === 'digital';
+  const digital = f.category === 'digital';
+  const kind = digital ? 'digital' as const : 'physical' as const;
+  const sized = f.category === 'physical-size-color';
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const addOption = (kind: 'color' | 'size', raw: string) => {
     const value = raw.trim().slice(0, 40);
@@ -83,7 +86,7 @@ export default function Create() {
     if (!editing || prefilled.current) return;
     prefilled.current = true;
     setF({
-      title: editing.title, description: editing.description, kind: editing.productKind,
+      title: editing.title, description: editing.description, category: editing.variantCategory,
       softUnits: String(editing.softUnits), hardUnits: String(editing.hardUnits),
       deadline: editing.deadlineEpoch ? new Date(editing.deadlineEpoch * 1000).toISOString().slice(0, 10) : '',
       shippingOn: editing.shippingEnabled && editing.shippingFlat > 0,
@@ -111,10 +114,11 @@ export default function Create() {
     const [whole, frac = ''] = text.split('.');
     return BigInt(whole) * 10_000_000n + BigInt(frac.padEnd(7, '0'));
   };
+  const effectiveSizes = sized ? sizes : [];
   const combos = (colors.length ? colors : ['']).flatMap((color) =>
-    (sizes.length ? sizes : ['']).map((size) => ({ color, size })));
+    (effectiveSizes.length ? effectiveSizes : ['']).map((size) => ({ color, size })));
   const variants = combos.map(({ color, size }) => ({
-    color, size, name: [color, size].filter(Boolean).join(' / '),
+    color, size, name: [color, size].filter(Boolean).join(' / ') || 'Standard',
     price: cells[cellKey(color, size)]?.price || '',
     stock: cells[cellKey(color, size)]?.stock || '',
     image: colorPhotos[color] || '',
@@ -142,7 +146,8 @@ export default function Create() {
   );
   const valid = [
     Boolean(f.title.trim() && f.title.trim().length <= 200
-      && combos.length >= 1 && combos.length <= MAX_VARIANTS && (colors.length > 0 || sizes.length > 0) && parsed.every(variantValid)),
+      && combos.length >= 1 && combos.length <= MAX_VARIANTS
+      && (!sized || (colors.length > 0 && sizes.length > 0)) && parsed.every(variantValid)),
     Boolean(Number.isInteger(softUnits) && softUnits >= 1 && softUnits <= totalStock
       && Number.isInteger(hardUnits) && hardUnits >= softUnits && hardUnits <= totalStock
       && deadlineTime >= tomorrow.getTime() && deadlineSecs <= Math.floor(Date.now() / 1000) + 45 * DAY
@@ -152,7 +157,8 @@ export default function Create() {
   ][step];
   const missing = [
     [!f.title.trim() && 'product name',
-      (colors.length === 0 && sizes.length === 0) && 'at least one colour or size option',
+      sized && colors.length === 0 && 'at least one colour',
+      sized && sizes.length === 0 && 'at least one size',
       combos.length > MAX_VARIANTS && `at most ${MAX_VARIANTS} combinations, remove some options`,
       parsed.some((v) => !(v.priceStroops && v.priceStroops > 0n)) && 'a price above 0 XLM for every variant, up to 7 decimals',
       parsed.some((v) => !(Number.isInteger(v.stockUnits) && v.stockUnits >= 1)) && 'whole-number stock of at least 1 for every variant'],
@@ -215,7 +221,7 @@ export default function Create() {
         // Before the first buyer, editing cancels the old campaign and
         // creates a fresh one; the backend then rebinds this same page.
         setBusy('cancel');
-        await stellar.invokeLive('cancel_campaign', wallet.address, editing.contractCampaignId);
+        await stellar.invokeLive('cancel_campaign', wallet.address, editing.contractCampaignId, 0, 1, editing.contractAddress || undefined);
         cancelledOld.current = true;
       }
       if (!created) {
@@ -233,7 +239,7 @@ export default function Create() {
           deadline: deadlineSecs, production_bps: stellar.PRODUCTION_BPS,
           review_secs: stellar.REVIEW_SECS, ship_secs: stellar.SHIP_SECS,
           shipping_flat_stroops: String(shippingStroops ?? 0n),
-          product_kind: f.kind,
+          product_kind: kind, variant_category: f.category,
         };
         const termsHash = sha256(new TextEncoder().encode(JSON.stringify(terms)));
         setBusy('chain');
@@ -252,13 +258,15 @@ export default function Create() {
       const saved = await apiPost('/campaigns', backendToken, {
         ...(editing ? { campaign_id: editing.id } : {}),
         contract_campaign_id: created.contractCampaignId,
+        contract_id: stellar.CONTRACT_ID,
+        variant_category: f.category,
         contract_tx_hash: created.hash,
         arbiter: stellar.DEFAULT_ARBITER,
         // Chain supplier is None, meaning the seller; backend verifies equality.
         supplier: null,
         terms_hash: created.termsHashHex,
         title: f.title.trim(), description: f.description.trim(),
-        product_kind: f.kind,
+        product_kind: kind,
         soft_units: softUnits, soft_funds_stroops: Number(minRaised),
         hard_units: hardUnits, hard_funds_stroops: Number(maxRaised),
         deadline: deadlineSecs,
@@ -287,6 +295,12 @@ export default function Create() {
     } finally { setBusy(''); setTurnstileReset((x) => x + 1); }
   };
 
+  const optionGroups: Array<['size' | 'color', string, string[], string,
+    React.Dispatch<React.SetStateAction<string>>, string]> = sized
+    ? [['size', 'Size', sizes, sizeInput, setSizeInput, 'S, M, L, XL...'],
+       ['color', 'Colour', colors, colorInput, setColorInput, 'Midnight navy, Bone, Moss...']]
+    : [['color', digital ? 'Edition' : 'Colour / edition', colors, colorInput, setColorInput,
+        digital ? 'Standard, Deluxe...' : 'Midnight navy, Bone, Moss...']];
   const busyLabel = busy === 'cancel' ? 'Sign cancelling the old campaign in Varial...'
     : busy === 'key' ? 'Signing seller key...'
     : busy === 'chain' ? 'Sign create campaign in Varial...'
@@ -316,31 +330,38 @@ export default function Create() {
         <fieldset className="wizard-fieldset" disabled={Boolean(onChain) || Boolean(busy)}>
         {step === 0 && (<>
           <h3>What are you making?</h3>
-          <div className="kind-picker" role="group" aria-label="Product type">
-            <button type="button" className={`kind-card ${!digital ? 'selected' : ''}`} aria-pressed={!digital}
-              onClick={() => setF((p) => ({ ...p, kind: 'physical' }))}>
-              <strong>Physical product</strong>
-              <span>Something you make and ship, or hand over at pickup. Buyers share an address only after the minimum is reached and production starts.</span>
-            </button>
-            <button type="button" className={`kind-card ${digital ? 'selected' : ''}`} aria-pressed={digital}
-              onClick={() => setF((p) => ({ ...p, kind: 'digital', shippingOn: false }))}>
-              <strong>Digital product</strong>
-              <span>A download, link, code, or file. No shipping and no buyer address. After the minimum is reached, you release a delivery card on each buyer order page.</span>
-            </button>
+          <div className="kind-picker kind-picker-3" role="group" aria-label="Product category">
+            {([
+              ['physical-size-color', 'Physical, size and colour', 'Clothing and anything with sizes. Add sizes and colours once, Vavia builds the matrix, like Shopee.'],
+              ['physical-no-size', 'Physical, no size', 'One kind of thing, or colour and edition only. No size is forced on your product.'],
+              ['digital', 'Digital product', 'A download, link, code, or file. No shipping, no buyer address, delivery card after the minimum.'],
+            ] as const).map(([category, title, blurb]) => (
+              <button type="button" key={category}
+                className={`kind-card ${f.category === category ? 'selected' : ''}`}
+                aria-pressed={f.category === category}
+                onClick={() => setF((p) => ({ ...p, category, shippingOn: category === 'digital' ? false : p.shippingOn }))}>
+                <strong>{title}</strong><span>{blurb}</span>
+              </button>
+            ))}
           </div>
           <div className="form-grid">
             {field('Product name', 'title', 'text', 'Your product name')}
             <label className="wide">Description<textarea value={f.description} placeholder="What buyers get, in plain words." onChange={(e) => set('description', e.target.value)} /></label>
           </div>
           <h4>Variations</h4>
-          <p className="muted small">Like Shopee: type your colours and sizes once, Vavia builds every
-            combination below. Each combination gets its own price and stock. Up to {MAX_VARIANTS} combinations.
-            Only colours, only sizes, or both, whatever your product needs.</p>
-          {([['color', 'Colour', colors, colorInput, setColorInput, 'Midnight navy, Bone, Moss...'],
-             ['size', 'Size', sizes, sizeInput, setSizeInput, 'S, M, Paperback, 500 ml...']] as const).map(
+          <p className="muted small">{sized
+            ? <>Like Shopee: type your sizes and colours once, Vavia builds every combination below.
+              Each combination gets its own price and stock, up to {MAX_VARIANTS} combinations
+              (for example 5 sizes by 6 colours). Buyers pick a size first, then a colour.</>
+            : digital
+              ? <>Add editions only if buyers choose between them, for example Standard and Deluxe.
+                Leave it empty for one digital product. Each edition gets its own price and stock.</>
+              : <>Add colours or editions only if buyers choose between them. Leave it empty for one
+                single product. Each option gets its own price and stock.</>}</p>
+          {optionGroups.map(
             ([kind, label, list, input, setInput, placeholder]) => (
             <div className="option-group" key={kind}>
-              <span className="option-label">{label} <small>optional</small></span>
+              <span className="option-label">{label}{!sized && <small> optional</small>}</span>
               <div className="option-chips">
                 {list.map((value) => (
                   <span className="option-chip" key={value}>{value}
@@ -365,7 +386,7 @@ export default function Create() {
               )}
             </div>
           ))}
-          {(colors.length > 0 || sizes.length > 0) && (<>
+          {(<>)
             <div className="matrix-tools">
               <span>Set all at once</span>
               <input type="number" min={0} step="any" inputMode="decimal" placeholder="Price XLM" aria-label="Price for all combinations"
@@ -475,7 +496,7 @@ export default function Create() {
               <div className="row" key={i}><span>Variant {i + 1}</span><strong>{v.name || 'Not set'}, {v.price || '0'} XLM, stock {v.stock || '0'}</strong></div>
             ))}
             <div className="row"><span>Photos</span><strong>{photos.length} of 3</strong></div>
-            <div className="row"><span>Product type</span><strong>{digital ? 'Digital, delivery card after the minimum' : 'Physical, shipped or pickup'}</strong></div>
+            <div className="row"><span>Product type</span><strong>{digital ? 'Digital, delivery card after the minimum' : sized ? 'Physical with size and colour, shipped or pickup' : 'Physical without size, shipped or pickup'}</strong></div>
             <div className="row"><span>Shipping</span><strong>{digital ? 'Off, digital product' : f.shippingOn ? `${f.shipFlat || 0} XLM flat per order` : 'Off'}</strong></div>
             <div className="row"><span>Target</span><strong>{f.softUnits || 0} to {f.hardUnits || 0} units</strong></div>
             <div className="row"><span>Deadline</span><strong>{f.deadline || 'Not set'}</strong></div>

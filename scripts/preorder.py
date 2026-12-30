@@ -454,10 +454,10 @@ def token_balance(address, source, token_id=XLM_SAC_TESTNET):
                     [scval.to_address(address)], token_id)
 
 def validate_variants(variants):
-    """variants: list of (price_stroops, max_units), 1 to 8 entries."""
+    """variants: list of (price_stroops, max_units), 1 to 30 entries."""
     if not isinstance(variants, (list, tuple)) \
-            or not 1 <= len(variants) <= 8:
-        raise PreorderError("variants must list 1 to 8 entries")
+            or not 1 <= len(variants) <= 30:
+        raise PreorderError("variants must list 1 to 30 entries")
     clean = []
     for entry in variants:
         try:
@@ -564,7 +564,7 @@ def op_create(signer, arbiter, price_stroops, min_units,
 def op_contribute(signer, campaign_id, qty, cid=None, variant_id=0):
     campaign_id = validate_id(campaign_id)
     qty = validate_int(qty, "qty", 1, MAX_UNITS)
-    variant_id = validate_int(variant_id, "variant_id", 0, 7)
+    variant_id = validate_int(variant_id, "variant_id", 0, 29)
     tx, amount = invoke(signer, "contribute", [
         scval.to_address(signer.public_key),
         scval.to_uint64(campaign_id),
@@ -578,8 +578,8 @@ def op_contribute(signer, campaign_id, qty, cid=None, variant_id=0):
 
 def validate_cart_items(items):
     """items: 1-8 entries of (variant_id, qty) or dicts with those keys."""
-    if not isinstance(items, (list, tuple)) or not 1 <= len(items) <= 8:
-        raise PreorderError("cart items must list 1 to 8 entries")
+    if not isinstance(items, (list, tuple)) or not 1 <= len(items) <= 30:
+        raise PreorderError("cart items must list 1 to 30 entries")
     clean = []
     for entry in items:
         if isinstance(entry, dict):
@@ -589,7 +589,7 @@ def validate_cart_items(items):
         except Exception:
             raise PreorderError(
                 "each cart item must be (variant_id, qty)")
-        variant_id = validate_int(variant_id, "variant_id", 0, 7)
+        variant_id = validate_int(variant_id, "variant_id", 0, 29)
         qty = validate_int(qty, "qty", 1, MAX_UNITS)
         clean.append((variant_id, qty))
     return clean

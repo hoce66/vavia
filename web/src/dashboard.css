@@ -991,3 +991,25 @@
 .dash-page .cart-row.picked{border-color:#f04e23;background:#fff4ea}
 .dash-page .cart-thumb{width:34px;height:34px;border-radius:8px;object-fit:cover;flex:0 0 auto}
 .dash-page .join-summary{border-radius:13px;background:var(--d-soft,#fff4ea);padding:10px 12px}
+
+/* Variant categories and Shopee-order picking: size, then colour.
+   Sold-out options stay visible, grey, and unpressable. */
+.dash-page .kind-picker-3{grid-template-columns:repeat(3,1fr)}
+@media (max-width:760px){.dash-page .kind-picker-3{grid-template-columns:1fr}}
+.dash-page .pick-chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.dash-page .pick-chip{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;
+  border:1.5px solid #e3d5c8;border-radius:999px;background:#fffdf9;color:#2b2118;
+  font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s}
+.dash-page .pick-chip:hover:not(:disabled){border-color:#f04e23}
+.dash-page .pick-chip.picked{border-color:#f04e23;background:#fff0e4;color:#c73e14}
+.dash-page .pick-chip.sold-out,.dash-page .pick-chip:disabled{
+  background:#efe9e2;color:#a89a8d;border-color:#e0d6ca;cursor:not-allowed;
+  text-decoration:line-through;text-decoration-thickness:1px}
+.dash-page .pick-chip.picked:disabled{text-decoration:none}
+.dash-page .pick-thumb{width:22px;height:22px;border-radius:6px;object-fit:cover}
+.dash-page .cart-picked-lines{display:grid;gap:5px;margin:8px 0 4px}
+.dash-page .cart-picked-line{display:flex;align-items:center;gap:10px;font-size:13.5px;
+  padding:6px 10px;border:1px dashed #e3d5c8;border-radius:10px;background:#fffaf4}
+.dash-page .cart-picked-line span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-page .cart-remove{border:0;background:none;color:#c73e14;font:inherit;font-size:13px;
+  font-weight:600;cursor:pointer;padding:2px 4px}

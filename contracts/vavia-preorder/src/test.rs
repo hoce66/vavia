@@ -112,6 +112,29 @@ fn create(f: &Fixture) -> u64 {
 }
 
 #[test]
+fn variant_matrix_allows_thirty_combinations_and_rejects_thirty_one() {
+    let f = setup();
+    let mut thirty = vec![&f.env];
+    for _ in 0..30 {
+        thirty.push_back(variant(&f.env, 1_000_000, 1));
+    }
+    let id = f.client.create_campaign(
+        &f.seller, &f.arbiter, &None, &thirty, &1, &1_000_000, &30, &0,
+        &2_000, &6_000, &86_400, &604_800, &hash(&f.env, 7), &0,
+    );
+    assert_eq!(f.client.get_campaign(&id).variants.len(), 30);
+    // A cart may touch the last matrix cell, not only the first eight.
+    f.client.contribute(&f.buyers[0], &id, &29, &1);
+
+    let mut thirty_one = thirty.clone();
+    thirty_one.push_back(variant(&f.env, 1_000_000, 1));
+    assert!(f.client.try_create_campaign(
+        &f.seller, &f.arbiter, &None, &thirty_one, &1, &1_000_000, &30, &0,
+        &2_000, &6_000, &86_400, &604_800, &hash(&f.env, 8), &0,
+    ).is_err());
+}
+
+#[test]
 fn failed_campaign_refunds_every_buyer_in_full_no_fee() {
     let f = setup();
     let id = create(&f);

@@ -1156,8 +1156,15 @@ async function handleOfficialLinkReview(
 // owner aggregates with no private rows. Counters come from real orders,
 // never from client-supplied totals.
 
-const DEFAULT_CONTRACT_ID =
+// Campaigns created before the 30-combination redeploy keep their
+// locked funds on the legacy contract. Each campaign row names its
+// contract; only allowlisted contracts can verify terms, so a
+// lookalike contract still cannot mint a fake campaign.
+const LEGACY_CONTRACT_ID =
   "CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA";
+const DEFAULT_CONTRACT_ID =
+  "CBKE6DH5LCHIHCW7ZIORHEVDDTOFMIBINDAYP2YQPM4EV32G2Y4OCAJ6";
+const MAX_VARIANTS = 30;
 
 function asInt(value: unknown, min: number, max: number): number | null {
   const n = typeof value === "number" ? value : Number(value);
@@ -1300,7 +1307,7 @@ async function refreshCampaignPhases(
     if (
       !row.on_chain_verified ||
       !row.contract_campaign_id ||
-      row.contract_id !== expectedContractId()
+      !isAllowedContractId(row.contract_id)
     ) return;
 
     const seller = addressOf.get(row.seller_id) ?? "";
@@ -1316,6 +1323,7 @@ async function refreshCampaignPhases(
       chain = await fetchOnChainCampaign(
         Number(row.contract_campaign_id),
         seller,
+        row.contract_id,
       );
     } catch {
       row.phase = "unknown";
@@ -1352,7 +1360,7 @@ async function refreshCampaignPhases(
       updated_at: new Date().toISOString(),
     })
       .eq("campaign_id", row.campaign_id)
-      .eq("contract_id", expectedContractId())
+      .eq("contract_id", row.contract_id)
       .eq("contract_campaign_id", row.contract_campaign_id)
       .eq("on_chain_verified", true);
   }));
@@ -1439,6 +1447,7 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
           claimed: claimedByVariant.get(index) ?? 0,
         })),
       product_kind: productKindOf(row),
+      variant_category: variantCategoryOf(row),
       fulfillment_status: deriveFulfillment(
         row,
         own.reduce((sum: number, order: any) => sum + order.qty, 0),
@@ -1504,6 +1513,26 @@ async function fetchOrder(orderId: string): Promise<Record<string, any> | null> 
 // row can never unlock delivery data.
 function productKindOf(campaign: CampaignRow | null | undefined): string {
   return campaign?.product_kind === "digital" ? "digital" : "physical";
+}
+
+const VARIANT_CATEGORIES = new Set([
+  "physical-size-color",
+  "physical-no-size",
+  "digital",
+]);
+
+function variantCategoryOf(campaign: CampaignRow | null | undefined): string {
+  const stored = Array.isArray(campaign?.variants_json)
+    ? campaign.variants_json[0]?.category
+    : null;
+  if (VARIANT_CATEGORIES.has(stored)) return stored;
+  if (productKindOf(campaign) === "digital") return "digital";
+  const variants = Array.isArray(campaign?.variants_json)
+    ? campaign.variants_json
+    : [];
+  return variants.some((v: any) => v?.size) && variants.some((v: any) => v?.color)
+    ? "physical-size-color"
+    : "physical-no-size";
 }
 
 function minimumReached(
@@ -1783,6 +1812,16 @@ function expectedContractId(): string {
   return env("VAVIA_CONTRACT_ID") || DEFAULT_CONTRACT_ID;
 }
 
+function allowedContractIds(): Set<string> {
+  const extra = (env("VAVIA_LEGACY_CONTRACT_IDS") || "")
+    .split(",").map((x) => x.trim()).filter(Boolean);
+  return new Set([expectedContractId(), LEGACY_CONTRACT_ID, ...extra]);
+}
+
+function isAllowedContractId(value: unknown): boolean {
+  return typeof value === "string" && allowedContractIds().has(value);
+}
+
 class OnChainError extends Error {
   kind: "not_found" | "unavailable";
   constructor(kind: "not_found" | "unavailable", message: string) {
@@ -1798,6 +1837,7 @@ async function simulateRead(
   fn: string,
   args: xdr.ScVal[],
   sourceAddress: string,
+  contractId: string = expectedContractId(),
 ): Promise<Record<string, any>> {
   const server = new rpc.Server(
     env("VAVIA_SOROBAN_RPC_URL") || "https://soroban-testnet.stellar.org",
@@ -1807,7 +1847,7 @@ async function simulateRead(
     fee: BASE_FEE,
     networkPassphrase: passphrase,
   })
-    .addOperation(new Contract(expectedContractId()).call(fn, ...args))
+    .addOperation(new Contract(contractId).call(fn, ...args))
     .setTimeout(60)
     .build();
   let sim;
@@ -1883,11 +1923,13 @@ function safeNumber(value: unknown): number | null {
 async function fetchOnChainCampaign(
   contractCampaignId: number,
   sourceAddress: string,
+  contractId: string = expectedContractId(),
 ): Promise<OnChainCampaign> {
   const raw = await simulateRead(
     "get_campaign",
     [nativeToScVal(BigInt(contractCampaignId), { type: "u64" })],
     sourceAddress,
+    contractId,
   );
   const variants: OnChainVariant[] = [];
   for (const variant of Array.isArray(raw.variants) ? raw.variants : []) {
@@ -1945,6 +1987,7 @@ async function fetchOnChainCampaign(
 async function fetchOnChainContribution(
   contractCampaignId: number,
   buyer: string,
+  contractId: string = expectedContractId(),
 ): Promise<OnChainContribution> {
   const raw = await simulateRead(
     "get_contribution",
@@ -1953,6 +1996,7 @@ async function fetchOnChainContribution(
       new Address(buyer).toScVal(),
     ],
     buyer,
+    contractId,
   );
   const qty = safeNumber(raw.qty);
   const amountStroops = safeNumber(raw.amount);
@@ -1991,7 +2035,7 @@ function xlmToStroops(value: unknown): number | null {
 type VariantClaim = { name: string; priceStroops: number; quota: number };
 
 function parseVariantClaims(value: unknown): VariantClaim[] | null {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_VARIANTS) {
     return null;
   }
   const claims: VariantClaim[] = [];
@@ -2097,14 +2141,15 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   ) {
     return fail(req, 400, "Campaign details are incomplete or invalid.");
   }
-  // The contract is fixed by deployment config. Accepting a client-chosen
-  // contract id would let a lookalike contract "verify" fake terms.
-  const contractId = expectedContractId();
-  if (
-    body.contract_id !== undefined && body.contract_id !== null &&
-    String(body.contract_id) !== contractId
-  ) {
-    return fail(req, 400, "contract_id does not match the Vavia contract.");
+  // Only allowlisted Vavia contracts can verify terms. Accepting any
+  // client-chosen contract id would let a lookalike contract "verify"
+  // fake terms; legacy campaigns keep their original contract.
+  const suppliedContractId = body.contract_id === undefined ||
+      body.contract_id === null
+    ? null
+    : String(body.contract_id);
+  if (suppliedContractId !== null && !isAllowedContractId(suppliedContractId)) {
+    return fail(req, 400, "contract_id does not match a Vavia contract.");
   }
   const suppliedTermsHash = body.terms_hash ? hexToBytes(body.terms_hash) : null;
   if (body.terms_hash && (!suppliedTermsHash || suppliedTermsHash.length !== 32)) {
@@ -2128,10 +2173,12 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     : await fetchCampaign(requestedCampaignId);
   let existingByContract: CampaignRow | null = null;
   if (suppliedContractCampaignId !== null) {
-    const { data } = await db.from("campaign_metadata").select("*")
-      .eq("contract_id", contractId)
-      .eq("contract_campaign_id", suppliedContractCampaignId)
-      .maybeSingle();
+    const query = db.from("campaign_metadata").select("*")
+      .eq("contract_campaign_id", suppliedContractCampaignId);
+    const { data } = suppliedContractId
+      ? await query.eq("contract_id", suppliedContractId).maybeSingle()
+      : await query.in("contract_id", [...allowedContractIds()])
+        .order("campaign_id", { ascending: true }).limit(1).maybeSingle();
     existingByContract = data ?? null;
   }
   if (
@@ -2155,8 +2202,16 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   const replacing = Boolean(
     existing?.contract_campaign_id &&
     suppliedContractCampaignId !== null &&
-    Number(existing.contract_campaign_id) !== suppliedContractCampaignId,
+    (Number(existing.contract_campaign_id) !== suppliedContractCampaignId ||
+      (suppliedContractId !== null &&
+        suppliedContractId !== existing.contract_id)),
   );
+  // New and replaced campaigns land on the current contract; an
+  // untouched legacy campaign keeps the contract holding its funds.
+  const contractId = suppliedContractId ??
+    (replacing || !existing
+      ? expectedContractId()
+      : existing.contract_id);
   if (replacing && existing) {
     const { count } = await db.from("orders")
       .select("id", { count: "exact", head: true })
@@ -2170,6 +2225,7 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
       oldChain = await fetchOnChainCampaign(
         Number(existing.contract_campaign_id),
         session.wallet,
+        existing.contract_id,
       );
     } catch (error) {
       return onChainFailure(req, error, "Campaign");
@@ -2249,6 +2305,25 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   const productKind = body.product_kind === undefined
     ? (existing?.product_kind ?? "physical")
     : body.product_kind;
+  if (
+    body.variant_category !== undefined &&
+    !VARIANT_CATEGORIES.has(body.variant_category)
+  ) {
+    return fail(req, 400, "variant_category is invalid.");
+  }
+  const variantCategory = body.variant_category ??
+    (existing ? variantCategoryOf(existing) : productKind === "digital"
+      ? "digital"
+      : "physical-no-size");
+  if (
+    (productKind === "digital") !== (variantCategory === "digital")
+  ) {
+    return fail(
+      req,
+      400,
+      "variant_category does not match product_kind.",
+    );
+  }
 
   // Flat shipping, one price for every buyer. Absent on edit keeps the
   // locked stored value.
@@ -2315,7 +2390,11 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   if (contractCampaignId !== null) {
     let chain: OnChainCampaign;
     try {
-      chain = await fetchOnChainCampaign(contractCampaignId, session.wallet);
+      chain = await fetchOnChainCampaign(
+        contractCampaignId,
+        session.wallet,
+        contractId,
+      );
     } catch (error) {
       return onChainFailure(req, error, "Campaign");
     }
@@ -2355,6 +2434,9 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
       }
       if (productKind !== existing.product_kind) {
         mismatched.push("product_kind");
+      }
+      if (variantCategory !== variantCategoryOf(existing)) {
+        mismatched.push("variant_category");
       }
     }
     if (mismatched.length) {
@@ -2444,6 +2526,7 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   const suppliedVariants = Array.isArray(body.variants) ? body.variants : [];
   const variantsJson = variantClaims.map((claim, index) => ({
     name: claim.name,
+    category: variantCategory,
     color: asText((suppliedVariants[index] as Json)?.color, 40) ??
       asText((existing?.variants_json?.[index] as Json)?.color, 40) ?? "",
     size: asText((suppliedVariants[index] as Json)?.size, 40) ??
@@ -2809,13 +2892,13 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   // Cart items: [{variant_id, qty}]. The legacy single variant_id/qty pair
   // is a one-item cart; if both are sent they must describe the same cart.
   const parseItems = (value: unknown): Map<number, number> | null => {
-    if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
+    if (!Array.isArray(value) || value.length < 1 || value.length > MAX_VARIANTS) {
       return null;
     }
     const items = new Map<number, number>();
     for (const entry of value) {
       const item = (entry ?? {}) as Json;
-      const variantId = asInt(item.variant_id, 0, 7);
+      const variantId = asInt(item.variant_id, 0, MAX_VARIANTS - 1);
       const qty = asInt(item.qty, 1, 1_000_000);
       if (variantId === null || qty === null) return null;
       items.set(variantId, (items.get(variantId) ?? 0) + qty);
@@ -2874,8 +2957,16 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   let contribution: OnChainContribution;
   try {
     [chain, contribution] = await Promise.all([
-      fetchOnChainCampaign(contractCampaignId, session.wallet),
-      fetchOnChainContribution(contractCampaignId, session.wallet),
+      fetchOnChainCampaign(
+        contractCampaignId,
+        session.wallet,
+        campaign.contract_id,
+      ),
+      fetchOnChainContribution(
+        contractCampaignId,
+        session.wallet,
+        campaign.contract_id,
+      ),
     ]);
   } catch (error) {
     return onChainFailure(req, error, "Contribution");
@@ -2890,7 +2981,7 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   ]);
   const storedTerms = byteaToBytes(campaign.terms_hash);
   const campaignMismatched: string[] = [];
-  if (campaign.contract_id !== expectedContractId()) {
+  if (!isAllowedContractId(campaign.contract_id)) {
     campaignMismatched.push("contract_id");
   }
   if (sellerAddress !== chain.seller) campaignMismatched.push("seller");
