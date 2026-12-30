@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { Note, PageHead, WalletButton, go, useWallet } from '../components/ui';
 import { apiPost } from '../lib/api';
@@ -29,7 +29,10 @@ async function photoToDataUrl(file: File): Promise<string> {
 
 export default function Create() {
   const wallet = useWallet();
-  const { backendToken, backendStatus, say, refresh } = useStore();
+  const { backendToken, backendStatus, say, refresh, campaigns } = useStore();
+  const editId = Number(new URLSearchParams(window.location.hash.split('?')[1] || '').get('edit') || 0) || null;
+  const editing = editId ? campaigns.find((x) => x.id === editId) || null : null;
+  const prefilled = useRef(false);
   const [busy, setBusy] = useState('');
   const [step, setStep] = useState(0);
   const [photos, setPhotos] = useState<string[]>([]);
@@ -39,11 +42,13 @@ export default function Create() {
   // Set once create_campaign confirms. From then the form is locked and
   // a retry only re-saves the backend page, never a second campaign.
   const [onChain, setOnChain] = useState<{ contractCampaignId: number; hash: string; termsHashHex: string } | null>(null);
+  const cancelledOld = useRef(false);
   const [f, setF] = useState({
-    title: '', description: '',
+    title: '', description: '', kind: 'physical' as 'physical' | 'digital',
     softUnits: '', hardUnits: '', deadline: '',
     shippingOn: false, shipFlat: '',
   });
+  const digital = f.kind === 'digital';
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const setVariant = (i: number, k: keyof VariantDraft, v: string) =>
     setVariants((p) => p.map((row, x) => (x === i ? { ...row, [k]: v } : row)));
@@ -55,6 +60,24 @@ export default function Create() {
   const deadlineSecs = f.deadline ? Math.floor(new Date(`${f.deadline}T23:59:59`).getTime() / 1000) : 0;
   const deadlineTime = deadlineSecs * 1000;
   const connected = backendStatus === 'ready' && Boolean(backendToken && wallet);
+  useEffect(() => {
+    if (!editing || prefilled.current) return;
+    prefilled.current = true;
+    setF({
+      title: editing.title, description: editing.description, kind: editing.productKind,
+      softUnits: String(editing.softUnits), hardUnits: String(editing.hardUnits),
+      deadline: editing.deadlineEpoch ? new Date(editing.deadlineEpoch * 1000).toISOString().slice(0, 10) : '',
+      shippingOn: editing.shippingEnabled && editing.shippingFlat > 0,
+      shipFlat: editing.shippingFlat ? String(editing.shippingFlat) : '',
+    });
+    setVariants(editing.variants.map((v) => ({
+      color: v.color || '', size: v.size || (v.color ? '' : v.name),
+      price: String(v.price), stock: String(v.quota),
+    })));
+    setPhotos(editing.images.slice(0, 3));
+  }, [editing]);
+  const editLocked = Boolean(editing && (editing.buyers > 0 || editing.units > 0));
+  const editForeign = Boolean(editing && wallet && editing.seller !== wallet.address);
 
   // Money as stroops, parsed exactly. A price with more than 7 decimals
   // cannot be represented on-chain, so it is invalid here, not rounded.
@@ -71,7 +94,7 @@ export default function Create() {
   const prices = parsed.map((v) => v.priceStroops).filter((x): x is bigint => x !== null && x > 0n);
   const cheapest = prices.length ? prices.reduce((a, b) => (a < b ? a : b)) : 0n;
   const priciest = prices.length ? prices.reduce((a, b) => (a > b ? a : b)) : 0n;
-  const shippingStroops = f.shippingOn ? stroopsOf(f.shipFlat) : 0n;
+  const shippingStroops = !digital && f.shippingOn ? stroopsOf(f.shipFlat) : 0n;
   // Minimum raise uses the cheapest variant: any mix reaching the unit
   // minimum also reaches this raise. Maximum raise is the product-money
   // ceiling (shipping rides on top in the contract), so it never blocks
@@ -92,7 +115,7 @@ export default function Create() {
       && Number.isInteger(hardUnits) && hardUnits >= softUnits && hardUnits <= totalStock
       && deadlineTime >= tomorrow.getTime() && deadlineSecs <= Math.floor(Date.now() / 1000) + 45 * DAY
       && backendSafe),
-    Boolean(!f.shippingOn || (shippingStroops !== null && num(f.shipFlat) <= 1_000_000)),
+    Boolean(digital || !f.shippingOn || (shippingStroops !== null && num(f.shipFlat) <= 1_000_000)),
     connected && (!turnstileConfigured || Boolean(turnstileToken)),
   ][step];
   const missing = [
@@ -107,7 +130,7 @@ export default function Create() {
       !(deadlineTime >= tomorrow.getTime()) && 'a deadline from tomorrow on',
       deadlineSecs > Math.floor(Date.now() / 1000) + 45 * DAY && 'a deadline within 45 days',
       !backendSafe && 'a smaller price or maximum, the totals are too large to record'],
-    [f.shippingOn && shippingStroops === null && 'flat shipping amount, or turn shipping off'],
+    [!digital && f.shippingOn && shippingStroops === null && 'flat shipping amount, or turn shipping off'],
     [!connected && 'connect Varial above to save'],
   ][step].filter(Boolean) as string[];
 
@@ -135,11 +158,22 @@ export default function Create() {
   };
 
   const submit = async () => {
+    if (editLocked) { say('A buyer has already joined, so this campaign can no longer be edited.'); return; }
+    if (editForeign) { say('This campaign belongs to another seller wallet.'); return; }
+    if (editing && !editing.contractCampaignId) { say('This campaign has no on-chain id to replace yet.'); return; }
     if (!wallet || !connected) { say('Connect Varial first. Your draft stays on this page.'); return; }
     if (!valid) { say('Check the variants, whole-unit target, deadline within 45 days, and shipping amount first.'); return; }
     try {
       const stellar = await import('../lib/stellar');
       let created = onChain;
+      if (!created && editing?.contractCampaignId && !cancelledOld.current) {
+        // Locked terms live on-chain and cannot be edited in place.
+        // Before the first buyer, editing cancels the old campaign and
+        // creates a fresh one; the backend then rebinds this same page.
+        setBusy('cancel');
+        await stellar.invokeLive('cancel_campaign', wallet.address, editing.contractCampaignId);
+        cancelledOld.current = true;
+      }
       if (!created) {
         setBusy('key');
         const signed = await stellar.signWalletMessage('Vavia seller survey encryption key v1', wallet.address);
@@ -155,6 +189,7 @@ export default function Create() {
           deadline: deadlineSecs, production_bps: stellar.PRODUCTION_BPS,
           review_secs: stellar.REVIEW_SECS, ship_secs: stellar.SHIP_SECS,
           shipping_flat_stroops: String(shippingStroops ?? 0n),
+          product_kind: f.kind,
         };
         const termsHash = sha256(new TextEncoder().encode(JSON.stringify(terms)));
         setBusy('chain');
@@ -171,6 +206,7 @@ export default function Create() {
       }
       setBusy('save');
       const saved = await apiPost('/campaigns', backendToken, {
+        ...(editing ? { campaign_id: editing.id } : {}),
         contract_campaign_id: created.contractCampaignId,
         contract_tx_hash: created.hash,
         arbiter: stellar.DEFAULT_ARBITER,
@@ -178,6 +214,7 @@ export default function Create() {
         supplier: null,
         terms_hash: created.termsHashHex,
         title: f.title.trim(), description: f.description.trim(),
+        product_kind: f.kind,
         soft_units: softUnits, soft_funds_stroops: Number(minRaised),
         hard_units: hardUnits, hard_funds_stroops: Number(maxRaised),
         deadline: deadlineSecs,
@@ -186,17 +223,17 @@ export default function Create() {
         variants: parsed.map((v) => ({
           name: v.name, color: v.color.trim(), size: v.size.trim(),
           price: Number(v.price), quota: v.stockUnits, stock: v.stockUnits, claimed: 0,
-          shipping_enabled: f.shippingOn,
-          shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
-          shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
+          shipping_enabled: !digital && f.shippingOn,
+          shipping_flat: !digital && f.shippingOn ? num(f.shipFlat) : 0,
+          shipping_zones: !digital && f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
         })),
-        shipping_enabled: f.shippingOn,
-        shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
-        shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
+        shipping_enabled: !digital && f.shippingOn,
+        shipping_flat: !digital && f.shippingOn ? num(f.shipFlat) : 0,
+        shipping_zones: !digital && f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
         turnstile_token: turnstileToken,
       });
       await refresh();
-      say(`Campaign live on Stellar, contract campaign ${created.contractCampaignId}. Share its link with your buyers.`, 'success');
+      say(editing ? `Campaign updated on Stellar, new contract campaign ${created.contractCampaignId}. The page link stays the same.` : `Campaign live on Stellar, contract campaign ${created.contractCampaignId}. Share its link with your buyers.`, 'success');
       go(`/campaign?id=${Number(saved.campaign_id)}`);
     } catch (err) {
       const raw = err instanceof Error ? err.message : 'Could not create this campaign.';
@@ -206,12 +243,18 @@ export default function Create() {
     } finally { setBusy(''); setTurnstileReset((x) => x + 1); }
   };
 
-  const busyLabel = busy === 'key' ? 'Signing seller key...'
+  const busyLabel = busy === 'cancel' ? 'Sign cancelling the old campaign in Varial...'
+    : busy === 'key' ? 'Signing seller key...'
     : busy === 'chain' ? 'Sign create campaign in Varial...'
       : busy === 'save' ? 'Saving campaign page...' : '';
   return (
     <section className="section narrow dash-page">
-      <PageHead eyebrow="Create" title="Start a preorder" sub="Preview the whole form first. Connect only when you save." />
+      {editing
+        ? <PageHead eyebrow="Edit campaign" title="Edit your preorder" sub="No buyer has joined yet, so everything can still change." />
+        : <PageHead eyebrow="Create" title="Start a preorder" sub="Preview the whole form first. Connect only when you save." />}
+      {editLocked && <div className="panel"><h3>Editing is locked</h3><p className="muted">A buyer has already joined this campaign. Price, stock, target, deadline, and shipping stay exactly as buyers saw them.</p></div>}
+      {editForeign && <div className="panel"><h3>Another seller campaign</h3><p className="muted">Connect the seller wallet that created this campaign to edit it.</p></div>}
+      {editing && !editLocked && !editForeign && <div className="panel"><h3>How editing works</h3><p className="muted">Title, description, photos, variants, price, stock, target, deadline, and shipping can all change because no buyer has joined. Saving signs two Varial transactions: cancel the old on-chain campaign, then create the edited one. This page and its link stay the same.</p></div>}
       {!connected && (
         <div className="panel connect-preview">
           <h3>Preview before you connect</h3>
@@ -229,6 +272,18 @@ export default function Create() {
         <fieldset className="wizard-fieldset" disabled={Boolean(onChain) || Boolean(busy)}>
         {step === 0 && (<>
           <h3>What are you making?</h3>
+          <div className="kind-picker" role="group" aria-label="Product type">
+            <button type="button" className={`kind-card ${!digital ? 'selected' : ''}`} aria-pressed={!digital}
+              onClick={() => setF((p) => ({ ...p, kind: 'physical' }))}>
+              <strong>Physical product</strong>
+              <span>Something you make and ship, or hand over at pickup. Buyers share an address only after the minimum is reached and production starts.</span>
+            </button>
+            <button type="button" className={`kind-card ${digital ? 'selected' : ''}`} aria-pressed={digital}
+              onClick={() => setF((p) => ({ ...p, kind: 'digital', shippingOn: false }))}>
+              <strong>Digital product</strong>
+              <span>A download, link, code, or file. No shipping and no buyer address. After the minimum is reached, you release a delivery card on each buyer order page.</span>
+            </button>
+          </div>
           <div className="form-grid">
             {field('Product name', 'title', 'text', 'Your product name')}
             <label className="wide">Description<textarea value={f.description} placeholder="What buyers get, in plain words." onChange={(e) => set('description', e.target.value)} /></label>
@@ -298,11 +353,18 @@ export default function Create() {
         </>)}
         {step === 2 && (<>
           <h3>Delivery</h3>
-          <div className="form-grid">
-            <label className="wide shipping-toggle"><input type="checkbox" checked={f.shippingOn} onChange={(e) => set('shippingOn', e.target.checked)} /> Charge one flat shipping price per order, whatever the quantity or variants. Leave off for digital goods or pickup.</label>
-            {f.shippingOn && field('Flat shipping per order (XLM)', 'shipFlat', 'number', '5')}
-          </div>
-          <Note>Shipping locks in the contract with the order, charged once per buyer. Buyer addresses are encrypted in the buyer browser for you only.</Note>
+          {digital ? (<>
+            <p className="muted">This is a digital product, so shipping is off and buyers never share an address.
+              After the minimum is reached, you save a delivery card (a private link, instructions, or a unique code per buyer)
+              in your Selling page and release it. Each buyer opens it from My orders.</p>
+            <Note>Do not put the download link or codes in the public description. They belong in the private delivery card.</Note>
+          </>) : (<>
+            <div className="form-grid">
+              <label className="wide shipping-toggle"><input type="checkbox" checked={f.shippingOn} onChange={(e) => set('shippingOn', e.target.checked)} /> Charge one flat shipping price per order, whatever the quantity or variants. Leave off for pickup only.</label>
+              {f.shippingOn && field('Flat shipping per order (XLM)', 'shipFlat', 'number', '5')}
+            </div>
+            <Note>Shipping locks in the contract with the order, charged once per buyer. Buyer addresses are encrypted in the buyer browser for you only, and only after the minimum is reached and production starts.</Note>
+          </>)}
         </>)}
         {step === 3 && (<>
           <h3>Review</h3>
@@ -312,7 +374,8 @@ export default function Create() {
               <div className="row" key={i}><span>Variant {i + 1}</span><strong>{v.name || 'Not set'}, {v.price || '0'} XLM, stock {v.stock || '0'}</strong></div>
             ))}
             <div className="row"><span>Photos</span><strong>{photos.length} of 3</strong></div>
-            <div className="row"><span>Shipping</span><strong>{f.shippingOn ? `${f.shipFlat || 0} XLM flat per order` : 'Off'}</strong></div>
+            <div className="row"><span>Product type</span><strong>{digital ? 'Digital, delivery card after the minimum' : 'Physical, shipped or pickup'}</strong></div>
+            <div className="row"><span>Shipping</span><strong>{digital ? 'Off, digital product' : f.shippingOn ? `${f.shipFlat || 0} XLM flat per order` : 'Off'}</strong></div>
             <div className="row"><span>Target</span><strong>{f.softUnits || 0} to {f.hardUnits || 0} units</strong></div>
             <div className="row"><span>Deadline</span><strong>{f.deadline || 'Not set'}</strong></div>
             <div className="row"><span>Release</span><strong>60% production, rest after delivery, 7 day review, ship within 14 days</strong></div>
@@ -331,8 +394,8 @@ export default function Create() {
         )}
         <div className="wizard-actions">
           {step > 0 && <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setStep(step - 1)}>Back</button>}
-          <button className="btn btn-primary" type="submit" disabled={Boolean(busy) || !valid}>
-            {busyLabel || (step < 3 ? `Continue to ${steps[step + 1]}` : onChain ? 'Retry saving campaign page' : 'Create on Stellar and save')}
+          <button className="btn btn-primary" type="submit" disabled={Boolean(busy) || !valid || editLocked || editForeign}>
+            {busyLabel || (step < 3 ? `Continue to ${steps[step + 1]}` : onChain ? 'Retry saving campaign page' : editing ? 'Cancel old, create edited campaign' : 'Create on Stellar and save')}
           </button>
         </div>
       </form>

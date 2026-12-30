@@ -102,7 +102,7 @@ export default function Campaign() {
   const wallet = useWallet();
   const [selectedId, setSelectedId] = useState<number | null>(() => campaignIdFromHash());
   const [query, setQuery] = useState('');
-  const [cart, setCart] = useState<number[]>([1]);
+  const [cart, setCart] = useState<number[]>([]);
   const selected: CampaignType | null = campaigns.find((x) => x.id === selectedId) || null;
   const shown = useMemo(() => campaigns.filter((x) => x.title.toLowerCase().includes(query.trim().toLowerCase())), [campaigns, query]);
 
@@ -111,7 +111,7 @@ export default function Campaign() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => { setCart([1]); }, [selectedId]);
+  useEffect(() => { setCart([]); }, [selectedId]);
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
   const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };

@@ -812,3 +812,125 @@
 .show-price{display:inline-flex;align-items:center;gap:5px}
 .join-total strong{display:inline-flex;align-items:center;gap:6px}
 .cart-row-main small{display:flex;align-items:center;gap:5px}
+
+/* Ticket lives in its own popup, never stuffed into the join box.
+   On a phone the ticket turns vertical: body on top, stub as a
+   horizontal tear-off strip below, style picker in a neat grid,
+   download and share side by side. */
+.ticket-ready{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px;border:1px solid #f0dcc0;border-radius:14px;background:#fff7e8;color:#6b3a12;font-weight:750}
+.ticket-open-btn{flex:0 0 auto}
+.ticket-popup{width:min(680px,100%)}
+.ticket-popup-sub{margin:0 40px 2px;color:#75634f;font-size:13.5px}
+.ticket-popup .ticket-wrap{margin-top:12px}
+.ticket-popup .ticket-style-picker{margin-top:14px}
+.ticket-popup .ticket-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ticket-popup .ticket-actions .btn{flex:1 1 150px;min-height:44px}
+@media(max-width:620px){
+  .ticket-overlay{padding:10px;align-items:start}
+  .ticket-popup{width:100%;max-height:calc(100dvh - 20px);padding:16px 14px 14px;border-radius:22px}
+  .ticket-popup-title{font-size:19px;margin-right:44px}
+  .ticket-popup-sub{margin-right:44px}
+  .dash-page .ticket-popup .preorder-ticket{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;
+    -webkit-mask-image:radial-gradient(circle 13px at 0 calc(100% - 118px),transparent 12.5px,#000 13.5px),radial-gradient(circle 13px at 100% calc(100% - 118px),transparent 12.5px,#000 13.5px);
+    mask-image:radial-gradient(circle 13px at 0 calc(100% - 118px),transparent 12.5px,#000 13.5px),radial-gradient(circle 13px at 100% calc(100% - 118px),transparent 12.5px,#000 13.5px)}
+  .dash-page .ticket-popup .ticket-body{padding:16px 16px 12px}
+  .dash-page .ticket-popup .ticket-kicker{padding-right:104px}
+  .dash-page .ticket-popup .ticket-logo{height:24px}
+  .dash-page .ticket-popup .ticket-stamp{top:14px;right:14px;padding:4px 9px 5px}
+  .dash-page .ticket-popup .ticket-inner{grid-template-columns:88px minmax(0,1fr);gap:13px;margin-top:12px}
+  .dash-page .ticket-popup .ticket-photo{width:88px;height:88px}
+  .dash-page .ticket-popup .ticket-words h3{font-size:20px}
+  .dash-page .ticket-popup .ticket-stub{grid-template-columns:1fr 1fr 1fr;align-items:center;gap:6px 10px;
+    min-height:118px;padding:14px 18px;text-align:left}
+  .dash-page .ticket-popup .ticket-stub::before{top:-1px;bottom:auto;left:10px;right:10px;width:auto;height:2px;
+    background-image:radial-gradient(circle,rgba(0,0,0,.28) 3px,transparent 3.6px);background-size:15px 2px;background-repeat:repeat-x}
+  .dash-page .ticket-popup .ticket-admit{grid-column:1/-1;text-align:center}
+  .dash-page .ticket-popup .ticket-barcode{grid-column:1/-1;height:34px}
+  .dash-page .ticket-popup .ticket-stub small{grid-column:3;text-align:right;align-self:end}
+  .dash-page .ticket-popup .ticket-serial{display:none}
+  .dash-page .ticket-popup .ticket-style-picker{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dash-page .ticket-popup .ticket-style-picker button{justify-content:center;min-height:42px;padding:8px 6px;font-size:12.5px}
+  .dash-page .ticket-popup .ticket-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dash-page .ticket-popup .ticket-actions .btn{flex:none;min-height:46px;padding:0 8px;font-size:13.5px}
+  .ticket-ready{flex-direction:column;align-items:stretch;text-align:center}
+}
+
+/* Ticket PNG export: a clone of the on-screen ticket at the desktop
+   popup width, so the download is the same render as the web ticket
+   on every device, never a separately drawn picture. */
+.ticket-export-scope{position:fixed;left:-10000px;top:0;width:1060px;pointer-events:none}
+.dash-page.ticket-export-scope .preorder-ticket{grid-template-columns:minmax(0,1fr) 172px;grid-template-rows:none;
+  -webkit-mask-image:radial-gradient(circle 15px at calc(100% - 172px) 0,transparent 14.5px,#000 15.5px),radial-gradient(circle 15px at calc(100% - 172px) 100%,transparent 14.5px,#000 15.5px);
+  mask-image:radial-gradient(circle 15px at calc(100% - 172px) 0,transparent 14.5px,#000 15.5px),radial-gradient(circle 15px at calc(100% - 172px) 100%,transparent 14.5px,#000 15.5px)}
+.dash-page.ticket-export-scope .ticket-body{padding:18px 20px 14px}
+.dash-page.ticket-export-scope .ticket-kicker{padding-right:0;font-size:11px;letter-spacing:.14em}
+.dash-page.ticket-export-scope .ticket-logo{height:27px}
+.dash-page.ticket-export-scope .ticket-inner{grid-template-columns:118px minmax(0,1fr) 84px;gap:15px;margin-top:10px}
+.dash-page.ticket-export-scope .ticket-photo{width:118px;height:118px}
+.dash-page.ticket-export-scope .ticket-mascot{display:block;animation:none;transform:none}
+.dash-page.ticket-export-scope .ticket-words h3{font-size:23px}
+.dash-page.ticket-export-scope .ticket-stamp{top:16px;right:18px;padding:5px 13px 6px}
+.dash-page.ticket-export-scope .ticket-stamp b{font-size:15px}
+.dash-page.ticket-export-scope .ticket-stamp i{font-size:8.5px}
+.dash-page.ticket-export-scope .ticket-stub{grid-template-columns:none;min-height:0;padding:18px 22px 18px 16px;gap:11px;text-align:center}
+.dash-page.ticket-export-scope .ticket-stub::before{top:10px;bottom:10px;left:-1px;right:auto;width:2px;height:auto;
+  background-image:radial-gradient(circle,rgba(0,0,0,.28) 3px,transparent 3.6px);background-size:2px 15px;background-repeat:repeat-y}
+.dash-page.ticket-export-scope .ticket-barcode{height:42px}
+.dash-page.ticket-export-scope .ticket-serial{display:block}
+.dash-page.ticket-export-scope .ticket-stub strong{font-size:18px}
+.dash-page.ticket-export-scope .ticket-admit{grid-column:auto}
+.dash-page.ticket-export-scope .ticket-barcode{grid-column:auto}
+.dash-page.ticket-export-scope .ticket-stub small{grid-column:auto;text-align:center}
+
+/* Order status, chat, digital delivery, product kind */
+.dash-page .order-head-actions{margin:0 0 14px;align-items:center}
+.dash-page .order-status-panel,.dash-page .campaign-status-panel,.dash-page .digital-delivery-form{margin-top:16px}
+.dash-page .order-status-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dash-page .order-status-head h3{margin:0}
+.dash-page .order-status-head .phase-pill{background:var(--d-soft,#fff4ea);color:var(--d-accent-dark,#9a3412)}
+.dash-page .status-timeline{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:14px 0 4px;padding:0}
+.dash-page .status-timeline li{display:flex;align-items:center;gap:7px;padding:6px 10px 6px 6px;border:1px solid var(--d-line,#e9ded3);
+  border-radius:999px;font-size:12.5px;font-weight:650;color:var(--d-muted,#756a63);background:var(--d-surface,#fff)}
+.dash-page .status-timeline li span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;
+  background:#f1e5d2;color:#7a4a12;font-size:11px;font-weight:850}
+.dash-page .status-timeline li.done{color:#116b47;border-color:#bfe3d2}
+.dash-page .status-timeline li.done span{background:#16835a;color:#fff}
+.dash-page .status-timeline li.current{color:var(--d-ink,#201713);border-color:var(--d-accent,#e85d1f);background:var(--d-soft,#fff4ea)}
+.dash-page .status-timeline li.current span{background:var(--d-accent,#e85d1f);color:#fff}
+.dash-page .fulfillment-locked .show-progress{margin:12px 0}
+.dash-page .digital-delivery-card .digital-title{display:block;font-size:16px;margin:6px 0}
+.dash-page .digital-secret{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;padding:12px;
+  border:1px dashed var(--d-accent,#e85d1f);border-radius:12px;background:var(--d-soft,#fff4ea)}
+.dash-page .digital-secret code{font-size:15px;font-weight:750;word-break:break-all;flex:1;min-width:0}
+.dash-page .kind-picker{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 16px}
+.dash-page .kind-card{display:grid;gap:6px;text-align:left;padding:16px;border:1.5px solid var(--d-line,#e9ded3);
+  border-radius:14px;background:var(--d-surface,#fff);color:inherit;font:inherit;cursor:pointer}
+.dash-page .kind-card strong{font-size:15px}
+.dash-page .kind-card span{font-size:13px;line-height:1.5;color:var(--d-muted,#756a63)}
+.dash-page .kind-card.selected{border-color:var(--d-accent,#e85d1f);background:var(--d-soft,#fff4ea)}
+.dash-page .order-chat-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dash-page .order-chat-head h3{margin:0}
+.dash-page .order-chat-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:650}
+.dash-page .order-chat-rules{font-size:12.5px;line-height:1.5;color:var(--d-muted,#756a63);margin:8px 0 12px}
+.dash-page .order-chat-list{display:grid;gap:10px;max-height:420px;overflow-y:auto;padding-right:2px}
+.dash-page .order-chat-msg{max-width:88%;padding:10px 12px;border:1px solid var(--d-line,#e9ded3);
+  border-radius:14px 14px 14px 4px;background:var(--d-surface,#fff)}
+.dash-page .order-chat-msg.mine{justify-self:end;border-radius:14px 14px 4px 14px;background:var(--d-soft,#fff4ea);
+  border-color:color-mix(in srgb,var(--d-accent,#e85d1f) 35%,var(--d-line,#e9ded3))}
+.dash-page .order-chat-msg small{display:block;font-size:11.5px;font-weight:700;color:var(--d-muted,#756a63);margin-bottom:3px}
+.dash-page .order-chat-msg p{margin:0;font-size:14px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.dash-page .order-chat-report-btn{margin-top:6px;padding:2px 0;background:none;border:0;color:var(--d-muted,#756a63);
+  font:inherit;font-size:12px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.dash-page .order-chat-report{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dash-page .order-chat-report input{flex:1;min-width:140px;min-height:36px}
+.dash-page .order-chat-send{margin-top:14px}
+.dash-page .order-chat-send textarea{min-height:56px}
+.dash-page .order-chat-send-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}
+@media(max-width:620px){
+  .dash-page .kind-picker{grid-template-columns:1fr}
+  .dash-page .status-timeline li{font-size:12px;padding-right:8px}
+  .dash-page .order-chat-msg{max-width:96%}
+  .dash-page .order-head-actions .btn,.dash-page .order-head-actions .ticket-open-btn{flex:1 1 auto}
+}
+
+.tx-hash-line a{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}

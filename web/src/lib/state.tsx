@@ -5,12 +5,31 @@ import type { RoleMembership } from './roles';
 export type ShippingZone = { name: string; price: number };
 export type Variant = { name: string; color?: string; size?: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
 export type Phase = 'open' | 'funded' | 'cancelled' | 'failed' | 'production' | 'shipped' | 'completed' | 'disputed' | 'resolved' | 'unknown';
+export type ProductKind = 'physical' | 'digital';
+export type FulfillmentStatus = 'open' | 'minimum_reached' | 'in_production' | 'ready_to_ship' | 'ready_for_pickup'
+  | 'digital_ready' | 'shipped' | 'delivered' | 'completed' | 'refunded' | 'disputed' | 'cancelled' | 'failed';
+export const FULFILLMENT_STATUSES: FulfillmentStatus[] = ['open', 'minimum_reached', 'in_production', 'ready_to_ship',
+  'ready_for_pickup', 'digital_ready', 'shipped', 'delivered', 'completed', 'refunded', 'disputed', 'cancelled', 'failed'];
+const STATUS_LABELS: Record<string, string> = {
+  open: 'Open', minimum_reached: 'Minimum reached', in_production: 'In production', production: 'In production',
+  ready_to_ship: 'Ready to ship', ready_for_pickup: 'Ready for pickup', digital_ready: 'Digital ready',
+  shipped: 'Shipped', delivered: 'Delivered', completed: 'Completed', refunded: 'Refunded',
+  disputed: 'Disputed', cancelled: 'Cancelled', failed: 'Failed', funded: 'Minimum reached',
+  resolved: 'Completed', joined: 'Open', received: 'Delivered',
+};
+// One human label for every status string the backend or chain may
+// send, so no page ever shows a raw snake_case status to a buyer.
+export const statusLabel = (status?: string | null): string => {
+  const key = String(status || '').trim().toLowerCase();
+  return STATUS_LABELS[key] || (key ? key.replace(/_/g, ' ').replace(/^./, (ch) => ch.toUpperCase()) : 'Open');
+};
 export type Campaign = {
   id: number; contractCampaignId: number | null; title: string; seller: string; supplier: string; arbiter: string; description: string;
   variants: Variant[]; softUnits: number; softFunds: number; hardUnits: number; hardFunds: number;
   raised: number; units: number; buyers: number; phase: Phase;
+  productKind: ProductKind; fulfillmentStatus: FulfillmentStatus | '';
   feePaid: number; productionPaid: number; finalPaid: number; refunded: number;
-  shipsBy: string; deadlineDays: number; reviewDays: number;
+  shipsBy: string; deadlineDays: number; deadlineEpoch: number; reviewDays: number;
   shippingEnabled: boolean; shippingFlat: number; shippingZones: ShippingZone[]; images: string[];
   sellerName: string; sellerAvatarColor: string; sellerAvatarImage: string;
   sellerIdentities: { provider: string; handle: string; displayName: string }[];
@@ -20,7 +39,30 @@ export type OrderItem = { variant_id: number; name: string; qty: number; price: 
 export type BackendOrder = {
   id: string; campaign_id: number; buyer: string; variant_id: number; qty: number; items?: OrderItem[];
   amount_stroops: number; shipping_zone?: string; shipping_stroops?: number; receipt: string; title: string; received_at?: number; dispute_deadline?: number; status?: string;
+  order_status?: string; tx_hash?: string; product_kind?: string; fulfillment_status?: string;
 };
+
+// The status a buyer or seller should see. Backend fulfillment wins,
+// then the order row, then a derivation from phase and progress for
+// legacy rows that predate fulfillment tracking.
+export function effectiveStatus(campaign: Campaign, order?: BackendOrder | null): FulfillmentStatus {
+  const fromOrder = String(order?.fulfillment_status || order?.order_status || '').toLowerCase();
+  if ((FULFILLMENT_STATUSES as string[]).includes(fromOrder)) return fromOrder as FulfillmentStatus;
+  if (campaign.fulfillmentStatus) return campaign.fulfillmentStatus;
+  if (order?.received_at) return 'delivered';
+  switch (campaign.phase) {
+    case 'cancelled': return 'cancelled';
+    case 'failed': return 'failed';
+    case 'production': return 'in_production';
+    case 'shipped': return 'shipped';
+    case 'disputed': return 'disputed';
+    case 'completed': case 'resolved': return 'completed';
+    default:
+      return campaign.softUnits > 0 && campaign.units >= campaign.softUnits ? 'minimum_reached' : 'open';
+  }
+}
+export const orderProductKind = (campaign: Campaign, order?: BackendOrder | null): ProductKind =>
+  (String(order?.product_kind || '').toLowerCase() === 'digital' || campaign.productKind === 'digital') ? 'digital' : 'physical';
 
 const stroops = (v: unknown) => Number(v || 0) / 10_000_000;
 function mapCampaign(raw: Record<string, any>): Campaign {
@@ -46,10 +88,13 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     hardUnits: Number(raw.hard_units || 0), hardFunds: stroops(raw.hard_funds_stroops),
     raised: stroops(raw.raised_stroops), units: Number(raw.units || 0), buyers: Number(raw.buyers || 0),
     phase: (['open','cancelled','failed','production','shipped','disputed','resolved','completed'][Number(raw.phase)] || String(raw.phase || 'open').toLowerCase()) as Phase,
+    productKind: String(raw.product_kind || '').toLowerCase() === 'digital' ? 'digital' : 'physical',
+    fulfillmentStatus: (FULFILLMENT_STATUSES as string[]).includes(String(raw.fulfillment_status || '').toLowerCase())
+      ? String(raw.fulfillment_status).toLowerCase() as FulfillmentStatus : '',
     feePaid: stroops(raw.fee_paid_stroops), productionPaid: stroops(raw.production_paid_stroops),
     finalPaid: stroops(raw.final_paid_stroops), refunded: stroops(raw.refunded_stroops),
     shipsBy: String(raw.ships_by || 'Not set'),
-    deadlineDays: deadline ? Math.max(0, Math.ceil((deadline * 1000 - Date.now()) / 86_400_000)) : 0,
+    deadlineEpoch: deadline, deadlineDays: deadline ? Math.max(0, Math.ceil((deadline * 1000 - Date.now()) / 86_400_000)) : 0,
     reviewDays: Number(raw.review_days || 7),
     shippingEnabled: Boolean(raw.shipping_enabled),
     shippingFlat: Number(raw.shipping_flat ?? raw.shipping_zones?.[0]?.price ?? 0),

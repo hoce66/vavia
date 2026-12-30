@@ -72,8 +72,31 @@ function argsFor(action: LiveAction, address: string, campaignId: number, varian
   }
 }
 
+// Spendable native balance in stroops: Horizon balance minus
+// liabilities and the Stellar minimum reserve. An empty or
+// underfunded wallet must be stopped before Varial is asked to sign,
+// never discovered from a failed simulation.
+export async function readSpendableBalance(address: string): Promise<bigint> {
+  const res = await fetch(`https://horizon-testnet.stellar.org/accounts/${encodeURIComponent(address)}`);
+  if (res.status === 404) return 0n;
+  if (!res.ok) throw new Error('Could not read your testnet wallet balance. Nothing was signed.');
+  const account = await res.json() as {
+    balances?: Array<{ asset_type?: string; balance?: string; buying_liabilities?: string; selling_liabilities?: string }>;
+    subentry_count?: number; num_sponsoring?: number; num_sponsored?: number;
+  };
+  const native = account.balances?.find((b) => b.asset_type === 'native');
+  if (!native) return 0n;
+  const stroops = (v?: string) => xlmToStroops(v || '0') ?? 0n;
+  const entries = 2 + (account.subentry_count || 0)
+    + (account.num_sponsoring || 0) - (account.num_sponsored || 0);
+  const reserve = BigInt(Math.max(0, entries)) * (STROOPS_PER_XLM / 2n);
+  const spendable = stroops(native.balance) - stroops(native.buying_liabilities)
+    - stroops(native.selling_liabilities) - reserve;
+  return spendable > 0n ? spendable : 0n;
+}
+
 async function invokeContract(
-  fn: string, address: string, args: xdr.ScVal[],
+  fn: string, address: string, args: xdr.ScVal[], expectedSpendStroops = 0n,
 ): Promise<{ hash: string; result: unknown }> {
   await assertTestnet();
   const account = await server.getAccount(address);
@@ -86,6 +109,13 @@ async function invokeContract(
   const MAX_FEE_STROOPS = 10_000_000; // 1 XLM hard cap, shown to the user before signing
   if (Number(prepared.fee) > MAX_FEE_STROOPS) {
     throw new Error(`Prepared network fee ${prepared.fee} stroops exceeds the 1 XLM cap. Nothing was signed.`);
+  }
+  // Last gate before signing: the wallet must cover the locked amount
+  // plus the actual prepared fee, on top of its minimum reserve.
+  const spendable = await readSpendableBalance(address);
+  const needed = expectedSpendStroops + BigInt(prepared.fee);
+  if (spendable < needed) {
+    throw new Error(`Insufficient testnet balance: this needs ${fmtStroops(needed)} XLM including the network fee, but only ${fmtStroops(spendable)} XLM is spendable. Top up testnet XLM first. Nothing was signed.`);
   }
   const signed = await signTransaction(prepared.toXDR(), { networkPassphrase: PASSPHRASE, address });
   if (signed.error) throw new Error(signed.error.message || 'Signing was declined. Nothing was submitted.');
@@ -180,7 +210,7 @@ export async function createCampaignOnChain(
 // One lock for the whole cart: qty per variant index, flat shipping
 // charged once by the contract. Returns the stroops actually locked.
 export async function contributeCart(
-  buyer: string, contractCampaignId: number, qtys: number[],
+  buyer: string, contractCampaignId: number, qtys: number[], expectedSpendStroops = 0n,
 ): Promise<{ hash: string; lockedStroops: bigint | null }> {
   if (!qtys.length || qtys.length > MAX_VARIANTS || qtys.every((q) => q === 0)
       || qtys.some((q) => !Number.isInteger(q) || q < 0)) {
@@ -197,7 +227,7 @@ export async function contributeCart(
     nativeToScVal(BigInt(contractCampaignId), { type: 'u64' }),
     xdr.ScVal.scvVec(items),
   ];
-  const { hash, result } = await invokeContract('contribute_cart', buyer, args);
+  const { hash, result } = await invokeContract('contribute_cart', buyer, args, expectedSpendStroops);
   const locked = typeof result === 'bigint' ? result
     : typeof result === 'number' ? BigInt(result) : null;
   return { hash, lockedStroops: locked };

@@ -1438,7 +1438,12 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
           ...variant,
           claimed: claimedByVariant.get(index) ?? 0,
         })),
-      product_kind: row.product_kind,
+      product_kind: productKindOf(row),
+      fulfillment_status: deriveFulfillment(
+        row,
+        own.reduce((sum: number, order: any) => sum + order.qty, 0),
+        own.reduce((sum: number, order: any) => sum + Number(order.amount_stroops), 0),
+      ),
       shipping_enabled: row.shipping_enabled,
       shipping_flat: Array.isArray(row.shipping_zones_json)
         ? Number(row.shipping_zones_json[0]?.price || 0)
@@ -1489,6 +1494,182 @@ async function fetchOrder(orderId: string): Promise<Record<string, any> | null> 
     .eq("id", orderId)
     .maybeSingle();
   return data ?? null;
+}
+
+
+// Fulfillment is the off-chain delivery story layered on the contract
+// phase. The contract still decides money movement; this status only
+// decides when addresses, tracking, pickup, chat, and digital delivery
+// open. Minimums are counted from verified orders only, so an unverified
+// row can never unlock delivery data.
+function productKindOf(campaign: CampaignRow | null | undefined): string {
+  return campaign?.product_kind === "digital" ? "digital" : "physical";
+}
+
+function minimumReached(
+  campaign: CampaignRow,
+  units: number,
+  raisedStroops: number,
+): boolean {
+  const softUnits = Number(campaign.soft_units || 0);
+  const softFunds = Number(campaign.soft_funds_stroops || 0);
+  return softUnits > 0 && softFunds > 0 && units >= softUnits &&
+    raisedStroops >= softFunds;
+}
+
+function deriveFulfillment(
+  campaign: CampaignRow,
+  units: number,
+  raisedStroops: number,
+): string {
+  const phase = String(campaign.phase || "open").toLowerCase();
+  // Terminal and shipped contract phases win over any creator-set status.
+  if (
+    ["cancelled", "failed", "completed", "disputed", "shipped"].includes(phase)
+  ) return phase;
+  const stored = String(campaign.fulfillment_status || "open").toLowerCase();
+  if (stored === "refunded" || stored === "delivered") return stored;
+  const minimum = minimumReached(campaign, units, raisedStroops);
+  if (
+    minimum &&
+    ["in_production", "ready_to_ship", "ready_for_pickup", "digital_ready"]
+      .includes(stored)
+  ) return stored;
+  if (phase === "production") return "in_production";
+  if (minimum) return "minimum_reached";
+  return "open";
+}
+
+type CampaignState = {
+  phase: string;
+  fulfillment_status: string;
+  minimum_reached: boolean;
+  units: number;
+  raised_stroops: number;
+  product_kind: string;
+};
+
+async function verifiedOrderTotals(
+  campaignIds: number[],
+): Promise<Map<number, { units: number; raised: number }>> {
+  const totals = new Map<number, { units: number; raised: number }>();
+  if (!campaignIds.length) return totals;
+  const { data, error } = await db.from("orders")
+    .select("campaign_id, qty, amount_stroops")
+    .eq("on_chain_verified", true)
+    .in("campaign_id", campaignIds);
+  if (error) throw new Error("verified order totals unavailable");
+  for (const order of data ?? []) {
+    const entry = totals.get(order.campaign_id) ?? { units: 0, raised: 0 };
+    entry.units += Number(order.qty || 0);
+    entry.raised += Number(order.amount_stroops || 0);
+    totals.set(order.campaign_id, entry);
+  }
+  return totals;
+}
+
+function stateFromTotals(
+  campaign: CampaignRow,
+  totals: Map<number, { units: number; raised: number }>,
+): CampaignState {
+  const entry = totals.get(campaign.campaign_id) ?? { units: 0, raised: 0 };
+  return {
+    phase: String(campaign.phase || "open").toLowerCase(),
+    fulfillment_status: deriveFulfillment(campaign, entry.units, entry.raised),
+    minimum_reached: minimumReached(campaign, entry.units, entry.raised),
+    units: entry.units,
+    raised_stroops: entry.raised,
+    product_kind: productKindOf(campaign),
+  };
+}
+
+async function campaignState(
+  campaign: CampaignRow,
+  refreshPhase = false,
+): Promise<CampaignState> {
+  if (refreshPhase) {
+    const seller = await userAddress(campaign.seller_id);
+    if (seller) {
+      await refreshCampaignPhases(
+        [campaign],
+        new Map([[campaign.seller_id, seller]]),
+      );
+    }
+  }
+  return stateFromTotals(
+    campaign,
+    await verifiedOrderTotals([campaign.campaign_id]),
+  );
+}
+
+async function fulfillmentMap(
+  campaigns: CampaignRow[],
+): Promise<Map<number, CampaignState>> {
+  const totals = await verifiedOrderTotals(
+    campaigns.map((campaign) => campaign.campaign_id),
+  );
+  return new Map(
+    campaigns.map((campaign) => [
+      campaign.campaign_id,
+      stateFromTotals(campaign, totals),
+    ]),
+  );
+}
+
+function deriveOrderStatus(
+  order: Record<string, any>,
+  fulfillmentStatus: string,
+  disputeOpen = false,
+): string {
+  const own = String(order.status || "joined").toLowerCase();
+  if (disputeOpen || own === "disputed" || fulfillmentStatus === "disputed") {
+    return "disputed";
+  }
+  if (
+    own === "refunded" || own === "cancelled" ||
+    ["refunded", "cancelled", "failed"].includes(fulfillmentStatus)
+  ) return "refunded";
+  if (fulfillmentStatus === "completed") return "completed";
+  if (order.received_at || own === "received" || own === "delivered") {
+    return "delivered";
+  }
+  if (own === "shipped" || fulfillmentStatus === "shipped") return "shipped";
+  if (fulfillmentStatus === "open") return "joined";
+  if (
+    [
+      "minimum_reached",
+      "in_production",
+      "ready_to_ship",
+      "ready_for_pickup",
+      "digital_ready",
+      "delivered",
+    ].includes(fulfillmentStatus)
+  ) return fulfillmentStatus;
+  return "joined";
+}
+
+async function notifyVerifiedBuyers(
+  campaign: CampaignRow,
+  kind: string,
+  title: string,
+  body: string,
+): Promise<void> {
+  const { data } = await db.from("orders").select("buyer_id")
+    .eq("campaign_id", campaign.campaign_id)
+    .eq("on_chain_verified", true);
+  const buyerIds = [
+    ...new Set((data ?? []).map((order: any) => order.buyer_id)),
+  ].filter((buyerId) => buyerId !== campaign.seller_id);
+  if (!buyerIds.length) return;
+  await db.from("notifications").insert(
+    buyerIds.map((buyerId) => ({
+      user_id: buyerId,
+      campaign_id: campaign.campaign_id,
+      kind,
+      title,
+      body,
+    })),
+  );
 }
 
 async function handlePublicCampaigns(req: Request): Promise<Response> {
@@ -1967,12 +2148,35 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   if (existing && existing.seller_id !== session.userId) {
     return fail(req, 403, "Campaign belongs to another seller.");
   }
-  if (
+  // Editing locked terms before the first buyer means replacing the
+  // on-chain campaign: the old one must already be cancelled by the
+  // seller and no verified order may exist. After a buyer joins, the
+  // contract id and every locked term stay exactly as buyers saw them.
+  const replacing = Boolean(
     existing?.contract_campaign_id &&
     suppliedContractCampaignId !== null &&
-    Number(existing.contract_campaign_id) !== suppliedContractCampaignId
-  ) {
-    return fail(req, 409, "contract_campaign_id is locked for this campaign.");
+    Number(existing.contract_campaign_id) !== suppliedContractCampaignId,
+  );
+  if (replacing && existing) {
+    const { count } = await db.from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("campaign_id", existing.campaign_id)
+      .eq("on_chain_verified", true);
+    if ((count ?? 0) > 0) {
+      return fail(req, 409, "A buyer has already joined, so this campaign can no longer be edited.");
+    }
+    let oldChain: OnChainCampaign;
+    try {
+      oldChain = await fetchOnChainCampaign(
+        Number(existing.contract_campaign_id),
+        session.wallet,
+      );
+    } catch (error) {
+      return onChainFailure(req, error, "Campaign");
+    }
+    if (oldChain.seller !== session.wallet || oldChain.status !== "cancelled") {
+      return fail(req, 409, "Cancel the old on-chain campaign first, then save the edited campaign.");
+    }
   }
   const contractCampaignId = suppliedContractCampaignId ??
     (existing?.contract_campaign_id
@@ -2036,11 +2240,15 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
       "Use whole units, a maximum at or above the minimum, positive variant prices with quotas, and a deadline.",
     );
   }
+  if (
+    body.product_kind !== undefined && body.product_kind !== "physical" &&
+    body.product_kind !== "digital"
+  ) {
+    return fail(req, 400, "product_kind must be physical or digital.");
+  }
   const productKind = body.product_kind === undefined
     ? (existing?.product_kind ?? "physical")
-    : body.product_kind === "digital"
-    ? "digital"
-    : "physical";
+    : body.product_kind;
 
   // Flat shipping, one price for every buyer. Absent on edit keeps the
   // locked stored value.
@@ -2080,6 +2288,10 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     }
     shippingFlatStroops = stored;
   } else {
+    shippingEnabled = false;
+    shippingFlatStroops = 0;
+  }
+  if (productKind === "digital") {
     shippingEnabled = false;
     shippingFlatStroops = 0;
   }
@@ -2135,7 +2347,7 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     // Product kind is not on-chain, and on the older contract neither is
     // shipping; once a row is verified both are locked so the seller
     // cannot raise shipping after buyers lock.
-    if (existing?.on_chain_verified) {
+    if (existing?.on_chain_verified && !replacing) {
       const lockedShipping = storedShippingStroops(existing);
       const claimedShipping = shippingEnabled ? shippingFlatStroops : 0;
       if (lockedShipping === null || claimedShipping !== lockedShipping) {
@@ -2268,6 +2480,7 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     ships_by: asText(body.ships_by, 100) ?? existing?.ships_by ??
       "14 days after target",
     phase,
+    ...(replacing ? { fulfillment_status: "open" } : {}),
     variants_json: variantsJson,
     product_kind: productKind,
     shipping_enabled: shippingEnabled,
@@ -2314,7 +2527,7 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   await grantRole(arbiterId, "arbiter", campaignId);
   await audit(
     session.userId,
-    existing ? "campaign_synced" : "campaign_created",
+    replacing ? "campaign_replaced" : existing ? "campaign_synced" : "campaign_created",
     campaignId,
     { contract_campaign_id: contractCampaignId, on_chain_verified: onChainVerified },
   );
@@ -2335,34 +2548,52 @@ async function handleMyOrders(req: Request): Promise<Response> {
     .from("orders")
     .select("*")
     .eq("buyer_id", session.userId)
+    .eq("on_chain_verified", true)
     .order("created_at", { ascending: false });
   if (error) return fail(req, 503, "Orders are unavailable.");
-  const campaignIds = [...new Set((data ?? []).map((o: any) => o.campaign_id))];
-  const { data: campaigns } = campaignIds.length
-    ? await db.from("campaign_metadata").select("campaign_id, title")
-      .in("campaign_id", campaignIds)
-    : { data: [] };
-  const titleOf = new Map(
-    (campaigns ?? []).map((c: any) => [c.campaign_id, c.title]),
+  const orders = data ?? [];
+  const campaignIds = [...new Set(orders.map((o: any) => o.campaign_id))];
+  const [{ data: campaigns }, { data: disputes }] = await Promise.all([
+    campaignIds.length
+      ? db.from("campaign_metadata").select("*").in("campaign_id", campaignIds)
+      : Promise.resolve({ data: [] }),
+    orders.length
+      ? db.from("disputes").select("order_id")
+        .in("order_id", orders.map((o: any) => o.id)).eq("status", "open")
+      : Promise.resolve({ data: [] }),
+  ]);
+  const campaignOf = new Map<number, any>(
+    (campaigns ?? []).map((c: any) => [c.campaign_id, c]),
   );
+  const states = await fulfillmentMap(campaigns ?? []);
+  const disputed = new Set((disputes ?? []).map((d: any) => d.order_id));
   return json(req, 200, {
-    orders: (data ?? []).map((order: any) => ({
-      id: order.id,
-      campaign_id: order.campaign_id,
-      buyer: session.wallet,
-      variant_id: order.variant_id,
-      items: Array.isArray(order.items_json) ? order.items_json : [],
-      on_chain_verified: Boolean(order.on_chain_verified),
-      qty: order.qty,
-      amount_stroops: Number(order.amount_stroops),
-      shipping_zone: order.shipping_zone,
-      shipping_stroops: Number(order.shipping_stroops || 0),
-      receipt: order.receipt_code,
-      status: order.status,
-      title: titleOf.get(order.campaign_id) ?? "",
-      received_at: epochSeconds(order.received_at),
-      dispute_deadline: epochSeconds(order.dispute_deadline),
-    })),
+    orders: orders.map((order: any) => {
+      const campaign = campaignOf.get(order.campaign_id);
+      const state = states.get(order.campaign_id);
+      const fulfillment = state?.fulfillment_status ?? "open";
+      return {
+        id: order.id,
+        campaign_id: order.campaign_id,
+        buyer: session.wallet,
+        variant_id: order.variant_id,
+        items: Array.isArray(order.items_json) ? order.items_json : [],
+        on_chain_verified: true,
+        qty: order.qty,
+        amount_stroops: Number(order.amount_stroops),
+        shipping_zone: order.shipping_zone,
+        shipping_stroops: Number(order.shipping_stroops || 0),
+        receipt: order.receipt_code,
+        tx_hash: order.tx_hash ?? "",
+        status: order.status,
+        order_status: deriveOrderStatus(order, fulfillment, disputed.has(order.id)),
+        product_kind: state?.product_kind ?? productKindOf(campaign),
+        fulfillment_status: fulfillment,
+        title: campaign?.title ?? "",
+        received_at: epochSeconds(order.received_at),
+        dispute_deadline: epochSeconds(order.dispute_deadline),
+      };
+    }),
     data_source: "backend-database",
   });
 }
@@ -2380,30 +2611,152 @@ async function handleSellerOrders(req: Request): Promise<Response> {
     return fail(req, 403, "Seller only.");
   }
   const { data, error } = await db.from("orders").select("*")
-    .eq("campaign_id", campaignId).order("created_at", { ascending: false });
+    .eq("campaign_id", campaignId)
+    .eq("on_chain_verified", true)
+    .order("created_at", { ascending: false });
   if (error) return fail(req, 503, "Orders are unavailable.");
-  const buyerIds = [...new Set((data ?? []).map((o: any) => o.buyer_id))];
-  const { data: buyers } = buyerIds.length
-    ? await db.from("users").select("id, stellar_address").in("id", buyerIds)
-    : { data: [] };
+  const orders = data ?? [];
+  const buyerIds = [...new Set(orders.map((o: any) => o.buyer_id))];
+  const [{ data: buyers }, { data: disputes }, state] = await Promise.all([
+    buyerIds.length
+      ? db.from("users").select("id, stellar_address").in("id", buyerIds)
+      : Promise.resolve({ data: [] }),
+    orders.length
+      ? db.from("disputes").select("order_id")
+        .in("order_id", orders.map((o: any) => o.id)).eq("status", "open")
+      : Promise.resolve({ data: [] }),
+    campaignState(campaign, true),
+  ]);
   const addressOf = new Map((buyers ?? []).map((u: any) => [u.id, u.stellar_address]));
+  const disputed = new Set((disputes ?? []).map((d: any) => d.order_id));
   return json(req, 200, {
-    orders: (data ?? []).map((order: any) => ({
+    orders: orders.map((order: any) => ({
       id: order.id,
       campaign_id: order.campaign_id,
       buyer: addressOf.get(order.buyer_id) ?? "",
       variant_id: order.variant_id,
       items: Array.isArray(order.items_json) ? order.items_json : [],
-      on_chain_verified: Boolean(order.on_chain_verified),
+      on_chain_verified: true,
       qty: order.qty,
       amount_stroops: Number(order.amount_stroops),
       shipping_zone: order.shipping_zone,
       shipping_stroops: Number(order.shipping_stroops || 0),
       receipt: order.receipt_code,
+      tx_hash: order.tx_hash ?? "",
       status: order.status,
+      order_status: deriveOrderStatus(
+        order,
+        state.fulfillment_status,
+        disputed.has(order.id),
+      ),
+      product_kind: state.product_kind,
+      fulfillment_status: state.fulfillment_status,
       title: campaign.title,
       received_at: epochSeconds(order.received_at),
     })),
+    product_kind: state.product_kind,
+    fulfillment_status: state.fulfillment_status,
+  });
+}
+
+async function handleCampaignStatus(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
+  const wanted = typeof body.status === "string" ? body.status.trim() : "";
+  if (campaignId === null) return fail(req, 400, "Campaign id required.");
+  const campaign = await fetchCampaign(campaignId);
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  if (campaign.seller_id !== session.userId) {
+    return fail(req, 403, "Seller only.");
+  }
+  const creatorStatuses = [
+    "in_production",
+    "ready_to_ship",
+    "ready_for_pickup",
+    "digital_ready",
+  ];
+  if (!creatorStatuses.includes(wanted)) {
+    return fail(
+      req,
+      409,
+      "Creator status must be in_production, ready_to_ship, ready_for_pickup, or digital_ready.",
+    );
+  }
+  const state = await campaignState(campaign, true);
+  const current = state.fulfillment_status;
+  if (current === wanted) {
+    return json(req, 200, {
+      campaign_id: campaignId,
+      status: wanted,
+      fulfillment_status: wanted,
+      product_kind: state.product_kind,
+      minimum_reached: state.minimum_reached,
+    });
+  }
+  if (
+    ["cancelled", "failed", "completed", "disputed", "shipped", "refunded"]
+      .includes(current)
+  ) {
+    return fail(req, 409, `Campaign is ${current}; its status cannot change.`);
+  }
+  if (state.phase === "unknown") {
+    return fail(req, 409, "Stellar verification is unavailable right now. Try again shortly.");
+  }
+  if (!state.minimum_reached) {
+    return fail(
+      req,
+      409,
+      "The minimum has not been reached yet, so production cannot start.",
+    );
+  }
+  if (wanted === "in_production" && current !== "minimum_reached") {
+    return fail(req, 409, `Campaign is already ${current}; it cannot go back to production.`);
+  }
+  if (wanted === "ready_to_ship" || wanted === "ready_for_pickup") {
+    if (state.product_kind !== "physical") {
+      return fail(req, 409, "Shipping and pickup status are for physical products only.");
+    }
+    if (current !== "in_production") {
+      return fail(req, 409, "Start production before marking orders ready.");
+    }
+  }
+  if (wanted === "digital_ready") {
+    if (state.product_kind !== "digital") {
+      return fail(req, 409, "Digital delivery status is for digital products only.");
+    }
+    if (current !== "in_production" && current !== "minimum_reached") {
+      return fail(req, 409, "Digital delivery can open after the minimum is reached.");
+    }
+  }
+  const { error } = await db.from("campaign_metadata").update({
+    fulfillment_status: wanted,
+    updated_at: new Date().toISOString(),
+  }).eq("campaign_id", campaignId).eq("seller_id", session.userId);
+  if (error) return fail(req, 503, "Campaign status could not be saved.");
+  await audit(session.userId, "campaign_status_changed", campaignId, {
+    from: current,
+    to: wanted,
+  });
+  const titles: Record<string, string> = {
+    in_production: "Production started",
+    ready_to_ship: "Orders are ready to ship",
+    ready_for_pickup: "Orders are ready for pickup",
+    digital_ready: "Digital delivery is ready",
+  };
+  await notifyVerifiedBuyers(
+    campaign,
+    "production_released",
+    titles[wanted],
+    campaign.title,
+  );
+  return json(req, 200, {
+    campaign_id: campaignId,
+    status: wanted,
+    fulfillment_status: wanted,
+    product_kind: state.product_kind,
+    minimum_reached: true,
   });
 }
 
@@ -2629,7 +2982,12 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   ) ?? (existingOrders ?? [])[0] ?? null;
   const receipt = existing?.receipt_code ??
     `VV-${randomToken(4).replace(/[^A-Za-z0-9]/g, "X").toUpperCase().slice(0, 8)}`;
+  const suppliedTxHash = typeof body.tx_hash === "string" &&
+      /^[0-9a-fA-F]{64}$/.test(body.tx_hash.trim())
+    ? body.tx_hash.trim().toLowerCase()
+    : null;
   const payload: Json = {
+    ...(suppliedTxHash ? { tx_hash: suppliedTxHash } : {}),
     campaign_id: campaignId,
     buyer_id: session.userId,
     variant_id: items[0].variant_id,
@@ -2713,6 +3071,22 @@ async function handleSurveySubmit(req: Request): Promise<Response> {
   if (!order || order.buyer_id !== session.userId) {
     return fail(req, 403, "Only the buyer can submit this survey.");
   }
+  const campaign = await fetchCampaign(order.campaign_id);
+  const surveyState = campaign ? await campaignState(campaign, true) : null;
+  if (
+    !order.on_chain_verified || !campaign || !surveyState ||
+    surveyState.phase === "unknown" ||
+    surveyState.product_kind !== "physical" || !surveyState.minimum_reached ||
+    !["in_production", "ready_to_ship", "ready_for_pickup"].includes(
+      surveyState.fulfillment_status,
+    )
+  ) {
+    return fail(
+      req,
+      409,
+      "Address opens after the minimum is reached and the creator starts production.",
+    );
+  }
   const encrypted = body.encrypted as Json | undefined;
   if (!encrypted || typeof encrypted !== "object" || "survey" in body) {
     return fail(
@@ -2741,7 +3115,6 @@ async function handleSurveySubmit(req: Request): Promise<Response> {
   if (mode === "pickup" && (!pickupHash || pickupHash.length !== 32)) {
     return fail(req, 400, "pickup_hash required.");
   }
-  const campaign = await fetchCampaign(order.campaign_id);
   const { data: seller } = await db.from("users")
     .select("encryption_fingerprint")
     .eq("id", campaign?.seller_id)
@@ -2781,7 +3154,7 @@ async function handleSurveyRead(req: Request): Promise<Response> {
   const order = await fetchOrder(orderId);
   if (!order) return fail(req, 404, "Order not found.");
   const campaign = await fetchCampaign(order.campaign_id);
-  if (!campaign || campaign.seller_id !== session.userId) {
+  if (!order.on_chain_verified || !campaign || campaign.seller_id !== session.userId) {
     return fail(
       req,
       403,
@@ -2849,6 +3222,21 @@ async function handlePickupVerify(req: Request): Promise<Response> {
   if (!campaign || campaign.seller_id !== session.userId) {
     return fail(req, 403, "Seller only.");
   }
+  const pickupState = await campaignState(campaign, true);
+  if (
+    !order.on_chain_verified || pickupState.phase === "unknown" ||
+    pickupState.product_kind !== "physical" ||
+    !pickupState.minimum_reached ||
+    !["ready_for_pickup", "in_production"].includes(
+      pickupState.fulfillment_status,
+    )
+  ) {
+    return fail(
+      req,
+      409,
+      "Pickup opens after the minimum is reached and the creator marks orders ready for pickup.",
+    );
+  }
   const { data: survey } = await db.from("encrypted_surveys")
     .select("pickup_hash, mode")
     .eq("order_id", order.id)
@@ -2876,8 +3264,8 @@ async function handleOrderReceived(req: Request): Promise<Response> {
   const body = await readJson(req);
   const order = await fetchOrder(String(body.order_id ?? ""));
   if (!order) return fail(req, 404, "Order not found.");
-  if (order.buyer_id !== session.userId) {
-    return fail(req, 403, "Only the buyer can confirm receipt.");
+  if (order.buyer_id !== session.userId || !order.on_chain_verified) {
+    return fail(req, 403, "Only the buyer of a verified order can confirm receipt.");
   }
   const deadline = await markReceived(order);
   return json(req, 200, {
@@ -2911,6 +3299,21 @@ async function handleTrackingSave(req: Request): Promise<Response> {
   const campaign = order ? await fetchCampaign(order.campaign_id) : null;
   if (!order || !campaign || campaign.seller_id !== session.userId) {
     return fail(req, 403, "Seller only.");
+  }
+  const trackingState = await campaignState(campaign, true);
+  if (
+    !order.on_chain_verified || trackingState.phase === "unknown" ||
+    trackingState.product_kind !== "physical" ||
+    !trackingState.minimum_reached ||
+    !["ready_to_ship", "in_production"].includes(
+      trackingState.fulfillment_status,
+    )
+  ) {
+    return fail(
+      req,
+      409,
+      "Tracking opens after the minimum is reached and the creator starts production.",
+    );
   }
   const carrier = asText(body.carrier, 100);
   const trackingNumber = asText(body.tracking_number, 200);
@@ -2984,8 +3387,8 @@ async function handleTrackingRead(req: Request): Promise<Response> {
   const order = await fetchOrder(orderId);
   if (!order) return fail(req, 404, "Order not found.");
   const campaign = await fetchCampaign(order.campaign_id);
-  if (order.buyer_id !== session.userId &&
-    campaign?.seller_id !== session.userId) {
+  if (!order.on_chain_verified || (order.buyer_id !== session.userId &&
+    campaign?.seller_id !== session.userId)) {
     return fail(req, 403, "Tracking is buyer and seller only.");
   }
   const { data } = await db.from("private_tracking")
@@ -3025,6 +3428,737 @@ async function handleTrackingRead(req: Request): Promise<Response> {
   });
 }
 
+
+// Order chat exists only for a verified locked order, between its buyer
+// and the campaign seller. It is a delivery channel, not a marketplace:
+// links, credentials, and off-platform payment asks are rejected so the
+// conversation cannot be used to move buyers outside escrow.
+async function orderParticipant(
+  session: Session,
+  orderId: string,
+): Promise<Record<string, any>> {
+  const order = await fetchOrder(orderId);
+  if (!order || !order.on_chain_verified) {
+    return { status: 404, error: "Verified order not found." };
+  }
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (!campaign) return { status: 404, error: "Campaign not found." };
+  const role = order.buyer_id === session.userId
+    ? "buyer"
+    : campaign.seller_id === session.userId
+    ? "seller"
+    : null;
+  if (!role) return { status: 403, error: "Buyer or seller of this order only." };
+  return {
+    order,
+    campaign,
+    role,
+    otherId: role === "buyer" ? campaign.seller_id : order.buyer_id,
+  };
+}
+
+async function chatState(
+  participant: Record<string, any>,
+  session: Session,
+  refreshPhase = false,
+): Promise<Record<string, any>> {
+  const [{ data: blocks }, state] = await Promise.all([
+    db.from("order_message_blocks").select("blocker_id, blocked_id")
+      .eq("order_id", participant.order.id),
+    campaignState(participant.campaign, refreshPhase),
+  ]);
+  const blockedByMe = (blocks ?? []).some((block: any) =>
+    block.blocker_id === session.userId
+  );
+  const blockedMe = (blocks ?? []).some((block: any) =>
+    block.blocked_id === session.userId
+  );
+  let canSend = true;
+  let reason: string | null = null;
+  let status = 409;
+  if (state.phase === "unknown") {
+    canSend = false;
+    reason = "Stellar verification is unavailable right now. Try again shortly.";
+  } else if (
+    ["refunded", "cancelled", "failed", "completed"].includes(
+      state.fulfillment_status,
+    )
+  ) {
+    canSend = false;
+    reason = `Chat is read-only because this campaign is ${state.fulfillment_status}.`;
+  } else if (blockedMe) {
+    canSend = false;
+    status = 403;
+    reason = "You have been blocked in this order chat.";
+  } else if (blockedByMe) {
+    canSend = false;
+    status = 403;
+    reason = "You blocked the other party in this order chat.";
+  }
+  return {
+    blocked_by_me: blockedByMe,
+    can_send: canSend,
+    reason,
+    status,
+    fulfillment_status: state.fulfillment_status,
+  };
+}
+
+function chatBodyProblem(body: string): string | null {
+  if (/(https?:\/\/|www\.)/i.test(body)) {
+    return "Links are not allowed in order chat.";
+  }
+  if (
+    /\b(seed phrase|recovery phrase|mnemonic|private key|secret key|password|passcode|one[- ]time (code|password)|otp)\b/i
+      .test(body) || /\bS[A-Z2-7]{55}\b/.test(body)
+  ) {
+    return "Never share a seed phrase, password, OTP, or private key.";
+  }
+  if (
+    /\b(outside vavia|off[- ]platform|bayar di luar|pembayaran di luar|transfer langsung|bayar langsung|direct transfer|bank transfer|wire transfer)\b/i
+      .test(body) ||
+    /\b(pay|payment|transfer|send (money|payment|funds))\b.{0,40}\b(directly|direct|bank|wallet|whatsapp|telegram|outside)\b/i
+      .test(body)
+  ) {
+    return "Keep payment inside Vavia escrow. Off-platform payment is not allowed.";
+  }
+  return null;
+}
+
+async function handleOrderMessagesList(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const orderId = new URL(req.url).searchParams.get("order_id") ?? "";
+  const participant = await orderParticipant(session, orderId);
+  if (participant.error) return fail(req, participant.status, participant.error);
+  const [{ data, error }, state] = await Promise.all([
+    db.from("order_messages")
+      .select("id, sender_id, sender_role, body, created_at")
+      .eq("order_id", participant.order.id)
+      .order("created_at", { ascending: false })
+      .limit(500),
+    chatState(participant, session),
+  ]);
+  if (error) return fail(req, 503, "Order chat is unavailable.");
+  return json(req, 200, {
+    order_id: participant.order.id,
+    messages: [...(data ?? [])].reverse().map((message: any) => ({
+      id: message.id,
+      sender_role: message.sender_role,
+      body: message.body,
+      created_at: epochSeconds(message.created_at),
+      mine: message.sender_id === session.userId,
+    })),
+    blocked_by_me: state.blocked_by_me,
+    blocked: state.blocked_by_me,
+    can_send: state.can_send,
+    reason: state.reason,
+    fulfillment_status: state.fulfillment_status,
+  });
+}
+
+async function handleOrderMessageCreate(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const participant = await orderParticipant(
+    session,
+    String(body.order_id ?? ""),
+  );
+  if (participant.error) return fail(req, participant.status, participant.error);
+  const text = typeof body.body === "string" ? body.body.trim() : "";
+  if (!text || text.length > 1000) {
+    return fail(req, 400, "Write 1 to 1000 characters.");
+  }
+  const problem = chatBodyProblem(text);
+  if (problem) return fail(req, 400, problem);
+  const state = await chatState(participant, session, true);
+  if (!state.can_send) return fail(req, state.status, state.reason);
+
+  const now = Date.now();
+  const countSince = async (sinceMs: number) => {
+    const { count, error } = await db.from("order_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("order_id", participant.order.id)
+      .eq("sender_id", session.userId)
+      .gte("created_at", new Date(now - sinceMs).toISOString());
+    if (error) throw new Error("chat rate limit unavailable");
+    return count ?? 0;
+  };
+  const [lastMinute, lastDay, recent] = await Promise.all([
+    countSince(60_000),
+    countSince(86_400_000),
+    db.from("order_messages").select("body")
+      .eq("order_id", participant.order.id)
+      .eq("sender_id", session.userId)
+      .gte("created_at", new Date(now - 600_000).toISOString()),
+  ]);
+  if (lastMinute >= 5) {
+    return fail(req, 429, "Too many messages. Wait a minute before sending more.");
+  }
+  if (lastDay >= 60) {
+    return fail(req, 429, "Daily order chat limit reached. Try again tomorrow.");
+  }
+  const normalized = text.toLowerCase().replace(/\s+/g, " ");
+  if (
+    (recent.data ?? []).some((message: any) =>
+      String(message.body).trim().toLowerCase().replace(/\s+/g, " ") ===
+        normalized
+    )
+  ) {
+    return fail(req, 429, "That exact message was already sent in the last 10 minutes.");
+  }
+  const { data, error } = await db.from("order_messages").insert({
+    campaign_id: participant.campaign.campaign_id,
+    order_id: participant.order.id,
+    sender_id: session.userId,
+    sender_role: participant.role,
+    body: text,
+  }).select("id, sender_role, body, created_at").single();
+  if (error || !data) return fail(req, 503, "Message could not be sent.");
+  return json(req, 201, {
+    ok: true,
+    message: {
+      ...data,
+      created_at: epochSeconds(data.created_at),
+      mine: true,
+    },
+  });
+}
+
+async function handleOrderMessageBlock(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const participant = await orderParticipant(
+    session,
+    String(body.order_id ?? ""),
+  );
+  if (participant.error) return fail(req, participant.status, participant.error);
+  if (participant.otherId === session.userId) {
+    return fail(req, 409, "You cannot block yourself.");
+  }
+  if (body.blocked === false) {
+    const { error } = await db.from("order_message_blocks").delete()
+      .eq("order_id", participant.order.id)
+      .eq("blocker_id", session.userId);
+    if (error) return fail(req, 503, "Block could not be removed.");
+    await audit(session.userId, "order_chat_unblocked", participant.campaign.campaign_id, {
+      order_id: participant.order.id,
+    });
+    const state = await chatState(participant, session);
+    return json(req, 200, {
+      ok: true,
+      blocked: false,
+      blocked_by_me: false,
+      can_send: state.can_send,
+      reason: state.reason,
+    });
+  }
+  const { error } = await db.from("order_message_blocks").upsert({
+    order_id: participant.order.id,
+    blocker_id: session.userId,
+    blocked_id: participant.otherId,
+  }, { onConflict: "order_id,blocker_id", ignoreDuplicates: true });
+  if (error) return fail(req, 503, "Block could not be saved.");
+  await audit(session.userId, "order_chat_blocked", participant.campaign.campaign_id, {
+    order_id: participant.order.id,
+  });
+  return json(req, 200, {
+    ok: true,
+    blocked: true,
+    blocked_by_me: true,
+    can_send: false,
+  });
+}
+
+async function handleOrderMessageReport(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const messageId = typeof body.message_id === "string" ? body.message_id : "";
+  const reason = body.reason === undefined || body.reason === null ||
+      body.reason === ""
+    ? "Reported from order chat"
+    : asText(body.reason, 500);
+  if (!/^[0-9a-fA-F-]{36}$/.test(messageId) || !reason) {
+    return fail(req, 400, "Message and a short reason are required.");
+  }
+  const { data: message } = await db.from("order_messages")
+    .select("id, order_id, campaign_id, sender_id")
+    .eq("id", messageId).maybeSingle();
+  if (!message) return fail(req, 404, "Message not found.");
+  const participant = await orderParticipant(session, message.order_id);
+  if (participant.error) return fail(req, participant.status, participant.error);
+  if (message.sender_id === session.userId) {
+    return fail(req, 400, "You cannot report your own message.");
+  }
+  const { error } = await db.from("order_message_reports").upsert({
+    message_id: message.id,
+    reporter_id: session.userId,
+    reason,
+  }, { onConflict: "message_id,reporter_id", ignoreDuplicates: true });
+  if (error) return fail(req, 503, "Report could not be saved.");
+  await audit(session.userId, "order_chat_reported", message.campaign_id, {
+    order_id: message.order_id,
+    message_id: message.id,
+  });
+  return json(req, 201, { ok: true, reported: true });
+}
+
+// Digital delivery secrets and unique codes are encrypted with the same
+// server data key as tracking numbers. The seller can replace or add to
+// them, but no seller endpoint ever returns a stored secret or code.
+async function encryptDigitalSecret(
+  campaignId: number,
+  plain: string,
+): Promise<{ ciphertext: string; nonce: string }> {
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = new Uint8Array(
+    await crypto.subtle.encrypt(
+      {
+        name: "AES-GCM",
+        iv: nonce as BufferSource,
+        additionalData: encoder.encode(`vavia-digital:${campaignId}`) as BufferSource,
+      },
+      await trackingMasterKey(),
+      encoder.encode(plain),
+    ),
+  );
+  return { ciphertext: byteaHex(ciphertext), nonce: byteaHex(nonce) };
+}
+
+async function decryptDigitalSecret(
+  campaignId: number,
+  ciphertextValue: unknown,
+  nonceValue: unknown,
+): Promise<string> {
+  const ciphertext = byteaToBytes(ciphertextValue);
+  const nonce = byteaToBytes(nonceValue);
+  if (!ciphertext || !nonce) throw new Error("digital secret unreadable");
+  const plain = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: nonce as BufferSource,
+      additionalData: encoder.encode(`vavia-digital:${campaignId}`) as BufferSource,
+    },
+    await trackingMasterKey(),
+    ciphertext as BufferSource,
+  );
+  return decoder.decode(plain);
+}
+
+async function digitalDeliveryStatus(
+  campaignId: number,
+): Promise<Record<string, any>> {
+  const [{ data: delivery }, total, assigned] = await Promise.all([
+    db.from("digital_deliveries").select("*")
+      .eq("campaign_id", campaignId).maybeSingle(),
+    db.from("digital_codes").select("id", { count: "exact", head: true })
+      .eq("campaign_id", campaignId),
+    db.from("digital_codes").select("id", { count: "exact", head: true })
+      .eq("campaign_id", campaignId).not("assigned_order_id", "is", null),
+  ]);
+  return {
+    campaign_id: campaignId,
+    exists: Boolean(delivery),
+    method: delivery?.method ?? null,
+    title: delivery?.title ?? null,
+    instructions: delivery?.instructions ?? "",
+    released: Boolean(delivery?.released_at),
+    released_at: delivery?.released_at ?? null,
+    codes_total: total.count ?? 0,
+    codes_count: total.count ?? 0,
+    codes_assigned: assigned.count ?? 0,
+    saved: Boolean(delivery),
+    delivery: delivery ?? null,
+  };
+}
+
+function publicDigitalStatus(status: Record<string, any>): Json {
+  const { delivery: _delivery, ...rest } = status;
+  return rest;
+}
+
+async function sellerDigitalCampaign(
+  session: Session,
+  campaignId: number | null,
+): Promise<Record<string, any>> {
+  if (campaignId === null) return { status: 400, error: "Campaign id required." };
+  const campaign = await fetchCampaign(campaignId);
+  if (!campaign) return { status: 404, error: "Campaign not found." };
+  if (campaign.seller_id !== session.userId) {
+    return { status: 403, error: "Seller only." };
+  }
+  if (productKindOf(campaign) !== "digital") {
+    return { status: 409, error: "Digital delivery is for digital products only." };
+  }
+  return { campaign };
+}
+
+async function handleDigitalDeliverySave(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const found = await sellerDigitalCampaign(
+    session,
+    asInt(body.campaign_id, 0, 9_007_199_254_740_991),
+  );
+  if (found.error) return fail(req, found.status, found.error);
+  const campaign = found.campaign;
+  const method = typeof body.method === "string" ? body.method : "";
+  if (!["link", "instructions", "unique_code"].includes(method)) {
+    return fail(req, 400, "method must be link, instructions, or unique_code.");
+  }
+  const status = await digitalDeliveryStatus(campaign.campaign_id);
+  const existing = status.delivery;
+  const title = body.title === undefined
+    ? (existing?.title ?? "Digital delivery")
+    : asText(body.title, 200);
+  if (!title) return fail(req, 400, "A delivery title is required.");
+  if (
+    body.instructions !== undefined &&
+    (typeof body.instructions !== "string" || body.instructions.length > 4000)
+  ) return fail(req, 400, "Instructions must be 4000 characters or less.");
+  const instructions = body.instructions === undefined
+    ? (existing?.instructions ?? "")
+    : String(body.instructions).trim();
+  if (
+    body.secret !== undefined && body.secret !== null &&
+    (typeof body.secret !== "string" || body.secret.trim().length > 4000)
+  ) return fail(req, 400, "Secret must be 4000 characters or less.");
+  const suppliedSecret = typeof body.secret === "string" && body.secret.trim()
+    ? body.secret.trim()
+    : null;
+  if (body.codes !== undefined && !Array.isArray(body.codes)) {
+    return fail(req, 400, "codes must be a list.");
+  }
+  const rawCodes = Array.isArray(body.codes) ? body.codes : [];
+  if (rawCodes.length > 1000) return fail(req, 400, "Add at most 1000 codes at a time.");
+  const codes: string[] = [];
+  for (const value of rawCodes) {
+    if (typeof value !== "string" || !value.trim() || value.trim().length > 500) {
+      return fail(req, 400, "Each code must be 1 to 500 characters.");
+    }
+    if (!codes.includes(value.trim())) codes.push(value.trim());
+  }
+  if (method !== "unique_code" && codes.length) {
+    return fail(req, 400, "Codes only apply to unique_code delivery.");
+  }
+  if (existing?.released_at && (existing.method !== method || suppliedSecret || codes.length)) {
+    return fail(
+      req,
+      409,
+      "Delivery is already released. Only the title and instructions can change.",
+    );
+  }
+  const keepSecret = !suppliedSecret && existing?.method === method
+    ? existing
+    : null;
+  if (method === "link" && !suppliedSecret && !keepSecret?.secret_ciphertext) {
+    return fail(req, 400, "A delivery link is required.");
+  }
+  if (method === "instructions" && !suppliedSecret && !keepSecret?.secret_ciphertext && !instructions) {
+    return fail(req, 400, "Add instructions or delivery content.");
+  }
+
+  // Codes are append-only and deduplicated against stored plaintext
+  // server-side, so one code can never be handed to two buyers.
+  let newCodes = codes;
+  if (codes.length && status.codes_total > 0) {
+    const { data: storedCodes, error } = await db.from("digital_codes")
+      .select("code_ciphertext, code_nonce")
+      .eq("campaign_id", campaign.campaign_id);
+    if (error) return fail(req, 503, "Delivery codes are unavailable.");
+    const known = new Set<string>();
+    try {
+      for (const row of storedCodes ?? []) {
+        known.add(
+          await decryptDigitalSecret(
+            campaign.campaign_id,
+            row.code_ciphertext,
+            row.code_nonce,
+          ),
+        );
+      }
+    } catch {
+      return fail(req, 503, "Delivery codes are unavailable.");
+    }
+    newCodes = codes.filter((code) => !known.has(code));
+  }
+
+  let secretCiphertext: string | null = keepSecret?.secret_ciphertext ?? null;
+  let secretNonce: string | null = keepSecret?.secret_nonce ?? null;
+  if (suppliedSecret && method !== "unique_code") {
+    const encrypted = await encryptDigitalSecret(
+      campaign.campaign_id,
+      suppliedSecret,
+    );
+    secretCiphertext = encrypted.ciphertext;
+    secretNonce = encrypted.nonce;
+  }
+  if (method === "unique_code") {
+    secretCiphertext = null;
+    secretNonce = null;
+  }
+  if (existing && existing.method === "unique_code" && method !== "unique_code") {
+    await db.from("digital_codes").delete()
+      .eq("campaign_id", campaign.campaign_id)
+      .is("assigned_order_id", null);
+  }
+  const { error } = await db.from("digital_deliveries").upsert({
+    campaign_id: campaign.campaign_id,
+    method,
+    title,
+    instructions,
+    secret_ciphertext: secretCiphertext,
+    secret_nonce: secretNonce,
+    released_at: existing?.released_at ?? null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "campaign_id" });
+  if (error) return fail(req, 503, "Digital delivery could not be saved.");
+  if (newCodes.length) {
+    const rows = [];
+    for (const code of newCodes) {
+      const encrypted = await encryptDigitalSecret(campaign.campaign_id, code);
+      rows.push({
+        campaign_id: campaign.campaign_id,
+        code_ciphertext: encrypted.ciphertext,
+        code_nonce: encrypted.nonce,
+      });
+    }
+    const { error: codeError } = await db.from("digital_codes").insert(rows);
+    if (codeError) return fail(req, 503, "Delivery codes could not be saved.");
+  }
+  await audit(session.userId, "digital_delivery_saved", campaign.campaign_id, {
+    method,
+    codes_added: newCodes.length,
+  });
+  return json(req, 200, {
+    ok: true,
+    ...publicDigitalStatus(
+      await digitalDeliveryStatus(campaign.campaign_id),
+    ),
+  });
+}
+
+async function handleDigitalDeliverySellerStatus(
+  req: Request,
+): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const campaignId = asInt(
+    new URL(req.url).searchParams.get("campaign_id"),
+    0,
+    9_007_199_254_740_991,
+  );
+  const found = await sellerDigitalCampaign(session, campaignId);
+  if (found.error) return fail(req, found.status, found.error);
+  return json(
+    req,
+    200,
+    publicDigitalStatus(
+      await digitalDeliveryStatus(found.campaign.campaign_id),
+    ),
+  );
+}
+
+async function handleDigitalDeliveryRelease(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const body = await readJson(req);
+  const found = await sellerDigitalCampaign(
+    session,
+    asInt(body.campaign_id, 0, 9_007_199_254_740_991),
+  );
+  if (found.error) return fail(req, found.status, found.error);
+  const campaign = found.campaign;
+  const state = await campaignState(campaign, true);
+  if (state.phase === "unknown") {
+    return fail(req, 409, "Stellar verification is unavailable right now. Try again shortly.");
+  }
+  if (!state.minimum_reached) {
+    return fail(req, 409, "The minimum has not been reached yet, so digital delivery cannot open.");
+  }
+  if (
+    ["cancelled", "failed", "completed", "disputed", "refunded"].includes(
+      state.fulfillment_status,
+    )
+  ) {
+    return fail(req, 409, `Campaign is ${state.fulfillment_status}; digital delivery cannot open.`);
+  }
+  const status = await digitalDeliveryStatus(campaign.campaign_id);
+  const delivery = status.delivery;
+  if (!delivery) {
+    return fail(req, 409, "Set up digital delivery before releasing it.");
+  }
+  if (delivery.method === "unique_code" && status.codes_total < 1) {
+    return fail(req, 409, "Add at least one delivery code before releasing.");
+  }
+  if (
+    delivery.method !== "unique_code" && !delivery.secret_ciphertext &&
+    !delivery.instructions
+  ) {
+    return fail(req, 409, "Add delivery content before releasing it.");
+  }
+  const firstRelease = !delivery.released_at;
+  const { error } = await db.from("digital_deliveries").update({
+    released_at: delivery.released_at ?? new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }).eq("campaign_id", campaign.campaign_id);
+  if (error) return fail(req, 503, "Digital delivery could not be released.");
+  const { error: statusError } = await db.from("campaign_metadata").update({
+    fulfillment_status: "digital_ready",
+    updated_at: new Date().toISOString(),
+  }).eq("campaign_id", campaign.campaign_id).eq("seller_id", session.userId);
+  if (statusError) return fail(req, 503, "Campaign status could not be saved.");
+  await audit(session.userId, "digital_delivery_released", campaign.campaign_id, {
+    method: delivery.method,
+    codes_total: status.codes_total,
+  });
+  if (firstRelease) {
+    await notifyVerifiedBuyers(
+      campaign,
+      "production_released",
+      "Digital delivery is ready",
+      campaign.title,
+    );
+  }
+  const { count: verifiedBuyers } = await db.from("orders")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_id", campaign.campaign_id)
+    .eq("on_chain_verified", true);
+  return json(req, 200, {
+    ok: true,
+    fulfillment_status: "digital_ready",
+    codes_shortfall: delivery.method === "unique_code" &&
+      status.codes_total < (verifiedBuyers ?? 0),
+    ...publicDigitalStatus(
+      await digitalDeliveryStatus(campaign.campaign_id),
+    ),
+  });
+}
+
+async function handleOrderDigitalDelivery(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  const orderId = new URL(req.url).searchParams.get("order_id") ?? "";
+  const order = await fetchOrder(orderId);
+  if (!order || !order.on_chain_verified || order.buyer_id !== session.userId) {
+    return fail(req, 403, "Only the buyer of a verified order can open digital delivery.");
+  }
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  const state = await campaignState(campaign);
+  const unavailable = (reason: string) =>
+    json(req, 200, {
+      available: false,
+      status: state.fulfillment_status,
+      fulfillment_status: state.fulfillment_status,
+      product_kind: state.product_kind,
+      reason,
+    });
+  if (state.product_kind !== "digital") {
+    return unavailable("This is a physical product, so there is no digital delivery.");
+  }
+  if (["refunded", "cancelled", "failed"].includes(state.fulfillment_status)) {
+    return unavailable("Digital delivery is closed because this campaign did not complete.");
+  }
+  const status = await digitalDeliveryStatus(campaign.campaign_id);
+  const delivery = status.delivery;
+  if (!delivery?.released_at) {
+    return unavailable("Digital delivery is not released yet.");
+  }
+  if (delivery.method !== "unique_code") {
+    let secret: string | null = null;
+    if (delivery.secret_ciphertext) {
+      try {
+        secret = await decryptDigitalSecret(
+          campaign.campaign_id,
+          delivery.secret_ciphertext,
+          delivery.secret_nonce,
+        );
+      } catch {
+        return fail(req, 503, "Digital delivery is unavailable right now.");
+      }
+    }
+    return json(req, 200, {
+      available: true,
+      status: state.fulfillment_status,
+      fulfillment_status: state.fulfillment_status,
+      method: delivery.method,
+      title: delivery.title,
+      instructions: delivery.instructions ?? "",
+      secret,
+      link: delivery.method === "link" && secret?.startsWith("https://")
+        ? secret
+        : null,
+    });
+  }
+
+  const assignedToOrder = async () => {
+    const { data } = await db.from("digital_codes")
+      .select("id, code_ciphertext, code_nonce")
+      .eq("assigned_order_id", order.id).maybeSingle();
+    return data ?? null;
+  };
+  let assigned = await assignedToOrder();
+  let newlyAssigned = false;
+  for (let attempt = 0; attempt < 10 && !assigned; attempt++) {
+    const { data: candidate } = await db.from("digital_codes")
+      .select("id, code_ciphertext, code_nonce")
+      .eq("campaign_id", campaign.campaign_id)
+      .is("assigned_order_id", null)
+      .order("created_at", { ascending: true })
+      .limit(1).maybeSingle();
+    if (!candidate) break;
+    // The conditional update is the claim: two buyers racing for the
+    // same code cannot both win, and the unique assigned_order_id
+    // stops one order collecting a second code.
+    const { data: claimed } = await db.from("digital_codes")
+      .update({ assigned_order_id: order.id })
+      .eq("id", candidate.id)
+      .is("assigned_order_id", null)
+      .select("id, code_ciphertext, code_nonce")
+      .maybeSingle();
+    if (claimed) {
+      assigned = claimed;
+      newlyAssigned = true;
+    } else {
+      assigned = await assignedToOrder();
+    }
+  }
+  if (!assigned) assigned = await assignedToOrder();
+  if (!assigned) {
+    return unavailable("No delivery codes are left. Contact the creator in order chat.");
+  }
+  let secret: string;
+  try {
+    secret = await decryptDigitalSecret(
+      campaign.campaign_id,
+      assigned.code_ciphertext,
+      assigned.code_nonce,
+    );
+  } catch {
+    return fail(req, 503, "Digital delivery is unavailable right now.");
+  }
+  if (newlyAssigned) {
+    await audit(session.userId, "digital_code_assigned", campaign.campaign_id, {
+      order_id: order.id,
+    });
+  }
+  return json(req, 200, {
+    available: true,
+    status: state.fulfillment_status,
+    fulfillment_status: state.fulfillment_status,
+    method: delivery.method,
+    title: delivery.title,
+    instructions: delivery.instructions ?? "",
+    secret,
+    code: secret,
+  });
+}
+
 async function handleDisputeOpen(req: Request): Promise<Response> {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
@@ -3032,9 +4166,9 @@ async function handleDisputeOpen(req: Request): Promise<Response> {
   const order = await fetchOrder(String(body.order_id ?? ""));
   if (!order) return fail(req, 404, "Order not found.");
   const campaign = await fetchCampaign(order.campaign_id);
-  if (order.buyer_id !== session.userId &&
-    campaign?.seller_id !== session.userId) {
-    return fail(req, 403, "Buyer or seller only.");
+  if (!order.on_chain_verified || (order.buyer_id !== session.userId &&
+    campaign?.seller_id !== session.userId)) {
+    return fail(req, 403, "Buyer or seller of a verified order only.");
   }
   if (order.dispute_deadline &&
     new Date(order.dispute_deadline).getTime() < Date.now()) {
@@ -3107,7 +4241,8 @@ async function handleArbiterEvidence(req: Request): Promise<Response> {
   }
   const { data } = await db.from("orders")
     .select("id, buyer_id, variant_id, qty, amount_stroops, receipt_code")
-    .eq("campaign_id", campaignId);
+    .eq("campaign_id", campaignId)
+    .eq("on_chain_verified", true);
   const buyerIds = [...new Set((data ?? []).map((o: any) => o.buyer_id))];
   const { data: buyers } = buyerIds.length
     ? await db.from("users").select("id, stellar_address").in("id", buyerIds)
@@ -3552,6 +4687,18 @@ Deno.serve(async (req) => {
     if (req.method === "POST" && path === "/campaigns/complete") {
       return handleCampaignComplete(req);
     }
+    if (req.method === "POST" && path === "/campaigns/status") {
+      return handleCampaignStatus(req);
+    }
+    if (req.method === "GET" && path === "/campaigns/digital-delivery") {
+      return handleDigitalDeliverySellerStatus(req);
+    }
+    if (req.method === "POST" && path === "/campaigns/digital-delivery") {
+      return handleDigitalDeliverySave(req);
+    }
+    if (req.method === "POST" && path === "/campaigns/digital-delivery/release") {
+      return handleDigitalDeliveryRelease(req);
+    }
     if (req.method === "POST" && path === "/me/encryption-key") {
       return handleEncryptionKey(req);
     }
@@ -3569,6 +4716,21 @@ Deno.serve(async (req) => {
     }
     if (req.method === "POST" && path === "/orders/received") {
       return handleOrderReceived(req);
+    }
+    if (req.method === "GET" && path === "/orders/messages") {
+      return handleOrderMessagesList(req);
+    }
+    if (req.method === "POST" && path === "/orders/messages") {
+      return handleOrderMessageCreate(req);
+    }
+    if (req.method === "POST" && path === "/orders/messages/block") {
+      return handleOrderMessageBlock(req);
+    }
+    if (req.method === "POST" && path === "/orders/messages/report") {
+      return handleOrderMessageReport(req);
+    }
+    if (req.method === "GET" && path === "/orders/digital-delivery") {
+      return handleOrderDigitalDelivery(req);
     }
     if (req.method === "POST" && path === "/survey") {
       return handleSurveySubmit(req);

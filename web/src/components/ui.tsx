@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { toPng } from 'html-to-image';
 import { bookCover, hoodie, hoodieFolded, hoodieFront, vinylCover, wordmark, xlmCoin } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
-import { AVATAR_COLORS, backendLogin, backendLogout, fmt, getRememberMe, setRememberMe, useStore, type Campaign } from '../lib/state';
+import { AVATAR_COLORS, backendLogin, backendLogout, effectiveStatus, fmt, getRememberMe, setRememberMe, statusLabel, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiGet, apiPost } from '../lib/api';
 import { canSeeRoute, hasGlobalRole } from '../lib/roles';
 import { shortAddress, explorerTx } from '../lib/config';
@@ -479,6 +480,7 @@ const exampleCampaign: Campaign = {
   arbiter: 'example',
   description: 'A community hoodie, produced only if the group target is reached.',
   variants: [{ name: 'Midnight Navy', price: 42, quota: 180, claimed: 96 }],
+  deadlineEpoch: 0,
   softUnits: 120,
   softFunds: 5040,
   hardUnits: 180,
@@ -497,6 +499,7 @@ const exampleCampaign: Campaign = {
   shippingEnabled: false, shippingFlat: 0, shippingZones: [], images: [],
   sellerName: 'Orbit Studio', sellerAvatarColor: '#f04e23', sellerAvatarImage: 'mascot:celebrate',
   sellerIdentities: [], identityVerified: false, officialLinkUrl: '', officialLinkStatus: 'not_submitted',
+  productKind: 'physical', fulfillmentStatus: 'open',
 };
 
 export function HoodieCard({ compact = false, peek = false, example = false, campaign }: { compact?: boolean; peek?: boolean; example?: boolean; campaign?: Campaign }) {
@@ -621,6 +624,7 @@ function barcodeBars(seed: string, count: number) {
 
 export function PreorderTicket({ data }: { data: PreorderTicketData }) {
   const { say } = useStore();
+  const ticketRef = useRef<HTMLElement>(null);
   const [styleIdx, setStyleIdx] = useState(0);
   const st = TICKET_STYLES[styleIdx];
   const c = data.campaign;
@@ -631,189 +635,33 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
   const bars = barcodeBars(data.receipt + c.id, 30);
 
   const download = async () => {
-    // Real ticket fonts, not Arial: Sora display, Manrope body, mono
-    // for serials, Georgia for the rubber stamp.
+    // One render source: the PNG is the ticket element itself, cloned
+    // at the wide web width so a phone download keeps the exact
+    // web layout instead of a second hand-drawn canvas version.
+    const node = ticketRef.current;
+    if (!node) return;
+    const scope = document.createElement('div');
+    scope.className = 'dash-page ticket-export-scope';
+    const clone = node.cloneNode(true) as HTMLElement;
+    scope.appendChild(clone);
+    document.body.appendChild(scope);
     try {
-      await Promise.all([
-        document.fonts.load('800 48px "Sora Variable"'),
-        document.fonts.load('700 30px "Manrope Variable"'),
-      ]);
-    } catch { /* fall back to system fonts */ }
-    const DISPLAY = '"Sora Variable",Sora,Arial,sans-serif';
-    const BODY = '"Manrope Variable",Manrope,Arial,sans-serif';
-    const MONO = 'ui-monospace,Menlo,Consolas,monospace';
-    const dark = st.id === 'midnight';
-    const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 630;
-    const x = canvas.getContext('2d'); if (!x) return;
-    // Backdrop so the ticket shape, notches included, reads as an object.
-    x.fillStyle = '#241811'; x.fillRect(0, 0, 1200, 630);
-    x.fillStyle = 'rgba(255,176,32,.16)';
-    for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(60 + (i * 173) % 1120, 40 + (i * 97) % 550, 5 + (i % 3) * 3, 0, 7); x.fill(); }
-    const tx0 = 70, ty0 = 85, tw = 1060, th = 460, stubW = 300, perfX = tx0 + tw - stubW;
-    const grad = x.createLinearGradient(tx0, ty0, tx0 + tw, ty0 + th);
-    grad.addColorStop(0, st.paper); grad.addColorStop(1, st.paper2);
-    x.save();
-    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 42; x.shadowOffsetY = 18;
-    x.fillStyle = grad; x.beginPath(); x.roundRect(tx0, ty0, tw, th, 30); x.fill();
-    x.restore();
-    // Stub colour block, clipped to the ticket outline.
-    x.save(); x.beginPath(); x.roundRect(tx0, ty0, tw, th, 30); x.clip();
-    x.fillStyle = st.stub; x.fillRect(perfX, ty0, stubW, th);
-    // Printed pattern per style, low ink so text stays readable.
-    x.globalAlpha = dark ? 0.5 : st.id === 'mint' ? 0.16 : st.id === 'cherry' ? 0.10 : 0.32;
-    if (st.id === 'peach') {
-      for (let i = 0; i < 90; i++) {
-        x.fillStyle = i % 3 ? st.accent : st.stub;
-        x.beginPath(); x.arc(tx0 + ((i * 2654435761) % 10000) / 10000 * tw, ty0 + ((i * 40503) % 10000) / 10000 * th, 3 + (i % 4), 0, 7); x.fill();
-      }
-    } else if (st.id === 'midnight') {
-      x.fillStyle = '#ffe9b0';
-      for (let i = 0; i < 110; i++) {
-        const sx = tx0 + ((i * 149) % tw), sy = ty0 + ((i * 83) % th), r = 1.6 + (i % 3);
-        x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fill();
-        if (i % 7 === 0) { x.fillRect(sx - r * 3, sy - 0.8, r * 6, 1.6); x.fillRect(sx - 0.8, sy - r * 3, 1.6, r * 6); }
-      }
-    } else if (st.id === 'mint') {
-      x.strokeStyle = st.accent; x.lineWidth = 10;
-      for (let d = -th; d < tw; d += 46) { x.beginPath(); x.moveTo(tx0 + d, ty0 + th); x.lineTo(tx0 + d + th, ty0); x.stroke(); }
-    } else {
-      x.fillStyle = st.stub;
-      const cell = 34;
-      for (let cx = 0; cx < tw / cell; cx++) for (let cy = 0; cy < th / cell; cy++) {
-        if ((cx + cy) % 2 === 0) x.fillRect(tx0 + cx * cell, ty0 + cy * cell, cell, cell);
-      }
+      await document.fonts.ready;
+      await Promise.all(Array.from(clone.querySelectorAll('img')).map((im) => im.decode().catch(() => undefined)));
+      const url = await toPng(clone, { pixelRatio: 1.5, cacheBust: false });
+      const a = document.createElement('a');
+      a.download = `vavia-ticket-${c.id}-${st.id}.png`; a.href = url; a.click();
+      say('Ticket image downloaded. Show it off.');
+    } catch {
+      say('Ticket image could not be made. Try again.', 'error');
+    } finally {
+      scope.remove();
     }
-    x.globalAlpha = 1;
-    // Guilloche rings, like security printing on real tickets.
-    x.strokeStyle = st.accent; x.globalAlpha = 0.28; x.lineWidth = 1.4;
-    for (let r = 26; r < 210; r += 13) { x.beginPath(); x.arc(tx0 + 66, ty0 + th - 30, r, 0, 7); x.stroke(); }
-    for (let r = 20; r < 150; r += 12) { x.beginPath(); x.arc(perfX - 40, ty0 + 24, r, 0, 7); x.stroke(); }
-    x.globalAlpha = 1;
-    // Paper grain: speckles and fibres over the whole ticket.
-    for (let i = 0; i < 3200; i++) {
-      const gx = tx0 + ((i * 2654435761) % 10000) / 10000 * tw;
-      const gy = ty0 + ((i * 40503) % 10000) / 10000 * th;
-      x.fillStyle = i % 4 ? 'rgba(60,35,10,.055)' : 'rgba(255,255,255,.10)';
-      x.fillRect(gx, gy, 1.6, 1.6);
-    }
-    x.strokeStyle = 'rgba(90,55,20,.10)'; x.lineWidth = 1;
-    for (let i = 0; i < 130; i++) {
-      const fx = tx0 + ((i * 197) % tw), fy = ty0 + ((i * 113) % th);
-      x.beginPath(); x.moveTo(fx, fy); x.lineTo(fx + 7 + (i % 5) * 3, fy + ((i % 3) - 1) * 3); x.stroke();
-    }
-    // Dashed printed frame inside the edge.
-    x.strokeStyle = dark ? 'rgba(255,243,214,.5)' : 'rgba(90,50,20,.35)';
-    x.lineWidth = 2; x.setLineDash([9, 7]);
-    x.beginPath(); x.roundRect(tx0 + 16, ty0 + 16, tw - 32, th - 32, 20); x.stroke();
-    x.setLineDash([]);
-    x.restore();
-    // Perforation: punched holes with a lit rim, plus the two notches.
-    x.save();
-    for (let yy = ty0 + 26; yy < ty0 + th - 12; yy += 30) {
-      x.fillStyle = 'rgba(255,255,255,.55)';
-      x.beginPath(); x.arc(perfX, yy + 2.4, 7, 0, 7); x.fill();
-      x.fillStyle = '#241811';
-      x.beginPath(); x.arc(perfX, yy, 7, 0, 7); x.fill();
-    }
-    x.beginPath(); x.arc(perfX, ty0, 24, 0, 7); x.fill();
-    x.beginPath(); x.arc(perfX, ty0 + th, 24, 0, 7); x.fill();
-    x.restore();
-    const load = (src: string) => new Promise<HTMLImageElement | null>((res) => {
-      const im = new Image(); if (!src.startsWith('data:')) im.crossOrigin = 'anonymous';
-      im.onload = () => res(im); im.onerror = () => res(null); im.src = src;
-    });
-    const [img, mascot, logo] = await Promise.all([load(image), load(st.pose), load(wordmark)]);
-    if (img) {
-      x.save(); x.beginPath(); x.roundRect(tx0 + 40, ty0 + 118, 250, 250, 22); x.clip();
-      x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(tx0 + 40, ty0 + 118, 250, 250);
-      const scale = Math.min(250 / img.naturalWidth, 250 / img.naturalHeight);
-      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
-      x.drawImage(img, tx0 + 40 + (250 - w) / 2, ty0 + 118 + (250 - h) / 2, w, h);
-      x.restore();
-      x.strokeStyle = dark ? 'rgba(255,243,214,.45)' : 'rgba(90,50,20,.30)';
-      x.lineWidth = 2; x.setLineDash([7, 6]);
-      x.beginPath(); x.roundRect(tx0 + 40, ty0 + 118, 250, 250, 22); x.stroke(); x.setLineDash([]);
-    }
-    if (mascot) {
-      const mh = 178, mw = mh * mascot.naturalWidth / mascot.naturalHeight;
-      x.drawImage(mascot, perfX - mw + 26, ty0 + th - mh + 14, mw, mh);
-    }
-    // The real Vavia wordmark, printed top left.
-    if (logo) {
-      const lh = 42, lw = lh * logo.naturalWidth / logo.naturalHeight;
-      x.save();
-      if (dark) x.filter = 'brightness(0) invert(1)';
-      x.drawImage(logo, tx0 + 38, ty0 + 30, lw, lh);
-      x.restore();
-    }
-    x.fillStyle = st.soft; x.font = `700 21px ${MONO}`;
-    x.fillText(`PREORDER ★ RECEIPT ${data.receipt}`, tx0 + 40, ty0 + 102);
-    x.fillStyle = st.ink; x.font = `800 48px ${DISPLAY}`;
-    const words = c.title.split(' '); let line = ''; let y = ty0 + 164; const lines: string[] = [];
-    for (const w of words) { if (x.measureText(line + ' ' + w).width > 400 && line) { lines.push(line); line = w; } else line = line ? `${line} ${w}` : w; }
-    lines.push(line);
-    for (const l of lines.slice(0, 3)) { x.fillText(l, tx0 + 322, y); y += 50; }
-    x.font = `700 29px ${BODY}`; x.fillStyle = st.soft;
-    x.fillText(`${data.qty} x ${data.variantName}`, tx0 + 322, y + 6);
-    x.fillText(`by ${creatorName(c)}`, tx0 + 322, y + 42);
-    // Progress to the minimum, with a little flag at the end.
-    const barX = tx0 + 40, barY = ty0 + th - 82, barW = perfX - tx0 - 110;
-    x.fillStyle = 'rgba(127,127,127,.25)'; x.beginPath(); x.roundRect(barX, barY, barW, 16, 8); x.fill();
-    x.fillStyle = st.accent; x.beginPath(); x.roundRect(barX, barY, Math.max(26, barW * pct / 100), 16, 8); x.fill();
-    x.fillStyle = st.ink; x.font = `800 25px ${BODY}`;
-    x.fillText(`${pct}% of minimum. Miss it, 100% back.`, barX, barY + 42);
-    // Microtext along the bottom edge, like printed ticket stock.
-    x.fillStyle = st.soft; x.globalAlpha = 0.75; x.font = `700 15px ${MONO}`;
-    x.fillText('PREORDER TOGETHER OR GET 100% BACK ★ VAVIA ★ '.repeat(2), tx0 + 40, ty0 + th - 24);
-    x.globalAlpha = 1;
-    // Rubber stamp: double ring, serif ink, distressed with paper flecks.
-    x.save(); x.translate(perfX - 142, ty0 + 64); x.rotate(-0.15);
-    x.globalCompositeOperation = dark ? 'screen' : 'multiply';
-    x.globalAlpha = 0.92;
-    x.strokeStyle = st.stamp; x.lineWidth = 4.5;
-    x.beginPath(); x.roundRect(-104, -34, 208, 68, 10); x.stroke();
-    x.lineWidth = 1.8;
-    x.beginPath(); x.roundRect(-95, -26, 190, 52, 7); x.stroke();
-    x.fillStyle = st.stamp; x.textAlign = 'center';
-    x.font = '900 31px Georgia,"Times New Roman",serif';
-    x.fillText('LOCKED IN', 0, 4);
-    x.font = '700 14px Georgia,"Times New Roman",serif';
-    x.fillText('★ VAVIA ★', 0, 24);
-    x.globalCompositeOperation = 'source-over';
-    for (let i = 0; i < 260; i++) {
-      const fx = -104 + ((i * 173) % 208), fy = -34 + ((i * 97) % 68);
-      x.fillStyle = dark ? 'rgba(29,36,64,.85)' : 'rgba(255,246,233,.85)';
-      x.fillRect(fx, fy, 2.2, 1.6);
-    }
-    x.restore(); x.textAlign = 'left';
-    // Stub: admit line, locked total, buyer, barcode.
-    x.fillStyle = st.stubInk; x.textAlign = 'center';
-    x.font = `800 30px ${DISPLAY}`; x.fillText('ADMIT ONE', perfX + stubW / 2, ty0 + 74);
-    x.font = `700 20px ${MONO}`; x.fillText('L O C K E D', perfX + stubW / 2, ty0 + 140);
-    x.font = `800 52px ${DISPLAY}`; x.fillText(`${fmt(data.total)} XLM`, perfX + stubW / 2, ty0 + 198);
-    x.font = `800 25px ${BODY}`; x.fillText(data.buyerName, perfX + stubW / 2, ty0 + 248);
-    x.font = `700 21px ${MONO}`; x.fillText(data.receipt, perfX + stubW / 2, ty0 + 282);
-    let bx = perfX + 42;
-    for (const bw of bars) {
-      x.globalAlpha = 0.82 + (bw % 3) * 0.09;
-      x.fillStyle = st.stubInk;
-      x.fillRect(bx, ty0 + th - 118, bw * 2.4, 72); bx += bw * 2.4 + 4.6; if (bx > perfX + stubW - 46) break;
-    }
-    x.globalAlpha = 1;
-    // Vertical serial on the stub edge.
-    x.save(); x.translate(tx0 + tw - 26, ty0 + th / 2); x.rotate(Math.PI / 2);
-    x.font = `700 16px ${MONO}`; x.fillStyle = st.stubInk; x.globalAlpha = 0.8;
-    x.fillText(`VAVIA ★ ${data.receipt} ★ KEEP THIS TICKET`, 0, 0);
-    x.restore(); x.globalAlpha = 1;
-    x.textAlign = 'left';
-    const a = document.createElement('a');
-    a.download = `vavia-ticket-${c.id}-${st.id}.png`; a.href = canvas.toDataURL('image/png'); a.click();
-    say('Ticket image downloaded. Show it off.');
   };
 
   return (
     <div className="ticket-wrap">
-      <article className={`preorder-ticket ticket-${st.id}`} aria-label="Your preorder ticket"
+      <article ref={ticketRef} className={`preorder-ticket ticket-${st.id}`} aria-label="Your preorder ticket"
         style={{ '--tk-paper': st.paper, '--tk-paper2': st.paper2, '--tk-ink': st.ink, '--tk-soft': st.soft, '--tk-stub': st.stub, '--tk-stub-ink': st.stubInk, '--tk-accent': st.accent, '--tk-stamp': st.stamp } as CSSProperties}>
         <div className="ticket-body">
           <span className="ticket-stamp" aria-hidden="true"><b>Locked in</b><i>★ Vavia ★</i></span>
@@ -865,6 +713,33 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
   );
 }
 
+// The ticket never lives inside the join box or the order page. A
+// compact button opens it in its own popup, where the style picker,
+// download, and share have room to breathe on a phone.
+export function TicketButton({ data, label = 'View my ticket' }: { data: PreorderTicketData; label?: string }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (<>
+    <button type="button" className="btn btn-primary ticket-open-btn" onClick={() => setOpen(true)}>{label}</button>
+    {open && createPortal(
+      <div className="receipt-overlay ticket-overlay" role="presentation" onClick={() => setOpen(false)}>
+        <div className="ticket-popup" role="dialog" aria-modal="true" aria-label="Your preorder ticket"
+          onClick={(e) => e.stopPropagation()}>
+          <button type="button" className="receipt-close" aria-label="Close ticket" onClick={() => setOpen(false)}>×</button>
+          <h3 className="ticket-popup-title">You are in. Save your ticket.</h3>
+          <p className="ticket-popup-sub">Pick a style, then download or share it.</p>
+          <PreorderTicket data={data} />
+          <button type="button" className="receipt-back" onClick={() => setOpen(false)}>Done</button>
+        </div>
+      </div>, document.body)}
+  </>);
+}
+
 export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shippingFlat = 0, context = 'campaign', embedded = false }: {
   campaignId?: number; variantId?: number; quantity?: number; campaign?: Campaign;
   // Qty per variant index for contribute_cart; shippingFlat is XLM once
@@ -888,7 +763,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [popupStep, setPopupStep] = useState<'summary' | 'warning'>('summary');
   const [ticketOpen, setTicketOpen] = useState(false);
-  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); setAlreadyBuyer(false); setReceiptOpen(false); setTicketOpen(false); setPopupStep('summary'); } }, [campaignId]);
+  const [spendable, setSpendable] = useState<bigint | null>(null);
+  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); setAlreadyBuyer(false); setReceiptOpen(false); setTicketOpen(false); setPopupStep('summary'); setSpendable(null); } }, [campaignId]);
   useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); setLockError(''); } }, [variantId]);
   useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); setLockError(''); } }, [quantity]);
   useEffect(() => { setConfirmed(false); setReview(null); }, [shippingFlat, cart?.join(',')]);
@@ -976,24 +852,25 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
     || (phase === 'open' && targetMet && deadline > 0 && now > deadline + 7 * 86_400);
   const actions: Array<{ id: LiveAction; label: string; primary?: boolean; show: boolean }> = [
     { id: 'contribute', label: 'Lock my preorder', primary: true, show: context === 'campaign' && phase === 'open' && !afterDeadline && !isParty },
-    { id: 'cancel_contribution', label: 'Cancel my order', show: context !== 'seller' && isBuyer && phase === 'open' && !afterDeadline && !targetMet },
+    { id: 'cancel_contribution', label: 'Withdraw my preorder', show: context !== 'seller' && isBuyer && phase === 'open' && !afterDeadline && !targetMet },
     { id: 'claim_refund', label: 'Claim my refund', primary: true, show: context !== 'seller' && isBuyer && (phase === 'cancelled' || phase === 'failed' || (phase === 'open' && afterDeadline && !targetMet)) },
     { id: 'release_production', label: 'Release production money', primary: true, show: isSeller && phase === 'open' && targetMet && inProductionWindow },
     { id: 'confirm_received', label: 'Confirm received', primary: true, show: context !== 'seller' && isBuyer && phase === 'shipped' },
-    { id: 'cancel_campaign', label: 'Cancel campaign', show: isSeller && phase === 'open' && !targetMet },
+    { id: 'cancel_campaign', label: 'End this campaign', show: isSeller && phase === 'open' && !targetMet },
     { id: 'finalize_failed', label: 'Close as failed', show: phase === 'open' && afterDeadline && !targetMet },
     { id: 'dispute', label: 'Open dispute', show: (isBuyer || isSeller) && disputeOpenPhase && !(phase === 'open' && isSeller) },
     { id: 'release_final', label: 'Release final money', show: phase === 'shipped' },
   ];
   const visibleActions = actions.filter((a) => a.show && !(ticket && a.id === 'contribute'));
   const primaryAction = visibleActions.find((a) => a.primary);
+  const insufficient = spendable !== null && primaryAction?.id === 'contribute' && spendable < grandStroops + 100_000n;
   // Why there is nothing to sign, in plain words. A bare "no money
   // action" left people guessing, usually when their own seller
   // wallet was connected.
   const noActionReason = !wallet
     ? 'Connect your Varial wallet first. Then Vavia can show the action for your role in this campaign.'
     : ticket
-      ? 'Your preorder is already locked. Your ticket is below, so there is nothing left to sign here.'
+      ? 'Your preorder is already locked. Open it with View my ticket below. There is nothing left to sign here.'
       : isParty
         ? 'This wallet is the seller, supplier, or dispute referee for this campaign, so it cannot buy into its own preorder. Connect a different buyer wallet to lock a preorder.'
         : phase !== 'open'
@@ -1024,11 +901,13 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
     if (!valid) { const m='Pick a campaign and at least one variant quantity first.'; fail(m); return; }
     setLockError(''); setBusy('review'); setConfirmed(false); setPopupStep('summary');
     try {
-      const { readCampaign, readContribution } = await import('../lib/stellar');
-      const [checked, mine] = await Promise.all([
+      const { readCampaign, readContribution, readSpendableBalance } = await import('../lib/stellar');
+      const [checked, mine, balance] = await Promise.all([
         readCampaign(contractId, wallet.address),
         readContribution(contractId, wallet.address).catch(() => null),
+        readSpendableBalance(wallet.address),
       ]);
+      setSpendable(balance);
       setReview(checked);
       setAlreadyBuyer(Boolean(mine && Number(mine.qty || 0) > 0 && !mine.cancelled));
       setReceiptOpen(true);
@@ -1045,7 +924,13 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
     try {
       const stellar = await import('../lib/stellar');
       if (action === 'contribute') {
-        const r = await stellar.contributeCart(wallet.address, contractId, qtys);
+        const balance = await stellar.readSpendableBalance(wallet.address);
+        setSpendable(balance);
+        if (balance < grandStroops + 100_000n) {
+          fail(`Not enough testnet XLM: this preorder locks ${fmtStroops(grandStroops)} XLM plus a small network fee, but your Stellar Testnet balance is only ${fmtStroops(balance)} XLM. Mainnet XLM does not count here. Top up testnet XLM, then check again. Nothing was signed.`);
+          return;
+        }
+        const r = await stellar.contributeCart(wallet.address, contractId, qtys, grandStroops);
         setLastTx(r.hash); setReceiptOpen(false);
         const locked = r.lockedStroops ?? grandStroops;
         if (locked !== grandStroops) {
@@ -1085,7 +970,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
           return;
         }
         if (ticketData) { setTicketOpen(true); setTicket({ ...ticketData, receipt: 'on-chain', tx: r.hash }); }
-        say('Preorder confirmed on testnet. Your ticket is ready below.', 'success');
+        say('Preorder confirmed on testnet. Tap View my ticket to save it.', 'success');
         return;
       }
       const r = await stellar.invokeLive(action, wallet.address, contractId, variant, qty);
@@ -1160,12 +1045,16 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                   {line('Shipping, flat once', shippingStroops ? `${fmtStroops(shippingStroops)} XLM` : alreadyBuyer ? 'Already paid on your first order' : 'Free')}
                   {line('Minimum', `${String(review.min_units)} units`)}
                   {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleDateString() : 'not set')}
+                  {primaryAction?.id === 'contribute' && spendable !== null
+                    && line('Stellar Testnet balance', `${fmtStroops(spendable)} XLM`)}
                 </div>
                 <div className="receipt-total">
                   <span>Total shown</span>
                   <strong><XlmCoin size={20} /> {fmtStroops(grandStroops)} XLM</strong>
                   <small>You sign now: {fmtStroops(grandStroops)} XLM{alreadyBuyer ? ', shipping already paid' : ', shipping included once'}.</small>
                 </div>
+                {insufficient && <div className="lock-error" role="alert"><strong>Not enough testnet XLM</strong><span>This locks {fmtStroops(grandStroops)} XLM plus a small network fee, but your Stellar Testnet balance is only {fmtStroops(spendable ?? 0n)} XLM. Mainnet XLM does not count here. Top up this wallet on Stellar Testnet, then check again.</span></div>}
+                {primaryAction?.id === 'contribute' && spendable !== null && !insufficient && <p className="form-note">Vavia runs on Stellar Testnet right now. Your mainnet XLM is not used and cannot pay for this preorder.</p>}
                 {lockError && <div className="lock-error" role="alert"><strong>Could not continue</strong><span>{lockError}</span></div>}
                 {visibleActions.length > 0 ? (<>
                   <label className="confirm-line receipt-confirm">
@@ -1174,7 +1063,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                   </label>
                   <div className="receipt-actions">
                     {primaryAction?.id === 'contribute' ? (
-                      <button className="btn btn-primary receipt-main" disabled={!!busy} onClick={() => {
+                      <button className="btn btn-primary receipt-main" disabled={!!busy || insufficient} onClick={() => {
                         if (!confirmed) { fail('Tick the Terms box first, then tap Continue preorder.'); return; }
                         setLockError(''); setPopupStep('warning');
                       }}>Continue preorder</button>
@@ -1183,13 +1072,13 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                         {busy === a.id ? 'Signing in Varial...' : a.label}
                       </button>
                     ))}
-                    <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back to form</button>
+                    <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back</button>
                   </div>
                 </>) : (<>
                   <div className="no-action-alert" role="note"><strong>Nothing to sign with this wallet</strong><span>{noActionReason}</span></div>
                   <div className="receipt-actions">
                     <button type="button" className="btn btn-primary receipt-main" disabled aria-disabled="true">Continue preorder</button>
-                    <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back to form</button>
+                    <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back</button>
                   </div>
                 </>)}
               </>) : (<>
@@ -1209,22 +1098,23 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                 {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
                 {busy && busy !== 'review' && <CourierLoader pct={70} label="Waiting for your Varial signature..." />}
                 <div className="receipt-actions">
-                  <button className="btn btn-primary receipt-main" disabled={!!busy} onClick={() => run('contribute')}>
+                  <button className="btn btn-primary receipt-main" disabled={!!busy || insufficient} onClick={() => run('contribute')}>
                     {busy === 'contribute' ? 'Signing in Varial...' : 'Lock my preorder'}
                   </button>
-                  <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setPopupStep('summary')}>Back to summary</button>
+                  <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setPopupStep('summary')}>Back</button>
                 </div>
               </>)}
             </div>
           </div>
         </div>, document.body)}
-      {ticket && <PreorderTicket data={ticket} />}
+      {ticket && <div className="ticket-ready"><span>Your preorder ticket is ready.</span><TicketButton data={ticket} /></div>}
       {ticket && ticketOpen && createPortal(
         <div className="receipt-overlay ticket-overlay" role="presentation" onClick={() => setTicketOpen(false)}>
           <div className="ticket-popup" role="dialog" aria-modal="true" aria-label="Your preorder ticket"
             onClick={(e) => e.stopPropagation()}>
             <button type="button" className="receipt-close" aria-label="Close ticket" onClick={() => setTicketOpen(false)}>×</button>
             <h3 className="ticket-popup-title">You are in. Save your ticket.</h3>
+            <p className="ticket-popup-sub">Pick a style, then download or share it.</p>
             <PreorderTicket data={ticket} />
             <button type="button" className="receipt-back" onClick={() => setTicketOpen(false)}>Done</button>
           </div>
@@ -1273,15 +1163,16 @@ export function CreatorIdentity({ campaign }: { campaign: Campaign }) {
           {campaign.identityVerified ? '✓ Vavia verified' : 'Not verified yet'}
         </span>
       </div>
-      <PhasePill phase={campaign.phase} />
+      <PhasePill phase={campaign.phase} campaign={campaign} />
     </button>
   );
 }
 export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" className="back-btn" onClick={onClick}><span aria-hidden="true">←</span> {label}</button>;
 }
-export function PhasePill({ phase }: { phase: string }) {
-  return <span className={`phase-pill phase-${phase}`}>{phase}</span>;
+export function PhasePill({ phase, campaign }: { phase: string; campaign?: Campaign }) {
+  const status = campaign ? effectiveStatus(campaign) : phase;
+  return <span className={`phase-pill phase-${status}`}>{statusLabel(status)}</span>;
 }
 // Product gallery for the campaign view. The image is the page, not
 // a box of text: slides advance on their own, pause on hover or
@@ -1381,7 +1272,7 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
       <button type="button" className="show-card-main" onClick={onOpen} aria-label={`${actionLabel}: ${campaign.title}`}>
         <span className="show-thumb" aria-hidden="true">
           <img src={campaign.images[0] || productFallback(campaign.title)} alt="" />
-          <PhasePill phase={campaign.phase} />
+          <PhasePill phase={campaign.phase} campaign={campaign} />
         </span>
         <span className="show-body">
           <span className="show-creator-row">

@@ -1,47 +1,29 @@
-import { useState } from 'react';
-import { Note, PageHead, Stat } from '../components/ui';
+import { go, PageHead } from '../components/ui';
 
-const tools: Array<[string, string]> = [
-  ['Check campaign', 'Reads public progress, target, deadline, and stage.'],
-  ['Prepare a preorder', 'Drafts the campaign details for a human to review.'],
-  ['Prepare joining', 'Prepares the join step. The buyer still signs in Varial.'],
-  ['Prepare a refund', 'Prepares a refund claim when the campaign failed or was cancelled.'],
-  ['Prepare production release', 'Prepares the seller release after the target and deadline.'],
-  ['Prepare shipping update', 'Prepares a public shipping update without private tracking.'],
-  ['Prepare receipt confirmation', 'Prepares the buyer confirmation after delivery.'],
-  ['Prepare final release', 'Prepares the last release after the review window.'],
-  ['Prepare a dispute', 'Prepares a dispute over money still locked.'],
-  ['Prepare dispute decision', 'Prepares the referee decision for human signing.'],
-  ['Prepare dispute share claim', 'Prepares a buyer claim after a dispute decision.'],
-  ['Prepare cancellation', 'Prepares seller cancellation before the target is met.'],
-  ['Campaign summary', 'Summarizes public campaign totals.'],
-  ['Receipt summary', 'Shows public receipt facts, never a home address.'],
-  ['Export order totals', 'Exports variant counts only, no names or addresses.'],
-  ['Prepare a transaction', 'Builds an unsigned transaction for review.'],
-  ['Address survey status', 'Checks whether the encrypted survey exists, without reading it.'],
-  ['Campaign update', 'Prepares a public production update.'],
-  ['Private tracking status', 'Checks shipping status without exposing the tracking number.'],
-  ['Cancel an order', 'Prepares buyer cancellation before the target is met.'],
-  ['Close a failed campaign', 'Prepares closing after the deadline when the target missed.'],
-  ['Dispute timeout', 'Checks the dispute waiting period.'],
-  ['Shipping timeout', 'Checks the shipping waiting period.'],
-  ['Keep campaign data alive', 'Prepares storage upkeep so campaign records do not expire.'],
+const cards: Array<[string, string, string, string]> = [
+  ['Check a campaign', 'See how close a preorder is to its goal, when it ends, and what stage it is in.', '/campaign', 'See campaigns'],
+  ['Prepare a preorder', 'Set up a new preorder step by step, then review everything before you publish it.', '/create', 'Start a preorder'],
+  ['Track delivery and refunds', 'Follow the orders you backed, from payment to delivery, or to a full refund if the goal is missed.', '/buyer', 'My orders'],
+  ['Export order totals', 'For sellers: see how many of each option sold, without any buyer names or addresses.', '/seller', 'Open Selling'],
 ];
 
 export default function Agent() {
-  const [out, setOut] = useState('Pick an assistant action. It can read public facts and prepare steps. A human signs every money action.');
   return (<section className="section dash-page">
-    <PageHead eyebrow="Assistant tools" title="Assistant prepares. Humans sign." sub="Pick an action to see what it may do." />
-    <div className="stats">
-      <Stat label="Default" value="Read public facts" /><Stat label="Private keys" value="Never held here" />
-      <Stat label="Signing" value="Human wallet only" /><Stat label="Actions" value="24" />
-    </div>
+    <PageHead eyebrow="Assistant" title="Assistant helps you prepare. You always sign." sub="Pick what you want to do. Nothing moves until you approve it in your own wallet." />
     <div className="split">
-      <div className="panel"><h3>Assistant actions</h3><div className="tool-grid">
-        {tools.map(([label, detail]) => <button key={label} className="tool" onClick={() => setOut(`${label}\n${detail}\nPrivate data: none shown.\nSigning: a human reviews and signs in Varial.`)}>{label}</button>)}
-      </div></div>
-      <div className="panel"><h3>What happens</h3><pre className="terminal">{out}</pre>
-      <Note>The assistant cannot move money or read buyer addresses. It prepares, the wallet owner decides.</Note></div>
+      {cards.map(([title, text, route, label]) => (
+        <div className="panel" key={title}>
+          <h3>{title}</h3>
+          <p>{text}</p>
+          <div className="btn-row" style={{ marginTop: 'auto' }}>
+            <button className="btn btn-primary" onClick={() => go(route)}>{label}</button>
+          </div>
+        </div>
+      ))}
+    </div>
+    <div className="panel" style={{ marginTop: 14 }}>
+      <h3>Your money stays yours</h3>
+      <p>The assistant never holds your private key, cannot move your funds, and cannot read buyer addresses. It only helps you get ready. Every payment, release, and refund needs your own signature in your wallet.</p>
     </div>
   </section>);
 }
