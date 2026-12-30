@@ -678,3 +678,29 @@
 .receipt-back{justify-self:center;background:none;border:0;padding:6px 10px;color:#97836c;font:inherit;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .receipt-back:hover{color:#7a4a12}
 .receipt-back:disabled{opacity:.5;cursor:default}
+
+/* Straight, compact check popup. Square card, no tilt, few lines,
+   Terms checkbox, Continue, then Before you lock, then ticket. */
+.receipt-stage{width:min(400px,100%);margin-top:34px;perspective:none}
+.receipt-mascot{width:72px;height:72px;top:-36px;right:6px;transform:none;animation:none}
+.receipt-popup{transform:none;border-radius:20px;padding:20px 20px 16px;max-height:calc(100dvh - 96px);font-family:inherit;background:#fffdf8;box-shadow:0 28px 56px rgba(40,18,4,.38);animation:receipt-fade .18s ease-out}
+.receipt-popup::before,.receipt-popup::after{display:none}
+.receipt-stamp{transform:none;border-radius:999px}
+.receipt-head{border-bottom:1px solid #ecdcc4;padding:0 34px 12px}
+.receipt-lines{gap:0;padding:8px 0 0;font-size:13.5px}
+.receipt-line{padding:8px 0;border-bottom:1px solid #f3e7d3}
+.receipt-line i{display:none}
+.receipt-line span{color:#75634f}
+.receipt-total{margin-top:12px;padding:12px;border:1px solid #f0dcc0;border-radius:14px;background:#fff7e8}
+.receipt-total strong{font-size:26px}
+.receipt-total-compact{margin-top:12px}
+.receipt-confirm{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:12px;border:1px solid #ecdcc4;border-radius:14px;background:#fff;cursor:pointer;line-height:1.45}
+.receipt-confirm input{width:20px;height:20px;margin-top:1px;accent-color:#f04e23;flex:0 0 auto}
+.receipt-confirm a{color:#c2410c;font-weight:800}
+.receipt-actions{margin-top:12px}
+.ticket-overlay{z-index:95}
+.ticket-popup{position:relative;width:min(580px,100%);max-height:calc(100dvh - 36px);overflow:auto;padding:18px;border-radius:24px;background:#fff8ef;box-shadow:0 30px 60px rgba(40,18,4,.42)}
+.ticket-popup-title{margin:2px 40px 4px;font-size:20px;color:#2b2118}
+.ticket-popup .preorder-ticket{margin-top:10px}
+.ticket-popup .receipt-back{display:block;margin:10px auto 0}
+@media(max-width:620px){.receipt-stage{margin-top:30px}.receipt-mascot{width:62px;height:62px;top:-31px}.receipt-popup{padding:17px 16px 14px;max-height:calc(100dvh - 84px)}.ticket-popup{padding:14px}}
