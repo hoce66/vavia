@@ -34,9 +34,11 @@ export default function Create() {
     shippingOn: false, shipFlat: '',
   });
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
+  const tomorrow = new Date(); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
   const num = (v: string) => Number(v) || 0;
   const field = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => (
-    <label>{label}<input type={type} min={type === 'number' ? 0 : undefined}
+    <label>{label}<input type={type} min={type === 'number' ? 0 : k === 'deadline' ? new Date(tomorrow).toISOString().slice(0, 10) : undefined}
+      inputMode={k === 'softUnits' || k === 'hardUnits' ? 'numeric' : type === 'number' ? 'decimal' : undefined}
       step={k === 'softUnits' || k === 'hardUnits' ? 1 : type === 'number' ? 'any' : undefined}
       value={f[k] as string}
       placeholder={placeholder} onChange={(e) => set(k, e.target.value)} /></label>
@@ -46,7 +48,6 @@ export default function Create() {
   const hardUnits = num(f.hardUnits);
   const shipFlat = num(f.shipFlat);
   const deadlineTime = f.deadline ? new Date(`${f.deadline}T23:59:59`).getTime() : 0;
-  const tomorrow = new Date(); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
   const connected = backendStatus === 'ready' && Boolean(backendToken && wallet);
   const valid = [
     Boolean(f.title.trim() && f.title.trim().length <= 200 && f.variant.trim() && f.variant.trim().length <= 80
@@ -57,6 +58,13 @@ export default function Create() {
     Boolean(!f.shippingOn || (f.shipFlat !== '' && Number.isFinite(shipFlat) && shipFlat >= 0 && shipFlat <= 1_000_000)),
     connected && (!turnstileConfigured || Boolean(turnstileToken)),
   ][step];
+  const missing = [
+    [!f.title.trim() && 'product name', !f.variant.trim() && 'variant', !(price > 0) && 'price above 0 XLM'],
+    [!(softUnits >= 1) && 'minimum units', !(hardUnits >= Math.max(1, softUnits)) && 'maximum at or above the minimum',
+      !(deadlineTime >= tomorrow.getTime()) && 'a deadline from tomorrow on'],
+    [f.shippingOn && f.shipFlat === '' && 'flat shipping amount, or turn shipping off'],
+    [!connected && 'connect Varial above to save'],
+  ][step].filter(Boolean) as string[];
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
     const room = 3 - photos.length;
@@ -186,6 +194,9 @@ export default function Create() {
           <Turnstile action="create" onToken={setTurnstileToken} resetKey={turnstileReset} />
           <Note>Saving creates your campaign page. Technical details are filled in automatically.</Note>
         </>)}
+        {!valid && missing.length > 0 && (
+          <p className="wizard-hint" aria-live="polite">Still needed: {missing.join(', ')}.</p>
+        )}
         <div className="wizard-actions">
           {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>Back</button>}
           <button className="btn btn-primary" type="submit" disabled={busy || !valid}>

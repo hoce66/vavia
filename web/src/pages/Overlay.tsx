@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Avatar, BackendRequired, CourierLoader, Note, PageHead, productFallback } from '../components/ui';
 import { apiGet } from '../lib/api';
@@ -7,9 +7,20 @@ import { fmt, useStore } from '../lib/state';
 type Backdrop = 'studio' | 'midnight' | 'transparent';
 type ChatLine = { id: string; body: string; author_name: string; author_avatar_color?: string; author_avatar_image?: string; is_creator: boolean };
 
+function campaignIdFromHash() {
+  const query = window.location.hash.split('?')[1] || '';
+  const id = Number(new URLSearchParams(query).get('id'));
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 export default function Overlay() {
   const { campaigns, c: featured, say } = useStore();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(() => campaignIdFromHash());
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerIndex, setPickerIndex] = useState(0);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const pickerSearchRef = useRef<HTMLInputElement>(null);
   const c = campaigns.find((x) => x.id === selectedId) || featured;
   const [qr, setQr] = useState('');
   const [backdrop, setBackdrop] = useState<Backdrop>('studio');
@@ -17,6 +28,13 @@ export default function Overlay() {
   const [slide, setSlide] = useState(0);
   const [chat, setChat] = useState<ChatLine[]>([]);
   const link = c ? `${window.location.href.split('#')[0]}#/campaign?id=${c.id}` : '';
+  const overlayLink = c ? `${window.location.href.split('#')[0]}#/overlay?id=${c.id}` : '';
+  const pickerShown = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return campaigns;
+    return campaigns.filter((x) => x.title.toLowerCase().includes(q)
+      || (x.sellerName || '').toLowerCase().includes(q));
+  }, [campaigns, pickerQuery]);
   const images = c?.images.length ? c.images
     : c ? [productFallback(c.title)] : [];
 
@@ -39,13 +57,31 @@ export default function Overlay() {
     return () => { live = false; };
   }, [c?.id]);
 
+  useEffect(() => {
+    if (!pickerOpen) return;
+    pickerSearchRef.current?.focus();
+    const onDown = (e: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setPickerOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [pickerOpen]);
+
   if (!c) return <section className="section narrow dash-page"><PageHead eyebrow="Live stream card" title="Show it live" /><BackendRequired /></section>;
 
   const pct = c.softUnits ? Math.min(100, (c.units / c.softUnits) * 100) : 0;
   const reached = c.units >= c.softUnits && c.softUnits > 0;
-  const copyLink = async () => {
-    try { await navigator.clipboard.writeText(link); say('Campaign link copied.'); }
-    catch { say(`Copy this link: ${link}`); }
+  const copyText = async (text: string, done: string) => {
+    try { await navigator.clipboard.writeText(text); say(done); }
+    catch { say(`Copy this link: ${text}`); }
+  };
+  const pickCampaign = (id: number) => {
+    setSelectedId(id);
+    setPickerOpen(false);
+    setPickerQuery('');
+    // Keep the address bar shareable for OBS without firing the hash
+    // router, which would scroll the operator back to the top.
+    window.history.replaceState(null, '', `#/overlay?id=${id}`);
   };
 
   return (
@@ -54,14 +90,48 @@ export default function Overlay() {
         sub="One card for your stream. Viewers scan, join, and watch the courier ride to the minimum." />
 
       {campaigns.length > 1 && (
-        <div className="stream-picker" role="tablist" aria-label="Campaign for stream card">
-          {campaigns.map((x) => (
-            <button key={x.id} type="button" role="tab" aria-selected={x.id === c.id}
-              className={x.id === c.id ? 'active' : ''} onClick={() => setSelectedId(x.id)}>
-              <img src={x.images[0] || productFallback(x.title)} alt="" aria-hidden="true" />
-              <span>{x.title}</span>
-            </button>
-          ))}
+        <div className="stream-picker" ref={pickerRef}>
+          <span className="stream-picker-label" id="stream-picker-label">Campaign on stream</span>
+          <button type="button" className="stream-picker-button" aria-haspopup="listbox"
+            aria-expanded={pickerOpen} aria-labelledby="stream-picker-label"
+            onClick={() => { setPickerOpen(!pickerOpen); setPickerIndex(Math.max(0, pickerShown.findIndex((x) => x.id === c.id))); }}>
+            <img src={c.images[0] || productFallback(c.title)} alt="" aria-hidden="true" />
+            <span className="stream-picker-current">
+              <strong>{c.title}</strong>
+              <small>{c.units}/{c.softUnits} units · {campaigns.length} campaigns</small>
+            </span>
+            <span className="stream-picker-chevron" aria-hidden="true">{pickerOpen ? '▴' : '▾'}</span>
+          </button>
+          {pickerOpen && (
+            <div className="stream-picker-panel">
+              <input ref={pickerSearchRef} type="search" value={pickerQuery}
+                aria-label="Search campaigns" placeholder="Search by product or creator"
+                onChange={(e) => { setPickerQuery(e.target.value); setPickerIndex(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setPickerOpen(false);
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setPickerIndex((i) => Math.min(pickerShown.length - 1, i + 1)); }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); setPickerIndex((i) => Math.max(0, i - 1)); }
+                  if (e.key === 'Enter' && pickerShown[pickerIndex]) pickCampaign(pickerShown[pickerIndex].id);
+                }} />
+              <div className="stream-picker-list" role="listbox" aria-label="Campaigns">
+                {pickerShown.length ? pickerShown.map((x, i) => (
+                  <button key={x.id} type="button" role="option" aria-selected={x.id === c.id}
+                    className={`${x.id === c.id ? 'active' : ''} ${i === pickerIndex ? 'highlighted' : ''}`}
+                    onMouseEnter={() => setPickerIndex(i)} onClick={() => pickCampaign(x.id)}>
+                    <img src={x.images[0] || productFallback(x.title)} alt="" aria-hidden="true" />
+                    <span className="stream-picker-option">
+                      <strong>{x.title}</strong>
+                      <small>{x.sellerName || 'Creator'} · {x.units}/{x.softUnits} units · {x.phase}</small>
+                    </span>
+                    {x.id === c.id && <span className="stream-picker-check" aria-hidden="true">✓</span>}
+                  </button>
+                )) : (
+                  <p className="stream-picker-empty">No campaign matches “{pickerQuery.trim()}”.
+                    <button type="button" onClick={() => setPickerQuery('')}>Clear search</button></p>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -126,14 +196,15 @@ export default function Overlay() {
             aria-pressed={showChat} onClick={() => setShowChat(!showChat)}>
             <i aria-hidden="true" />Chat bubbles
           </button>
-          <button className="btn btn-primary btn-small" onClick={copyLink}>Copy campaign link</button>
+          <button className="btn btn-primary btn-small" onClick={() => void copyText(overlayLink, 'Overlay link copied. Paste it into OBS as a Browser Source.')}>Copy overlay link for OBS</button>
+          <button className="btn btn-small" onClick={() => void copyText(link, 'Campaign link copied.')}>Copy campaign link</button>
         </div>
-        <p className="stream-link" title={link}>{link}</p>
+        <p className="stream-link" title={overlayLink}>Overlay: {overlayLink}</p>
       </div>
 
       <div className="stream-steps">
-        <article><span className="box-tab">1 · Pick</span><p>Choose the campaign above. The card, QR, and chat follow it.</p></article>
-        <article><span className="box-tab">2 · Show</span><p>Put this page or the copied link on stream. Transparent fits OBS scenes.</p></article>
+        <article><span className="box-tab">1 · Pick</span><p>Search and pick the campaign above. The card, QR, and chat follow it.</p></article>
+        <article><span className="box-tab">2 · Show</span><p>Copy the overlay link into OBS as a Browser Source. Transparent fits OBS scenes, and you can drag its corners to resize it.</p></article>
         <article><span className="box-tab">3 · Watch</span><p>Every join moves the courier. Miss the minimum, buyers claim 100% back.</p></article>
       </div>
       <Note>No private order data on the stream card. Comments shown are already public on the campaign page.</Note>

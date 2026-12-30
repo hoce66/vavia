@@ -153,7 +153,13 @@ export default function Campaign() {
       <section className="section dash-page">
         <PageHead eyebrow="Campaigns" title="Preorders open now" sub="Pick one to see the creator, target, price, and join form." />
         {campaigns.length > 1 && (
-          <div className="toolbar"><input aria-label="Search campaigns" placeholder="Search campaigns" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+          <div className="toolbar">
+            <input type="search" aria-label="Search campaigns" placeholder="Search campaigns" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {searching && <>
+              <span className="toolbar-count" aria-live="polite">{shown.length} of {campaigns.length}</span>
+              <button type="button" className="toolbar-clear" onClick={() => setQuery('')}>Clear</button>
+            </>}
+          </div>
         )}
         {shown.length ? (
           <div className="show-grid">{shown.map((x) => <CampaignCard key={x.id} campaign={x} onOpen={() => open(x.id)} />)}</div>
@@ -219,7 +225,8 @@ export default function Campaign() {
                 <small>{v.claimed} of {v.quota} claimed</small>
               </p>
               <div className="join-qty-row">
-                <label>Quantity<input type="number" min={1} max={10} disabled={!joinable} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
+                <label>Quantity<input type="number" inputMode="numeric" min={1} max={10} disabled={!joinable} value={qty}
+                  onFocus={(e) => e.target.select()} onChange={(e) => setQty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))} /></label>
                 <div className="join-summary" aria-label="Order total">
                   <span>Product <strong>{fmt(productTotal)} XLM</strong></span>
                   <span>Shipping, flat <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
