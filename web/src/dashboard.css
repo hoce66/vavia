@@ -704,3 +704,10 @@
 .ticket-popup .preorder-ticket{margin-top:10px}
 .ticket-popup .receipt-back{display:block;margin:10px auto 0}
 @media(max-width:620px){.receipt-stage{margin-top:30px}.receipt-mascot{width:62px;height:62px;top:-31px}.receipt-popup{padding:17px 16px 14px;max-height:calc(100dvh - 84px)}.ticket-popup{padding:14px}}
+
+/* Receipt header: real Vavia logo, Checked stamp top-left. */
+.receipt-head{position:relative;padding-top:6px}
+.receipt-logo{display:block;width:132px;max-width:55%;height:auto;margin:2px auto 0;object-fit:contain}
+.receipt-stamp{position:absolute;top:2px;left:0;margin:0;padding:3px 9px;border:2.5px solid #15803d;border-radius:6px;background:rgba(21,128,61,.06);color:#15803d;font-size:11px;font-weight:900;letter-spacing:.14em;transform:rotate(-8deg);box-shadow:inset 0 0 0 1px rgba(21,128,61,.25)}
+.receipt-actions .receipt-main:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+@media(max-width:620px){.receipt-logo{width:112px}.receipt-stamp{font-size:10px;padding:2px 7px}}

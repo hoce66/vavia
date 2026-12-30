@@ -4,7 +4,7 @@ import type { RoleMembership } from './roles';
 
 export type ShippingZone = { name: string; price: number };
 export type Variant = { name: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
-export type Phase = 'open' | 'funded' | 'failed' | 'shipped' | 'completed' | 'disputed' | 'resolved';
+export type Phase = 'open' | 'funded' | 'cancelled' | 'failed' | 'production' | 'shipped' | 'completed' | 'disputed' | 'resolved';
 export type Campaign = {
   id: number; title: string; seller: string; supplier: string; arbiter: string; description: string;
   variants: Variant[]; softUnits: number; softFunds: number; hardUnits: number; hardFunds: number;
@@ -38,7 +38,7 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     softUnits: Number(raw.soft_units || 0), softFunds: stroops(raw.soft_funds_stroops),
     hardUnits: Number(raw.hard_units || 0), hardFunds: stroops(raw.hard_funds_stroops),
     raised: stroops(raw.raised_stroops), units: Number(raw.units || 0), buyers: Number(raw.buyers || 0),
-    phase: (raw.phase || 'open') as Phase,
+    phase: (['open','cancelled','failed','production','shipped','disputed','resolved','completed'][Number(raw.phase)] || String(raw.phase || 'open').toLowerCase()) as Phase,
     feePaid: stroops(raw.fee_paid_stroops), productionPaid: stroops(raw.production_paid_stroops),
     finalPaid: stroops(raw.final_paid_stroops), refunded: stroops(raw.refunded_stroops),
     shipsBy: String(raw.ships_by || 'Not set'),

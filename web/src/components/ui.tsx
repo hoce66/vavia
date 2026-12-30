@@ -697,14 +697,23 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   const grandTotal = productTotal + shippingTotal;
 
   const statusText = (value: unknown) => {
-    if (typeof value === 'string') return value.toLowerCase();
+    // Soroban unit enums can arrive as a number, a numeric string, or a
+    // tagged object. Status 0 is Open, never a closed phase named "0".
+    const names = ['open', 'cancelled', 'failed', 'production', 'shipped', 'disputed', 'resolved', 'completed'];
+    const fromNumber = (n: number) => (Number.isInteger(n) && names[n]) || '';
+    if (typeof value === 'number' || typeof value === 'bigint') return fromNumber(Number(value));
+    if (typeof value === 'string') {
+      const text = value.trim().toLowerCase();
+      return /^\d+$/.test(text) ? fromNumber(Number(text)) : text;
+    }
+    if (Array.isArray(value)) return statusText(value[0]);
     if (value && typeof value === 'object') {
       const row = value as Record<string, unknown>;
-      return String(row.tag || row.name || Object.keys(row)[0] || '').toLowerCase();
+      return statusText(row.tag ?? row.name ?? row.value ?? Object.values(row)[0] ?? Object.keys(row)[0] ?? '');
     }
     return '';
   };
-  const phase = statusText(review?.status) || campaign?.phase || 'open';
+  const phase = statusText(review?.status) || statusText(campaign?.phase) || 'open';
   const deadline = Number(review?.deadline || 0);
   const now = Math.floor(Date.now() / 1000);
   const afterDeadline = deadline ? now > deadline : (campaign ? campaign.deadlineDays === 0 : false);
@@ -871,15 +880,16 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
               <button type="button" className="receipt-close" aria-label="Close receipt" disabled={!!busy}
                 onClick={() => setReceiptOpen(false)}>×</button>
               <div className="receipt-head">
-                <span className="receipt-brand">VAVIA</span>
                 <span className="receipt-stamp">CHECKED</span>
+                <img className="receipt-logo" src={wordmark} alt="Vavia" />
                 <h3>{campaign?.title || `Campaign #${id}`}</h3>
                 <p>{popupStep === 'summary' ? 'Short summary. Nothing is signed yet.' : 'One last check before you sign.'}</p>
               </div>
               {popupStep === 'summary' ? (<>
                 <div className="receipt-lines">
                   {line('Item', `${campaign?.variants[variant]?.name || `Variant ${variant + 1}`} x ${qty}`)}
-                  {line('Product', price ? `${fmt(productTotal)} XLM` : 'unknown')}
+                  {line('Price per item', price ? `${fmt(price)} XLM each` : 'unknown')}
+                  {line('Product subtotal', price ? `${fmt(price)} x ${qty} = ${fmt(productTotal)} XLM` : 'unknown')}
                   {line('Shipping, flat', shippingTotal ? `${fmt(shippingTotal)} XLM` : 'Free')}
                   {line('Minimum', `${String(review.min_units)} units`)}
                   {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleDateString() : 'not set')}
@@ -911,7 +921,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
                 </>) : (<>
                   <div className="no-action-alert" role="note"><strong>Nothing to sign with this wallet</strong><span>{noActionReason}</span></div>
                   <div className="receipt-actions">
-                    <button type="button" className="btn btn-primary receipt-main" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Close</button>
+                    <button type="button" className="btn btn-primary receipt-main" disabled aria-disabled="true">Continue preorder</button>
+                    <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back to form</button>
                   </div>
                 </>)}
               </>) : (<>
