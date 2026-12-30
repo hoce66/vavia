@@ -237,7 +237,7 @@ export default function Campaign() {
             <CreatorIdentity campaign={selected} />
             <div className="join-head"><h3>Join this preorder</h3><button type="button" className="comment-jump" onClick={scrollToComments}>Comments</button></div>
             {selected.variants.length ? (<>
-              <span className="join-label">Variants, pick a quantity for each</span>
+              <span className="join-label">Pick quantities</span>
               <div className="cart-rows">
                 {selected.variants.map((x, i) => {
                   const soldOut = x.quota > 0 && x.claimed >= x.quota;
@@ -246,7 +246,8 @@ export default function Campaign() {
                     <div className="cart-row" key={`${x.name}-${i}`}>
                       <div className="cart-row-main">
                         <strong>{x.name}</strong>
-                        <small><XlmCoin size={14} /> {fmt(x.price)} XLM each{remaining !== null ? `, ${x.claimed} of ${x.quota} claimed` : ''}{soldOut ? ', sold out' : ''}</small>
+                        <small><XlmCoin size={13} /> {fmt(x.price)} XLM{remaining !== null ? ` · ${x.claimed}/${x.quota}` : ''}{soldOut ? ' · sold out' : ''}</small>
+                        {qtys[i] > 0 && <em className="cart-line-total">= {fmtStroops(stroopsOf(x.price) * BigInt(qtys[i]))} XLM</em>}
                       </div>
                       <div className="cart-stepper">
                         <button type="button" aria-label={`One less ${x.name}`} disabled={!joinable || qtys[i] === 0}
@@ -257,18 +258,17 @@ export default function Campaign() {
                         <button type="button" aria-label={`One more ${x.name}`} disabled={!joinable || soldOut || qtys[i] >= 10}
                           onClick={() => setQty(i, qtys[i] + 1)}>+</button>
                       </div>
-                      <strong className="cart-line-total">{qtys[i] ? `${fmtStroops(stroopsOf(x.price) * BigInt(qtys[i]))} XLM` : ''}</strong>
                     </div>
                   );
                 })}
               </div>
               <div className="join-summary" aria-label="Order total">
-                <span>Product, {cartUnits} unit{cartUnits === 1 ? '' : 's'} <strong>{fmtStroops(productStroops)} XLM</strong></span>
-                <span>Shipping, flat once per buyer <strong>{shippingStroops ? `${fmtStroops(shippingStroops)} XLM` : 'No charge'}</strong></span>
-                <span className="join-total">Total shown, same total you sign <strong><XlmCoin size={18} /> {fmtStroops(grandStroops)} XLM</strong></span>
+                <span>Product ({cartUnits}) <strong>{fmtStroops(productStroops)} XLM</strong></span>
+                <span>Shipping (flat, once) <strong>{shippingStroops ? `${fmtStroops(shippingStroops)} XLM` : 'No charge'}</strong></span>
+                <span className="join-total">Total you sign <strong><XlmCoin size={18} /> {fmtStroops(grandStroops)} XLM</strong></span>
               </div>
               {cartUnits === 0 && <Note>Pick at least one variant quantity to join.</Note>}
-              {shippingStroops > 0n && <Note>Flat shipping is charged once for the whole cart, on your first order in this campaign, and locks in the contract with it.</Note>}
+              {shippingStroops > 0n && <Note>Shipping is charged once, on your first order here.</Note>}
             </>) : <Note>No variant is available for this campaign yet.</Note>}
             {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}
             {joinable && !wallet && <><WalletButton stay /><Note>Pick your variants and total first. Connect only when you are ready to sign.</Note></>}
