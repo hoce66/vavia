@@ -90,8 +90,16 @@ async function invokeContract(
   const signed = await signTransaction(prepared.toXDR(), { networkPassphrase: PASSPHRASE, address });
   if (signed.error) throw new Error(signed.error.message || 'Signing was declined. Nothing was submitted.');
   const signedTx = TransactionBuilder.fromXDR(signed.signedTxXdr, PASSPHRASE);
+  // Compare XDR, not JSON: an XDR round trip turns functionName from a
+  // string into a Buffer, so JSON equality rejects every signed Soroban
+  // transaction. Host function plus auth root invocations are what the
+  // user reviewed; signatures and auth expiry may legitimately change.
+  const callOf = (tx: typeof prepared) => {
+    const op = tx.operations[0] as { func?: { toXDR: (f: string) => string }; auth?: Array<{ rootInvocation: () => { toXDR: (f: string) => string } }> };
+    return [op.func?.toXDR('base64') || '', ...(op.auth || []).map((e) => e.rootInvocation().toXDR('base64'))].join('|');
+  };
   if ('innerTransaction' in signedTx || signedTx.source !== prepared.source || signedTx.operations.length !== 1
-      || JSON.stringify(signedTx.operations[0]) !== JSON.stringify(prepared.operations[0])
+      || callOf(signedTx as typeof prepared) !== callOf(prepared)
       || Number(signedTx.fee) > MAX_FEE_STROOPS) {
     throw new Error('Signed transaction does not match the reviewed transaction. Nothing was submitted.');
   }

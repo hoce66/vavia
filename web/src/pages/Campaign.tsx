@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Avatar, BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, Guard, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
+import { Avatar, BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, Guard, LivePanel, Note, PageHead, Progress, WalletButton, XlmCoin, go, useWallet } from '../components/ui';
 import { fmt, useStore, type Campaign as CampaignType } from '../lib/state';
 import { apiGet, apiPost } from '../lib/api';
 import Turnstile, { turnstileConfigured } from '../components/Turnstile';
@@ -235,7 +235,7 @@ export default function Campaign() {
                     <div className="cart-row" key={`${x.name}-${i}`}>
                       <div className="cart-row-main">
                         <strong>{x.name}</strong>
-                        <small>{fmt(x.price)} XLM each{remaining !== null ? `, ${x.claimed} of ${x.quota} claimed` : ''}{soldOut ? ', sold out' : ''}</small>
+                        <small><XlmCoin size={14} /> {fmt(x.price)} XLM each{remaining !== null ? `, ${x.claimed} of ${x.quota} claimed` : ''}{soldOut ? ', sold out' : ''}</small>
                       </div>
                       <div className="cart-stepper">
                         <button type="button" aria-label={`One less ${x.name}`} disabled={!joinable || qtys[i] === 0}
@@ -254,7 +254,7 @@ export default function Campaign() {
               <div className="join-summary" aria-label="Order total">
                 <span>Product, {cartUnits} unit{cartUnits === 1 ? '' : 's'} <strong>{fmtStroops(productStroops)} XLM</strong></span>
                 <span>Shipping, flat once per buyer <strong>{shippingStroops ? `${fmtStroops(shippingStroops)} XLM` : 'No charge'}</strong></span>
-                <span className="join-total">Total shown, same total you sign <strong>{fmtStroops(grandStroops)} XLM</strong></span>
+                <span className="join-total">Total shown, same total you sign <strong><XlmCoin size={18} /> {fmtStroops(grandStroops)} XLM</strong></span>
               </div>
               {cartUnits === 0 && <Note>Pick at least one variant quantity to join.</Note>}
               {shippingStroops > 0n && <Note>Flat shipping is charged once for the whole cart, on your first order in this campaign, and locks in the contract with it.</Note>}

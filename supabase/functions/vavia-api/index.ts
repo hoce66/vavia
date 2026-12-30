@@ -161,7 +161,7 @@ const SESSION_COOKIE = "vavia_session";
 type Session = { userId: string; wallet: string; expiresAt: string };
 
 function sessionCookie(token: string, maxAge: number): string {
-  return `${SESSION_COOKIE}=${token}; Max-Age=${maxAge}; Path=/functions/v1/vavia-api; HttpOnly; Secure; SameSite=None`;
+  return `${SESSION_COOKIE}=${token}; Max-Age=${maxAge}; Path=/functions/v1/vavia-api; HttpOnly; Secure; SameSite=None; Partitioned`;
 }
 
 async function issueSession(

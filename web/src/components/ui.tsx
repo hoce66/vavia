@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { bookCover, hoodie, hoodieFolded, hoodieFront, vinylCover, wordmark } from '../assets/images';
+import { bookCover, hoodie, hoodieFolded, hoodieFront, vinylCover, wordmark, xlmCoin } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
 import { AVATAR_COLORS, backendLogin, backendLogout, fmt, getRememberMe, setRememberMe, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiGet, apiPost } from '../lib/api';
 import { canSeeRoute, hasGlobalRole } from '../lib/roles';
 import { shortAddress, explorerTx } from '../lib/config';
 import type { LiveAction, WalletState } from '../lib/stellar';
+
+export function XlmCoin({ size = 18 }: { size?: number }) {
+  return <img className="xlm-coin" src={xlmCoin} alt="" aria-hidden="true" width={size} height={size} />;
+}
 
 export const routes = [
   ['/', 'Home'], ['/campaign', 'Campaigns'], ['/create', 'Create'], ['/seller', 'Selling'],
@@ -592,61 +596,262 @@ export type PreorderTicketData = {
   campaign: Campaign; variantName: string; qty: number; total: number;
   receipt: string; tx: string; buyerName: string;
 };
+
+// Four keepsake ticket styles, printed like real event tickets: paper
+// grain, a security pattern per style, the Vavia wordmark, a perforated
+// stub with notches, a barcode from the receipt code, and a distressed
+// ink stamp. The buyer picks the style, the PNG follows it.
+const TICKET_STYLES = [
+  { id: 'peach', name: 'Peach Party', paper: '#fff6e9', paper2: '#ffe8cf', ink: '#33200f', soft: '#8a5a33', stub: '#f04e23', stubInk: '#fff4ea', accent: '#ffb020', stamp: '#15803d', pose: mascotCelebrate },
+  { id: 'midnight', name: 'Midnight Gig', paper: '#1d2440', paper2: '#131a33', ink: '#fff3d6', soft: '#aab4e0', stub: '#ffb020', stubInk: '#33200f', accent: '#ff8a3d', stamp: '#7ee2a8', pose: mascotCourier },
+  { id: 'mint', name: 'Mint Soda', paper: '#eafff3', paper2: '#c9f5dc', ink: '#123527', soft: '#3f7a5c', stub: '#ff7bac', stubInk: '#fff7fa', accent: '#18b26b', stamp: '#e0457b', pose: mascotWaving },
+  { id: 'cherry', name: 'Cherry Cream', paper: '#fff3ec', paper2: '#ffd9c9', ink: '#4a1020', soft: '#9c4a5e', stub: '#c9184a', stubInk: '#ffeef3', accent: '#ff8a3d', stamp: '#7c3aed', pose: mascotParcel },
+] as const;
+
+function barcodeBars(seed: string, count: number) {
+  let h = 2166136261;
+  const bars: number[] = [];
+  for (let i = 0; i < count; i++) {
+    h ^= seed.charCodeAt(i % seed.length) + i * 31;
+    h = Math.imul(h, 16777619);
+    bars.push(1 + ((h >>> 8) % 4));
+  }
+  return bars;
+}
+
 export function PreorderTicket({ data }: { data: PreorderTicketData }) {
   const { say } = useStore();
+  const [styleIdx, setStyleIdx] = useState(0);
+  const st = TICKET_STYLES[styleIdx];
   const c = data.campaign;
   const image = c.images[0] || productFallback(c.title);
   const pct = c.softUnits ? Math.min(100, Math.round(((c.units + data.qty) / c.softUnits) * 100)) : 0;
   const link = `${window.location.href.split('#')[0]}#/campaign?id=${c.id}`;
   const text = `I joined ${c.title} on Vavia. ${data.qty} x ${data.variantName}, ${fmt(data.total)} XLM locked. Preorder together, or get 100% back. ${link}`;
+  const bars = barcodeBars(data.receipt + c.id, 30);
+
   const download = async () => {
+    // Real ticket fonts, not Arial: Sora display, Manrope body, mono
+    // for serials, Georgia for the rubber stamp.
+    try {
+      await Promise.all([
+        document.fonts.load('800 48px "Sora Variable"'),
+        document.fonts.load('700 30px "Manrope Variable"'),
+      ]);
+    } catch { /* fall back to system fonts */ }
+    const DISPLAY = '"Sora Variable",Sora,Arial,sans-serif';
+    const BODY = '"Manrope Variable",Manrope,Arial,sans-serif';
+    const MONO = 'ui-monospace,Menlo,Consolas,monospace';
+    const dark = st.id === 'midnight';
     const canvas = document.createElement('canvas'); canvas.width = 1200; canvas.height = 630;
     const x = canvas.getContext('2d'); if (!x) return;
-    const grad = x.createLinearGradient(0, 0, 1200, 630);
-    grad.addColorStop(0, '#211a13'); grad.addColorStop(.58, '#5b2412'); grad.addColorStop(1, '#f04e23');
-    x.fillStyle = grad; x.fillRect(0, 0, 1200, 630);
-    x.fillStyle = 'rgba(255,244,234,.12)';
-    for (let i = 0; i < 9; i++) { x.beginPath(); x.arc(1020 + i * 18, 70 + i * 8, 120 - i * 9, 0, 7); x.fill(); }
-    const img = new Image(); img.crossOrigin = 'anonymous'; img.src = image;
-    await new Promise((res) => { img.onload = res; img.onerror = res; });
-    x.save(); x.beginPath(); x.roundRect(64, 64, 390, 390, 34); x.clip();
-    if (img.naturalWidth) x.drawImage(img, 64, 64, 390, 390); else { x.fillStyle = '#fff4ea'; x.fillRect(64, 64, 390, 390); }
+    // Backdrop so the ticket shape, notches included, reads as an object.
+    x.fillStyle = '#241811'; x.fillRect(0, 0, 1200, 630);
+    x.fillStyle = 'rgba(255,176,32,.16)';
+    for (let i = 0; i < 26; i++) { x.beginPath(); x.arc(60 + (i * 173) % 1120, 40 + (i * 97) % 550, 5 + (i % 3) * 3, 0, 7); x.fill(); }
+    const tx0 = 70, ty0 = 85, tw = 1060, th = 460, stubW = 300, perfX = tx0 + tw - stubW;
+    const grad = x.createLinearGradient(tx0, ty0, tx0 + tw, ty0 + th);
+    grad.addColorStop(0, st.paper); grad.addColorStop(1, st.paper2);
+    x.save();
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 42; x.shadowOffsetY = 18;
+    x.fillStyle = grad; x.beginPath(); x.roundRect(tx0, ty0, tw, th, 30); x.fill();
     x.restore();
-    x.fillStyle = '#ffb020'; x.font = '800 30px Arial'; x.fillText('VAVIA PREORDER TICKET', 510, 105);
-    x.fillStyle = '#fff4ea'; x.font = '900 62px Arial';
-    const words = c.title.split(' '); let line = ''; let y = 180;
-    for (const w of words) { if ((line + ' ' + w).length > 22) { x.fillText(line, 510, y); y += 68; line = w; } else line = line ? `${line} ${w}` : w; }
-    x.fillText(line, 510, y);
-    x.font = '700 34px Arial'; x.fillStyle = '#ffd9c4';
-    x.fillText(`${data.qty} x ${data.variantName}  |  ${fmt(data.total)} XLM locked`, 510, y + 62);
-    x.font = '600 27px Arial'; x.fillText(`By ${creatorName(c)}`, 510, y + 108);
-    x.fillStyle = 'rgba(255,244,234,.22)'; x.fillRect(510, 492, 610, 16);
-    x.fillStyle = '#ffb020'; x.fillRect(510, 492, Math.max(24, 610 * pct / 100), 16);
-    x.fillStyle = '#fff4ea'; x.font = '800 28px Arial';
-    x.fillText(`${pct}% of minimum  |  Receipt ${data.receipt}`, 510, 552);
-    x.font = '600 24px Arial'; x.fillStyle = '#ffd9c4';
-    x.fillText('Preorder together, or get 100% back.', 64, 552);
+    // Stub colour block, clipped to the ticket outline.
+    x.save(); x.beginPath(); x.roundRect(tx0, ty0, tw, th, 30); x.clip();
+    x.fillStyle = st.stub; x.fillRect(perfX, ty0, stubW, th);
+    // Printed pattern per style, low ink so text stays readable.
+    x.globalAlpha = dark ? 0.5 : st.id === 'mint' ? 0.16 : st.id === 'cherry' ? 0.10 : 0.32;
+    if (st.id === 'peach') {
+      for (let i = 0; i < 90; i++) {
+        x.fillStyle = i % 3 ? st.accent : st.stub;
+        x.beginPath(); x.arc(tx0 + ((i * 2654435761) % 10000) / 10000 * tw, ty0 + ((i * 40503) % 10000) / 10000 * th, 3 + (i % 4), 0, 7); x.fill();
+      }
+    } else if (st.id === 'midnight') {
+      x.fillStyle = '#ffe9b0';
+      for (let i = 0; i < 110; i++) {
+        const sx = tx0 + ((i * 149) % tw), sy = ty0 + ((i * 83) % th), r = 1.6 + (i % 3);
+        x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fill();
+        if (i % 7 === 0) { x.fillRect(sx - r * 3, sy - 0.8, r * 6, 1.6); x.fillRect(sx - 0.8, sy - r * 3, 1.6, r * 6); }
+      }
+    } else if (st.id === 'mint') {
+      x.strokeStyle = st.accent; x.lineWidth = 10;
+      for (let d = -th; d < tw; d += 46) { x.beginPath(); x.moveTo(tx0 + d, ty0 + th); x.lineTo(tx0 + d + th, ty0); x.stroke(); }
+    } else {
+      x.fillStyle = st.stub;
+      const cell = 34;
+      for (let cx = 0; cx < tw / cell; cx++) for (let cy = 0; cy < th / cell; cy++) {
+        if ((cx + cy) % 2 === 0) x.fillRect(tx0 + cx * cell, ty0 + cy * cell, cell, cell);
+      }
+    }
+    x.globalAlpha = 1;
+    // Guilloche rings, like security printing on real tickets.
+    x.strokeStyle = st.accent; x.globalAlpha = 0.28; x.lineWidth = 1.4;
+    for (let r = 26; r < 210; r += 13) { x.beginPath(); x.arc(tx0 + 66, ty0 + th - 30, r, 0, 7); x.stroke(); }
+    for (let r = 20; r < 150; r += 12) { x.beginPath(); x.arc(perfX - 40, ty0 + 24, r, 0, 7); x.stroke(); }
+    x.globalAlpha = 1;
+    // Paper grain: speckles and fibres over the whole ticket.
+    for (let i = 0; i < 3200; i++) {
+      const gx = tx0 + ((i * 2654435761) % 10000) / 10000 * tw;
+      const gy = ty0 + ((i * 40503) % 10000) / 10000 * th;
+      x.fillStyle = i % 4 ? 'rgba(60,35,10,.055)' : 'rgba(255,255,255,.10)';
+      x.fillRect(gx, gy, 1.6, 1.6);
+    }
+    x.strokeStyle = 'rgba(90,55,20,.10)'; x.lineWidth = 1;
+    for (let i = 0; i < 130; i++) {
+      const fx = tx0 + ((i * 197) % tw), fy = ty0 + ((i * 113) % th);
+      x.beginPath(); x.moveTo(fx, fy); x.lineTo(fx + 7 + (i % 5) * 3, fy + ((i % 3) - 1) * 3); x.stroke();
+    }
+    // Dashed printed frame inside the edge.
+    x.strokeStyle = dark ? 'rgba(255,243,214,.5)' : 'rgba(90,50,20,.35)';
+    x.lineWidth = 2; x.setLineDash([9, 7]);
+    x.beginPath(); x.roundRect(tx0 + 16, ty0 + 16, tw - 32, th - 32, 20); x.stroke();
+    x.setLineDash([]);
+    x.restore();
+    // Perforation: punched holes with a lit rim, plus the two notches.
+    x.save();
+    for (let yy = ty0 + 26; yy < ty0 + th - 12; yy += 30) {
+      x.fillStyle = 'rgba(255,255,255,.55)';
+      x.beginPath(); x.arc(perfX, yy + 2.4, 7, 0, 7); x.fill();
+      x.fillStyle = '#241811';
+      x.beginPath(); x.arc(perfX, yy, 7, 0, 7); x.fill();
+    }
+    x.beginPath(); x.arc(perfX, ty0, 24, 0, 7); x.fill();
+    x.beginPath(); x.arc(perfX, ty0 + th, 24, 0, 7); x.fill();
+    x.restore();
+    const load = (src: string) => new Promise<HTMLImageElement | null>((res) => {
+      const im = new Image(); if (!src.startsWith('data:')) im.crossOrigin = 'anonymous';
+      im.onload = () => res(im); im.onerror = () => res(null); im.src = src;
+    });
+    const [img, mascot, logo] = await Promise.all([load(image), load(st.pose), load(wordmark)]);
+    if (img) {
+      x.save(); x.beginPath(); x.roundRect(tx0 + 40, ty0 + 118, 250, 250, 22); x.clip();
+      x.fillStyle = 'rgba(255,255,255,.55)'; x.fillRect(tx0 + 40, ty0 + 118, 250, 250);
+      const scale = Math.min(250 / img.naturalWidth, 250 / img.naturalHeight);
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      x.drawImage(img, tx0 + 40 + (250 - w) / 2, ty0 + 118 + (250 - h) / 2, w, h);
+      x.restore();
+      x.strokeStyle = dark ? 'rgba(255,243,214,.45)' : 'rgba(90,50,20,.30)';
+      x.lineWidth = 2; x.setLineDash([7, 6]);
+      x.beginPath(); x.roundRect(tx0 + 40, ty0 + 118, 250, 250, 22); x.stroke(); x.setLineDash([]);
+    }
+    if (mascot) {
+      const mh = 178, mw = mh * mascot.naturalWidth / mascot.naturalHeight;
+      x.drawImage(mascot, perfX - mw + 26, ty0 + th - mh + 14, mw, mh);
+    }
+    // The real Vavia wordmark, printed top left.
+    if (logo) {
+      const lh = 42, lw = lh * logo.naturalWidth / logo.naturalHeight;
+      x.save();
+      if (dark) x.filter = 'brightness(0) invert(1)';
+      x.drawImage(logo, tx0 + 38, ty0 + 30, lw, lh);
+      x.restore();
+    }
+    x.fillStyle = st.soft; x.font = `700 21px ${MONO}`;
+    x.fillText(`PREORDER ★ RECEIPT ${data.receipt}`, tx0 + 40, ty0 + 102);
+    x.fillStyle = st.ink; x.font = `800 48px ${DISPLAY}`;
+    const words = c.title.split(' '); let line = ''; let y = ty0 + 164; const lines: string[] = [];
+    for (const w of words) { if (x.measureText(line + ' ' + w).width > 400 && line) { lines.push(line); line = w; } else line = line ? `${line} ${w}` : w; }
+    lines.push(line);
+    for (const l of lines.slice(0, 3)) { x.fillText(l, tx0 + 322, y); y += 50; }
+    x.font = `700 29px ${BODY}`; x.fillStyle = st.soft;
+    x.fillText(`${data.qty} x ${data.variantName}`, tx0 + 322, y + 6);
+    x.fillText(`by ${creatorName(c)}`, tx0 + 322, y + 42);
+    // Progress to the minimum, with a little flag at the end.
+    const barX = tx0 + 40, barY = ty0 + th - 82, barW = perfX - tx0 - 110;
+    x.fillStyle = 'rgba(127,127,127,.25)'; x.beginPath(); x.roundRect(barX, barY, barW, 16, 8); x.fill();
+    x.fillStyle = st.accent; x.beginPath(); x.roundRect(barX, barY, Math.max(26, barW * pct / 100), 16, 8); x.fill();
+    x.fillStyle = st.ink; x.font = `800 25px ${BODY}`;
+    x.fillText(`${pct}% of minimum. Miss it, 100% back.`, barX, barY + 42);
+    // Microtext along the bottom edge, like printed ticket stock.
+    x.fillStyle = st.soft; x.globalAlpha = 0.75; x.font = `700 15px ${MONO}`;
+    x.fillText('PREORDER TOGETHER OR GET 100% BACK ★ VAVIA ★ '.repeat(2), tx0 + 40, ty0 + th - 24);
+    x.globalAlpha = 1;
+    // Rubber stamp: double ring, serif ink, distressed with paper flecks.
+    x.save(); x.translate(perfX - 142, ty0 + 64); x.rotate(-0.15);
+    x.globalCompositeOperation = dark ? 'screen' : 'multiply';
+    x.globalAlpha = 0.92;
+    x.strokeStyle = st.stamp; x.lineWidth = 4.5;
+    x.beginPath(); x.roundRect(-104, -34, 208, 68, 10); x.stroke();
+    x.lineWidth = 1.8;
+    x.beginPath(); x.roundRect(-95, -26, 190, 52, 7); x.stroke();
+    x.fillStyle = st.stamp; x.textAlign = 'center';
+    x.font = '900 31px Georgia,"Times New Roman",serif';
+    x.fillText('LOCKED IN', 0, 4);
+    x.font = '700 14px Georgia,"Times New Roman",serif';
+    x.fillText('★ VAVIA ★', 0, 24);
+    x.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 260; i++) {
+      const fx = -104 + ((i * 173) % 208), fy = -34 + ((i * 97) % 68);
+      x.fillStyle = dark ? 'rgba(29,36,64,.85)' : 'rgba(255,246,233,.85)';
+      x.fillRect(fx, fy, 2.2, 1.6);
+    }
+    x.restore(); x.textAlign = 'left';
+    // Stub: admit line, locked total, buyer, barcode.
+    x.fillStyle = st.stubInk; x.textAlign = 'center';
+    x.font = `800 30px ${DISPLAY}`; x.fillText('ADMIT ONE', perfX + stubW / 2, ty0 + 74);
+    x.font = `700 20px ${MONO}`; x.fillText('L O C K E D', perfX + stubW / 2, ty0 + 140);
+    x.font = `800 52px ${DISPLAY}`; x.fillText(`${fmt(data.total)} XLM`, perfX + stubW / 2, ty0 + 198);
+    x.font = `800 25px ${BODY}`; x.fillText(data.buyerName, perfX + stubW / 2, ty0 + 248);
+    x.font = `700 21px ${MONO}`; x.fillText(data.receipt, perfX + stubW / 2, ty0 + 282);
+    let bx = perfX + 42;
+    for (const bw of bars) {
+      x.globalAlpha = 0.82 + (bw % 3) * 0.09;
+      x.fillStyle = st.stubInk;
+      x.fillRect(bx, ty0 + th - 118, bw * 2.4, 72); bx += bw * 2.4 + 4.6; if (bx > perfX + stubW - 46) break;
+    }
+    x.globalAlpha = 1;
+    // Vertical serial on the stub edge.
+    x.save(); x.translate(tx0 + tw - 26, ty0 + th / 2); x.rotate(Math.PI / 2);
+    x.font = `700 16px ${MONO}`; x.fillStyle = st.stubInk; x.globalAlpha = 0.8;
+    x.fillText(`VAVIA ★ ${data.receipt} ★ KEEP THIS TICKET`, 0, 0);
+    x.restore(); x.globalAlpha = 1;
+    x.textAlign = 'left';
     const a = document.createElement('a');
-    a.download = `vavia-ticket-${c.id}.png`; a.href = canvas.toDataURL('image/png'); a.click();
+    a.download = `vavia-ticket-${c.id}-${st.id}.png`; a.href = canvas.toDataURL('image/png'); a.click();
     say('Ticket image downloaded. Show it off.');
   };
+
   return (
-    <article className="preorder-ticket" aria-label="Your preorder ticket">
-      <div className="ticket-main">
-        <img src={image} alt="" />
-        <div>
-          <p>Vavia preorder ticket</p>
-          <h3>{c.title}</h3>
-          <span>{data.qty} x {data.variantName} by {creatorName(c)}</span>
-          <div className="ticket-progress"><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
-          <small>{pct}% of minimum. Miss it and buyers get 100% back.</small>
+    <div className="ticket-wrap">
+      <article className={`preorder-ticket ticket-${st.id}`} aria-label="Your preorder ticket"
+        style={{ '--tk-paper': st.paper, '--tk-paper2': st.paper2, '--tk-ink': st.ink, '--tk-soft': st.soft, '--tk-stub': st.stub, '--tk-stub-ink': st.stubInk, '--tk-accent': st.accent, '--tk-stamp': st.stamp } as CSSProperties}>
+        <div className="ticket-body">
+          <span className="ticket-stamp" aria-hidden="true"><b>Locked in</b><i>★ Vavia ★</i></span>
+          <p className="ticket-kicker">
+            <img className="ticket-logo" src={wordmark} alt="Vavia" />
+            <span>Preorder ★ Receipt {data.receipt}</span>
+          </p>
+          <div className="ticket-inner">
+            <img src={image} alt="" className="ticket-photo" />
+            <div className="ticket-words">
+              <h3>{c.title}</h3>
+              <span>{data.qty} x {data.variantName} by {creatorName(c)}</span>
+              <div className="ticket-progress"><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
+              <small>{pct}% of minimum. Miss it and buyers get 100% back.</small>
+            </div>
+            <img src={st.pose} alt="" className="ticket-mascot" aria-hidden="true" />
+          </div>
+          <p className="ticket-micro" aria-hidden="true">Preorder together or get 100% back ★ Vavia ★ Preorder together or get 100% back ★</p>
         </div>
-        <img src={mascotCourier} alt="" className="ticket-mascot" aria-hidden="true" />
-      </div>
-      <div className="ticket-stub">
-        <span>Locked<strong>{fmt(data.total)} XLM</strong></span>
-        <span>Receipt<strong>{data.receipt}</strong></span>
-        <span>Buyer<strong>{data.buyerName}</strong></span>
+        <div className="ticket-stub" aria-hidden="false">
+          <span className="ticket-admit">Admit one</span>
+          <span>Locked<strong>{fmt(data.total)} XLM</strong></span>
+          <span>Buyer<strong>{data.buyerName}</strong></span>
+          <span className="ticket-barcode" aria-hidden="true">
+            {bars.map((bw, i) => <i key={i} style={{ width: bw * 1.6 }} />)}
+          </span>
+          <small>{data.receipt}</small>
+          <span className="ticket-serial" aria-hidden="true">Vavia ★ {data.receipt} ★ Keep this ticket</span>
+        </div>
+      </article>
+      <div className="ticket-style-picker" role="group" aria-label="Ticket style">
+        {TICKET_STYLES.map((s, i) => (
+          <button key={s.id} type="button" aria-pressed={styleIdx === i}
+            className={styleIdx === i ? 'selected' : ''} onClick={() => setStyleIdx(i)}>
+            <i style={{ background: `linear-gradient(90deg, ${s.paper2} 55%, ${s.stub} 55%)` }} aria-hidden="true" />
+            {s.name}
+          </button>
+        ))}
       </div>
       <div className="btn-row ticket-actions">
         <button type="button" className="btn btn-primary" onClick={download}>Download ticket image</button>
@@ -656,7 +861,7 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
         }}>Share ticket</button>
         {data.tx && <a className="btn" href={explorerTx(data.tx)} target="_blank" rel="noreferrer">View transaction</a>}
       </div>
-    </article>
+    </div>
   );
 }
 
@@ -958,7 +1163,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                 </div>
                 <div className="receipt-total">
                   <span>Total shown</span>
-                  <strong>{fmtStroops(grandStroops)} XLM</strong>
+                  <strong><XlmCoin size={20} /> {fmtStroops(grandStroops)} XLM</strong>
                   <small>You sign now: {fmtStroops(grandStroops)} XLM{alreadyBuyer ? ', shipping already paid' : ', shipping included once'}.</small>
                 </div>
                 {lockError && <div className="lock-error" role="alert"><strong>Could not continue</strong><span>{lockError}</span></div>}
@@ -998,7 +1203,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                 </div>
                 <div className="receipt-total receipt-total-compact">
                   <span>You sign now</span>
-                  <strong>{fmtStroops(grandStroops)} XLM</strong>
+                  <strong><XlmCoin size={20} /> {fmtStroops(grandStroops)} XLM</strong>
                   <small>Approve in Varial only if this looks right.</small>
                 </div>
                 {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
@@ -1192,7 +1397,7 @@ export function CampaignCard({ campaign, onOpen, actionLabel = 'View campaign' }
           <span className="show-meta">
             <span><strong>{campaign.units}/{campaign.softUnits}</strong> units</span>
             <span>{pct}% of minimum</span>
-            <strong className="show-price">from {fmt(price)} XLM</strong>
+            <strong className="show-price"><XlmCoin size={16} /> from {fmt(price)} XLM</strong>
           </span>
         </span>
       </button>
