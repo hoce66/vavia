@@ -25,6 +25,12 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener('vavia-open-comments', show);
+    return () => window.removeEventListener('vavia-open-comments', show);
+  }, []);
   useEffect(() => {
     let live = true;
     apiGet(`/campaigns/${campaignId}/comments`)
@@ -79,7 +85,10 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
   );
   return (
     <section className="panel comments-panel" id="campaign-comments" aria-label="Campaign comments">
-      <div className="comments-head"><h3>Comments</h3><span>{comments.length}</span></div>
+      <div className="comments-head"><h3>Comments</h3><span>{comments.length}</span>
+        <button type="button" className="comment-toggle" aria-expanded={open}
+          onClick={() => setOpen(!open)}>{open ? 'Hide comments' : 'Show comments'}</button></div>
+      {open && <>
       <form className="comment-form" onSubmit={(e) => { e.preventDefault(); void post(draft, null); }}>
         <textarea aria-label="Write a comment" maxLength={1000} rows={2} disabled={!wallet || busy}
           placeholder={wallet ? 'Ask the creator or talk with other buyers...' : 'Connect Varial to join the conversation.'}
@@ -93,6 +102,7 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
           : <p className="muted">{loaded ? 'No comments yet. Ask about sizing, delivery, or the batch.' : 'Loading comments...'}</p>}
       </div>
       <Note>Comments are public. Never post your address or phone number here.</Note>
+      </>}
     </section>
   );
 }
@@ -119,6 +129,7 @@ export default function Campaign() {
   // would replace the campaign route and land on the homepage. Scroll
   // to the comments panel directly and leave the route untouched.
   const scrollToComments = () => {
+    window.dispatchEvent(new Event('vavia-open-comments'));
     const panel = document.getElementById('campaign-comments');
     if (!panel) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

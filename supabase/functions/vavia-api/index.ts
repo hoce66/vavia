@@ -2585,6 +2585,7 @@ async function handleMyOrders(req: Request): Promise<Response> {
         shipping_stroops: Number(order.shipping_stroops || 0),
         receipt: order.receipt_code,
         tx_hash: order.tx_hash ?? "",
+        created_at: order.created_at ?? "",
         status: order.status,
         order_status: deriveOrderStatus(order, fulfillment, disputed.has(order.id)),
         product_kind: state?.product_kind ?? productKindOf(campaign),
@@ -2643,6 +2644,7 @@ async function handleSellerOrders(req: Request): Promise<Response> {
       shipping_stroops: Number(order.shipping_stroops || 0),
       receipt: order.receipt_code,
       tx_hash: order.tx_hash ?? "",
+      created_at: order.created_at ?? "",
       status: order.status,
       order_status: deriveOrderStatus(
         order,
@@ -2781,6 +2783,7 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   const body = await readJson(req);
   const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
   const amount = asInt(body.amount_stroops, 1, 9_007_199_254_740_991);
+  const separateOrder = body.separate_order === true;
   const suppliedShipping = body.shipping_stroops === undefined ||
       body.shipping_stroops === null
     ? null
@@ -2846,7 +2849,7 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   if (shippingStroops === null) {
     return fail(req, 409, "Campaign shipping amount is unreadable.");
   }
-  if (suppliedShipping !== null && suppliedShipping !== shippingStroops) {
+  if (!separateOrder && suppliedShipping !== null && suppliedShipping !== shippingStroops) {
     return json(req, 422, {
       error: "Shipping must be the campaign flat amount, charged once.",
       mismatched_fields: ["shipping_stroops"],
@@ -2911,24 +2914,79 @@ async function handleOrderCreate(req: Request): Promise<Response> {
     });
   }
 
-  // The contribution is cumulative per buyer, so the order mirrors it
-  // exactly: same buyer, same per-variant quantities, amount equal to the
-  // locked contribution plus flat shipping once, never per unit or per item.
+  // The contract contribution is cumulative per buyer, but each lock
+  // is its own order row with its own receipt code and delivery
+  // address. A separate order carries only this purchase; earlier
+  // verified orders plus this one must equal the locked contribution.
+  // Legacy clients still send the cumulative cart and update one row.
+  const { data: existingOrders } = await db.from("orders").select("*")
+    .eq("campaign_id", campaignId)
+    .eq("buyer_id", session.userId)
+    .order("created_at", { ascending: true });
+  const verifiedExisting = (existingOrders ?? []).filter((order: any) =>
+    order.on_chain_verified
+  );
+  const existing = verifiedExisting[0] ??
+    (existingOrders ?? [])[0] ?? null;
+  const suppliedTxHash = typeof body.tx_hash === "string" &&
+      /^[0-9a-fA-F]{64}$/.test(body.tx_hash.trim())
+    ? body.tx_hash.trim().toLowerCase()
+    : null;
+  // Replaying one lock transaction returns that order, never a copy.
+  const replay = suppliedTxHash
+    ? verifiedExisting.find((order: any) =>
+      String(order.tx_hash ?? "").toLowerCase() === suppliedTxHash)
+    : null;
+  if (replay) {
+    return json(req, 200, {
+      order_id: replay.id,
+      receipt: replay.receipt_code,
+      items: Array.isArray(replay.items_json) ? replay.items_json : items,
+      qty: replay.qty,
+      amount_stroops: Number(replay.amount_stroops),
+      shipping_stroops: Number(replay.shipping_stroops || 0),
+      on_chain_verified: true,
+    });
+  }
+  const priorItems = new Map<number, number>();
+  let priorAmount = 0;
+  if (separateOrder) {
+    for (const order of verifiedExisting) {
+      priorAmount += Number(order.amount_stroops || 0);
+      const lines = Array.isArray(order.items_json) && order.items_json.length
+        ? order.items_json
+        : [{ variant_id: order.variant_id, qty: order.qty }];
+      for (const line of lines) {
+        const vid = Number(line.variant_id);
+        priorItems.set(vid, (priorItems.get(vid) ?? 0) + Number(line.qty || 0));
+      }
+    }
+  }
+  // Flat shipping is charged once per buyer, on the first order.
+  const orderShipping = separateOrder
+    ? (verifiedExisting.length ? 0 : shippingStroops)
+    : shippingStroops;
   const mismatched: string[] = [];
   if (contribution.buyer !== session.wallet) mismatched.push("buyer");
   if (contribution.cancelled || contribution.refunded) {
     mismatched.push("contribution_status");
   }
-  if (contribution.qty !== totalQty) mismatched.push("qty");
+  const expectedQtys = contribution.variantQtys.map((qty, variantId) =>
+    separateOrder ? qty - (priorItems.get(variantId) ?? 0) : qty
+  );
+  if (expectedQtys.some((qty) => qty < 0)) mismatched.push("prior_orders");
+  if (expectedQtys.reduce((a, b) => a + b, 0) !== totalQty) {
+    mismatched.push("qty");
+  }
   if (contribution.variantQtys.length !== chain.variants.length) {
     mismatched.push("variant_qtys");
   } else {
     items.forEach((item) => {
-      if (contribution.variantQtys[item.variant_id] !== item.qty) {
+      if (expectedQtys[item.variant_id] !== item.qty) {
         mismatched.push(`items[${item.variant_id}].qty`);
       }
     });
-    contribution.variantQtys.forEach((qty, variantId) => {
+    expectedQtys.forEach((qty, variantId) => {
       if (qty > 0 && !itemMap!.has(variantId)) {
         mismatched.push(`items[${variantId}].qty`);
       }
@@ -2938,54 +2996,48 @@ async function handleOrderCreate(req: Request): Promise<Response> {
     (sum, item) => sum + chain.variants[item.variant_id].priceStroops * item.qty,
     0,
   );
+  if (suppliedShipping !== null && suppliedShipping !== orderShipping) {
+    mismatched.push("shipping_stroops");
+  }
   if (contribution.shippingAmountStroops !== null) {
-    // Newer contract: contribution.amount already includes flat shipping
-    // charged once, so the order amount is the contribution amount itself.
     if (contribution.shippingAmountStroops !== shippingStroops) {
       mismatched.push("shipping_stroops");
     }
-    if (
-      contribution.amountStroops !==
-        itemsAmount + contribution.shippingAmountStroops
-    ) {
+    if (amount !== itemsAmount + orderShipping) {
+      mismatched.push("amount_stroops");
+    }
+    if (separateOrder &&
+      priorAmount + amount !== contribution.amountStroops) {
       mismatched.push("contribution_amount");
     }
-    if (amount !== contribution.amountStroops) {
-      mismatched.push("amount_stroops");
+    if (!separateOrder && amount !== contribution.amountStroops) {
+      mismatched.push("contribution_amount");
     }
   } else {
-    if (contribution.amountStroops !== itemsAmount) {
+    if (amount !== itemsAmount + orderShipping) {
+      mismatched.push("amount_stroops");
+    }
+    if (separateOrder &&
+      priorAmount + amount !== contribution.amountStroops + shippingStroops) {
       mismatched.push("contribution_amount");
     }
-    if (amount !== contribution.amountStroops + shippingStroops) {
-      mismatched.push("amount_stroops");
+    if (!separateOrder &&
+      amount !== contribution.amountStroops + shippingStroops) {
+      mismatched.push("contribution_amount");
     }
   }
   if (mismatched.length) {
     return json(req, 422, {
       error:
         "Order does not match the locked Stellar contribution. Nothing was recorded.",
-      mismatched_fields: mismatched,
+      mismatched_fields: [...new Set(mismatched)],
       on_chain_verified: false,
     });
   }
 
-  // One verified order row per buyer per campaign. Replaying the same
-  // contribution updates that row instead of inflating units, buyers, or
-  // raised totals a second time.
-  const { data: existingOrders } = await db.from("orders").select("*")
-    .eq("campaign_id", campaignId)
-    .eq("buyer_id", session.userId)
-    .order("created_at", { ascending: true });
-  const existing = (existingOrders ?? []).find((order: any) =>
-    order.on_chain_verified
-  ) ?? (existingOrders ?? [])[0] ?? null;
-  const receipt = existing?.receipt_code ??
-    `VV-${randomToken(4).replace(/[^A-Za-z0-9]/g, "X").toUpperCase().slice(0, 8)}`;
-  const suppliedTxHash = typeof body.tx_hash === "string" &&
-      /^[0-9a-fA-F]{64}$/.test(body.tx_hash.trim())
-    ? body.tx_hash.trim().toLowerCase()
-    : null;
+  const receipt = !separateOrder && existing?.receipt_code
+    ? existing.receipt_code
+    : `VV-${randomToken(4).replace(/[^A-Za-z0-9]/g, "X").toUpperCase().slice(0, 8)}`;
   const payload: Json = {
     ...(suppliedTxHash ? { tx_hash: suppliedTxHash } : {}),
     campaign_id: campaignId,
@@ -2995,16 +3047,16 @@ async function handleOrderCreate(req: Request): Promise<Response> {
     amount_stroops: amount,
     items_json: items,
     on_chain_verified: true,
-    shipping_zone: shippingStroops > 0 ? "Flat" : null,
-    shipping_stroops: shippingStroops,
+    shipping_zone: orderShipping > 0 ? "Flat" : null,
+    shipping_stroops: orderShipping,
     receipt_code: receipt,
-    status: existing?.status && existing.status !== "joined"
+    status: !separateOrder && existing?.status && existing.status !== "joined"
       ? existing.status
       : "joined",
     updated_at: new Date().toISOString(),
   };
   let saved: Record<string, any> | null = null;
-  if (existing) {
+  if (!separateOrder && existing) {
     const { data, error } = await db.from("orders").update(payload)
       .eq("id", existing.id)
       .select("id, receipt_code")
@@ -3016,25 +3068,18 @@ async function handleOrderCreate(req: Request): Promise<Response> {
       .single();
     if (!error) {
       saved = data;
-    } else {
-      // Lost a race with a concurrent identical order; update the winner.
+    } else if (suppliedTxHash) {
+      // Lost a race with the same lock transaction; return the winner.
       const { data: winner } = await db.from("orders").select("*")
         .eq("campaign_id", campaignId)
         .eq("buyer_id", session.userId)
-        .eq("on_chain_verified", true)
+        .eq("tx_hash", suppliedTxHash)
         .maybeSingle();
-      if (winner) {
-        const { data: updated, error: updateError } = await db.from("orders")
-          .update({ ...payload, receipt_code: winner.receipt_code })
-          .eq("id", winner.id)
-          .select("id, receipt_code")
-          .single();
-        if (!updateError) saved = updated;
-      }
+      if (winner) saved = { id: winner.id, receipt_code: winner.receipt_code };
     }
   }
   if (!saved) return fail(req, 503, "Order could not be saved.");
-  const changed = !existing || existing.qty !== totalQty ||
+  const changed = separateOrder || !existing || existing.qty !== totalQty ||
     Number(existing.amount_stroops) !== amount ||
     JSON.stringify(existing.items_json ?? []) !== JSON.stringify(items);
   await grantRole(session.userId, "buyer", campaignId);
@@ -3052,13 +3097,13 @@ async function handleOrderCreate(req: Request): Promise<Response> {
     contract_campaign_id: contractCampaignId,
     on_chain_verified: true,
   });
-  return json(req, existing ? 200 : 201, {
+  return json(req, !separateOrder && existing ? 200 : 201, {
     order_id: saved.id,
     receipt: saved.receipt_code,
     items,
     qty: totalQty,
     amount_stroops: amount,
-    shipping_stroops: shippingStroops,
+    shipping_stroops: orderShipping,
     on_chain_verified: true,
   });
 }

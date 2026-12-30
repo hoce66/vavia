@@ -943,19 +943,18 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
         } : null;
         if (backendToken && locked > 0n) {
           try {
-            const mine = await stellar.readContribution(contractId, wallet.address).catch(() => null);
-            const cumulativeItems = Array.isArray(mine?.variant_qtys)
-              ? mine.variant_qtys.map((q: unknown, variant_id: number) => ({ variant_id, qty: Number(q || 0) })).filter((x: {qty:number}) => x.qty > 0)
-              : cartLines.map((l) => ({ variant_id: l.variantId, qty: l.qty }));
+            // Each lock is its own order with its own receipt code, so a
+            // later purchase never merges into an earlier order or its
+            // delivery address. Send this purchase only; the backend
+            // checks earlier orders plus this one against the contract.
             const order = await apiPost('/orders', backendToken, {
               campaign_id: backendId,
               contract_campaign_id: contractId,
-              items: cumulativeItems,
-              amount_stroops: Number(mine?.amount ?? locked),
-              shipping_zone: flatStroops ? 'Flat' : undefined,
-              // Backend checks this against the campaign flat amount,
-              // even when a returning buyer was not charged it again.
-              shipping_stroops: Number(flatStroops),
+              items: cartLines.map((l) => ({ variant_id: l.variantId, qty: l.qty })),
+              amount_stroops: Number(locked),
+              shipping_zone: shippingStroops ? 'Flat' : undefined,
+              shipping_stroops: Number(shippingStroops),
+              separate_order: true,
               tx_hash: r.hash,
             });
             await loadOrders(); await refresh();
@@ -1107,7 +1106,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
             </div>
           </div>
         </div>, document.body)}
-      {ticket && <div className="ticket-ready"><span>Your preorder ticket is ready.</span><TicketButton data={ticket} /></div>}
+      {/* Ticket lives in the popup here and in My orders, never inline
+          under the join box on the campaign page. */}
       {ticket && ticketOpen && createPortal(
         <div className="receipt-overlay ticket-overlay dash-page" role="presentation" onClick={() => setTicketOpen(false)}>
           <div className="ticket-popup" role="dialog" aria-modal="true" aria-label="Your preorder ticket"

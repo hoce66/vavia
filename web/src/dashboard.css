@@ -936,3 +936,8 @@
 }
 
 .tx-hash-line a{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;overflow-wrap:anywhere}
+
+.dash-page .comment-toggle{margin-left:auto;border:1px solid var(--d-line,#e9ded3);background:var(--d-surface,#fff);border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;color:inherit}
+.dash-page .comments-head{gap:10px}
+.dash-page .order-card-open{display:flex;align-items:center;gap:14px;flex:1;min-width:0;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+@media (max-width:640px){.dash-page .order-card{flex-wrap:wrap}.dash-page .order-card .ticket-open-btn{width:100%}}

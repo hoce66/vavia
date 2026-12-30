@@ -65,12 +65,19 @@ export default function Buyer() {
         <div className="order-list">{orders.map((o) => {
           const oc = campaigns.find((x) => x.id === o.campaign_id);
           return (
-          <button type="button" className="order-card" key={o.id} onClick={() => setOrderId(o.id)}>
-            <span className="order-thumb" aria-hidden="true"><img src={oc?.images[0] || productFallback(o.title)} alt="" /></span>
-            <span className="order-card-main"><strong>{o.title}</strong><small>Receipt {o.receipt}</small></span>
-            <span className="order-card-meta"><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.items?.length ? o.items.map((x) => `${x.name || oc?.variants[x.variant_id]?.name || `Variant ${x.variant_id + 1}`} x ${x.qty}`).join(', ') : `${o.qty} unit${o.qty === 1 ? '' : 's'}`}, {oc ? statusLabel(effectiveStatus(oc, o)) : statusLabel(o.fulfillment_status || o.order_status || o.status)}</small></span>
-            <span className="show-open">Open →</span>
-          </button>
+          <div className="order-card" key={o.id}>
+            <button type="button" className="order-card-open" onClick={() => setOrderId(o.id)}>
+              <span className="order-thumb" aria-hidden="true"><img src={oc?.images[0] || productFallback(o.title)} alt="" /></span>
+              <span className="order-card-main"><strong>{o.title}</strong><small>Order {o.receipt}{o.created_at ? `, ${new Date(o.created_at).toLocaleDateString()}` : ''}</small></span>
+              <span className="order-card-meta"><strong>{fmt(o.amount_stroops / 10_000_000)} XLM</strong><small>{o.items?.length ? o.items.map((x) => `${x.name || oc?.variants[x.variant_id]?.name || `Variant ${x.variant_id + 1}`} x ${x.qty}`).join(', ') : `${o.qty} unit${o.qty === 1 ? '' : 's'}`}, {oc ? statusLabel(effectiveStatus(oc, o)) : statusLabel(o.fulfillment_status || o.order_status || o.status)}</small></span>
+              <span className="show-open">Open →</span>
+            </button>
+            {oc && <TicketButton label="View ticket" data={{ campaign: oc, variantName: o.items?.length
+                ? o.items.map((x) => `${x.name || oc.variants[x.variant_id]?.name || `Variant ${x.variant_id + 1}`} x ${x.qty}`).join(', ')
+                : oc.variants[o.variant_id]?.name || `Variant ${o.variant_id + 1}`,
+              qty: o.qty, total: o.amount_stroops / 10_000_000, receipt: o.receipt, tx: o.tx_hash || '',
+              buyerName: profile.displayName || 'Vavia buyer' }} />}
+          </div>
           );
         })}</div>
       ) : <div className="panel empty-state"><h3>No orders yet</h3><p className="muted">Preorders you back will show up here.</p>

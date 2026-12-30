@@ -39,7 +39,7 @@ export type OrderItem = { variant_id: number; name: string; qty: number; price: 
 export type BackendOrder = {
   id: string; campaign_id: number; buyer: string; variant_id: number; qty: number; items?: OrderItem[];
   amount_stroops: number; shipping_zone?: string; shipping_stroops?: number; receipt: string; title: string; received_at?: number; dispute_deadline?: number; status?: string;
-  order_status?: string; tx_hash?: string; product_kind?: string; fulfillment_status?: string;
+  order_status?: string; tx_hash?: string; product_kind?: string; fulfillment_status?: string; created_at?: string;
 };
 
 // The status a buyer or seller should see. Backend fulfillment wins,
