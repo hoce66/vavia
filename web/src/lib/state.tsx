@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { apiConfigured, apiGet, apiPost, type BackendStatus } from './api';
+import { apiConfigured, apiGet, apiPost, COOKIE_SESSION, type BackendStatus } from './api';
 import type { RoleMembership } from './roles';
 
 export type ShippingZone = { name: string; price: number };
@@ -63,6 +63,8 @@ type Store = {
   campaigns: Campaign[];
   backendStatus: BackendStatus;
   backendToken: string;
+  sessionRestoring: boolean;
+  restoredAddress: string;
   roles: RoleMembership[];
   rolesLoaded: boolean;
   orders: BackendOrder[];
@@ -88,6 +90,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [backendStatus, setBackendStatus] = useState<BackendStatus>(apiConfigured ? 'loading' : 'unconfigured');
   const [backendToken, setBackendTokenState] = useState(''); // memory only, never browser storage
+  const [sessionRestoring, setSessionRestoring] = useState(apiConfigured);
+  const [restoredAddress, setRestoredAddress] = useState('');
   const [roles, setRoles] = useState<RoleMembership[]>([]);
   const [rolesLoaded, setRolesLoaded] = useState(false);
   const [orders, setOrders] = useState<BackendOrder[]>([]);
@@ -114,6 +118,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // Remember me: the server session cookie survives a refresh for 5
+  // hours. Restore quietly; a 401 just means nobody is signed in.
+  useEffect(() => {
+    if (!apiConfigured) { setSessionRestoring(false); return; }
+    let live = true;
+    apiGet('/auth/session')
+      .then((data) => {
+        if (!live || !data.address) return;
+        setRestoredAddress(String(data.address));
+        setBackendTokenState(COOKIE_SESSION);
+      })
+      .catch(() => undefined)
+      .finally(() => { if (live) setSessionRestoring(false); });
+    return () => { live = false; };
+  }, []);
+
   const loadOrders = useCallback(async () => {
     if (!backendToken) { setOrders([]); return; }
     const data = await apiGet('/me/orders', backendToken);
@@ -124,7 +144,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setBackendTokenState(token);
     setRoles([]);
     setRolesLoaded(false);
-    if (!token) { setOrders([]); setProfile({ displayName: '', avatarColor: AVATAR_COLORS[0], avatarImage: '' }); }
+    if (!token) { setRestoredAddress(''); setOrders([]); setProfile({ displayName: '', avatarColor: AVATAR_COLORS[0], avatarImage: '' }); }
   }, []);
 
   useEffect(() => {
@@ -163,15 +183,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [backendToken]);
 
   const store = useMemo<Store>(() => ({
-    c, campaigns, backendStatus, backendToken, roles, rolesLoaded, orders, profile, saveProfile, toast, say, refresh, setBackendToken, loadOrders,
-  }), [c, campaigns, backendStatus, backendToken, roles, rolesLoaded, orders, profile, saveProfile, toast, say, refresh, setBackendToken, loadOrders]);
+    c, campaigns, backendStatus, backendToken, sessionRestoring, restoredAddress, roles, rolesLoaded, orders, profile, saveProfile, toast, say, refresh, setBackendToken, loadOrders,
+  }), [c, campaigns, backendStatus, backendToken, sessionRestoring, restoredAddress, roles, rolesLoaded, orders, profile, saveProfile, toast, say, refresh, setBackendToken, loadOrders]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
 
+// Remember-me choice from the connect panel. Default on: refresh
+// stays signed in for 5 hours through the server session cookie.
+let rememberMe = true;
+export const setRememberMe = (value: boolean) => { rememberMe = value; };
+export const getRememberMe = () => rememberMe;
+
 export async function backendLogin(address: string, sign: (message: string) => Promise<string>) {
   const challenge = await apiPost('/auth/challenge', '', { address });
   const signature = await sign(challenge.message);
-  const login = await apiPost('/auth/login', '', { address, signature });
+  const login = await apiPost('/auth/login', '', { address, signature, remember: rememberMe });
   return String(login.token);
+}
+
+export async function backendLogout(token: string) {
+  if (!apiConfigured) return;
+  await apiPost('/auth/logout', token, {});
 }

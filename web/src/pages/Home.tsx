@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HoodieCard, WalletButton, go, useWallet } from '../components/ui';
+import { HoodieCard, RememberMe, WalletButton, go, useWallet } from '../components/ui';
 import { mascotWaving, mascotPointing, mascotParcel } from '../assets/mascots';
 import { feeOf, fmt, productionOf } from '../lib/state';
 
@@ -318,6 +318,7 @@ export default function Home() {
               ? <button className="btn btn-wallet btn-connect-home" onClick={() => go('/campaign')}>Open dashboard</button>
               : <WalletButton className="btn-connect-home" />}
           </div>
+          {!wallet && <div className="hero-remember"><RememberMe /></div>}
           <div className="sticker-stats" aria-label="Vavia terms at a glance">
             <div className="sticker-stat s-refund"><strong>100%</strong><span>back if the minimum fails</span></div>
             <div className="sticker-stat s-split"><strong>60 / 40</strong><span>production first, delivery last</span></div>

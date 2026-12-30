@@ -33,11 +33,18 @@ async function parse(response: Response) {
   return data;
 }
 
+// Marker for a session restored from the remember-me cookie. The real
+// token stays in the HttpOnly cookie, so no Bearer header is sent.
+export const COOKIE_SESSION = "cookie";
+
 function headers(token = "", jsonBody = false): HeadersInit {
   return {
+    "x-vavia-request": "1",
     ...(jsonBody ? { "Content-Type": "application/json" } : {}),
     ...(publishableKey ? { apikey: publishableKey } : {}),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(token && token !== COOKIE_SESSION
+      ? { Authorization: `Bearer ${token}` }
+      : {}),
   };
 }
 
@@ -46,6 +53,7 @@ export async function apiHealth(): Promise<boolean> {
   try {
     const response = await fetch(`${base}/health`, {
       headers: headers(),
+      credentials: "include",
     });
     return response.ok;
   } catch {
@@ -59,6 +67,7 @@ export async function apiGet(path: string, token = "") {
   }
   const response = await fetch(`${base}${path}`, {
     headers: headers(token),
+    credentials: "include",
   });
   return parse(response);
 }
@@ -72,6 +81,7 @@ export async function apiPost(path: string, token: string, data: unknown) {
   const response = await fetch(`${base}${path}`, {
     method: "POST",
     headers: headers(token, true),
+    credentials: "include",
     body: JSON.stringify(data),
   });
   return parse(response);
@@ -79,6 +89,6 @@ export async function apiPost(path: string, token: string, data: unknown) {
 
 export async function apiDelete(path: string, token: string) {
   if (!base) throw new Error("Backend database is not hosted for this page yet.");
-  const response = await fetch(`${base}${path}`, { method: "DELETE", headers: headers(token) });
+  const response = await fetch(`${base}${path}`, { method: "DELETE", headers: headers(token), credentials: "include" });
   return parse(response);
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { bookCover, hoodie, hoodieFolded, hoodieFront, vinylCover, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
-import { AVATAR_COLORS, backendLogin, fmt, useStore, type Campaign } from '../lib/state';
+import { AVATAR_COLORS, backendLogin, backendLogout, fmt, getRememberMe, setRememberMe, useStore, type Campaign } from '../lib/state';
 import { apiConfigured, apiGet, apiPost } from '../lib/api';
 import { canSeeRoute, hasGlobalRole } from '../lib/roles';
 import { shortAddress, explorerTx } from '../lib/config';
@@ -87,6 +87,9 @@ function setWalletGlobal(w: WalletState) {
   walletCache = w;
   walletListeners.forEach((fn) => fn(w));
 }
+async function serverLogout(token: string) {
+  try { await backendLogout(token); return true; } catch { return false; }
+}
 export function WalletButton({ stay = false, className = '' }: { stay?: boolean; className?: string } = {}) {
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
@@ -136,6 +139,15 @@ function SocialIcon({ id }: { id: string }) {
     <svg className="social-icon social-icon-wide" viewBox="0 0 256 199" aria-hidden="true"><path fill="#5865F2" d="M216.856 16.597A208.502 208.502 0 0 0 164.042 0c-2.275 4.113-4.933 9.645-6.766 14.046-19.692-2.961-39.203-2.961-58.533 0C96.911 9.645 94.193 4.113 91.897 0a207.809 207.809 0 0 0-52.855 16.638C5.618 67.147-3.443 116.4 1.087 164.956c22.169 16.555 43.653 26.612 64.775 33.193A161.094 161.094 0 0 0 79.735 175.3a136.413 136.413 0 0 1-21.846-10.632 108.636 108.636 0 0 0 5.356-4.237c42.122 19.702 87.89 19.702 129.51 0a131.66 131.66 0 0 0 5.355 4.237 136.07 136.07 0 0 1-21.886 10.653c4.006 8.02 8.638 15.67 13.873 22.848 21.142-6.58 42.646-16.637 64.815-33.213 5.316-56.288-9.08-105.09-38.056-148.36ZM85.474 135.095c-12.645 0-23.015-11.805-23.015-26.18s10.149-26.2 23.015-26.2c12.867 0 23.236 11.804 23.015 26.2.02 14.375-10.148 26.18-23.015 26.18Zm85.051 0c-12.645 0-23.014-11.805-23.014-26.18s10.148-26.2 23.014-26.2c12.867 0 23.236 11.804 23.015 26.2.02 14.375-10.148 26.18-23.015 26.18Z"/></svg>
   );
 }
+export function RememberMe() {
+  const [remember, setRemember] = useState(getRememberMe());
+  return (
+    <label className="remember-me">
+      <input type="checkbox" checked={remember} onChange={(e) => { setRemember(e.target.checked); setRememberMe(e.target.checked); }} />
+      <span>Remember me for 5 hours</span>
+    </label>
+  );
+}
 export function AuthPanel({ compact = false }: { compact?: boolean }) {
   const wallet = useWallet();
   const { say, backendToken } = useStore();
@@ -154,6 +166,7 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? 'auth-panel compact' : 'auth-panel'}>
       <WalletButton stay />
+      {!wallet && <RememberMe />}
       <div className="auth-divider"><span>or link identity</span></div>
       <div className="auth-providers">
         {socialProviders.map(([id, label]) => {
@@ -181,8 +194,13 @@ export function AuthPanel({ compact = false }: { compact?: boolean }) {
 
 export const currentWallet = () => walletCache;
 export function DisconnectButton({ compact = false }: { compact?: boolean }) {
-  const { say, setBackendToken } = useStore();
-  const logout = () => { setWalletGlobal(null); setBackendToken(''); say('Logged out. Back to the public homepage.'); go('/'); };
+  const { say, setBackendToken, backendToken } = useStore();
+  const logout = async () => {
+    const gone = await serverLogout(backendToken);
+    setWalletGlobal(null); setBackendToken('');
+    say(gone ? 'Logged out. Back to the public homepage.' : 'Logged out here. The server session may live until it expires.');
+    go('/');
+  };
   if (compact) return (
     <button type="button" className="header-icon-btn header-logout" aria-label="Log out" title="Log out" onClick={logout}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" /></svg>
@@ -193,11 +211,16 @@ export function DisconnectButton({ compact = false }: { compact?: boolean }) {
 
 export function Guard({ title, hint, requireOwner = false, children }: { title: string; hint?: string; requireOwner?: boolean; children: ReactNode }) {
   const wallet = useWallet();
-  const { roles, rolesLoaded } = useStore();
+  const { roles, rolesLoaded, sessionRestoring, restoredAddress } = useStore();
+  const restoring = sessionRestoring || Boolean(restoredAddress);
   useEffect(() => {
-    if (!wallet) window.location.hash = '/';
-  }, [wallet]);
-  if (!wallet) return null;
+    if (!wallet && !restoring) window.location.hash = '/';
+  }, [wallet, restoring]);
+  if (!wallet) {
+    return restoring
+      ? <section className="section guard"><p className="muted">Checking your session...</p></section>
+      : null;
+  }
   if (requireOwner && !hasGlobalRole(roles, 'owner')) {
     return (
       <section className="section guard">
@@ -236,7 +259,10 @@ export function DashFooter() {
 }
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { toast, roles, say, setBackendToken, profile, saveProfile } = useStore();
+  const { toast, roles, say, setBackendToken, profile, saveProfile, restoredAddress, backendToken } = useStore();
+  useEffect(() => {
+    if (restoredAddress && !walletCache) setWalletGlobal({ address: restoredAddress, network: 'TESTNET' });
+  }, [restoredAddress]);
   const wallet = useWallet();
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -259,9 +285,12 @@ export function Layout({ route, children }: { route: string; children: ReactNode
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
   }, [profileOpen]);
-  const logout = () => {
-    setProfileOpen(false); setWalletGlobal(null); setBackendToken('');
-    say('Logged out. Back to the public homepage.'); go('/');
+  const logout = async () => {
+    setProfileOpen(false);
+    const gone = await serverLogout(backendToken);
+    setWalletGlobal(null); setBackendToken('');
+    say(gone ? 'Logged out. Back to the public homepage.' : 'Logged out here. The server session may live until it expires.');
+    go('/');
   };
   if (dashboard) {
     return (

@@ -6,7 +6,7 @@
 //
 // This function has verify_jwt = false because OAuth callbacks and wallet
 // challenge/login cannot send a Supabase Auth JWT. It does its own auth:
-// one-time wallet challenges, HMAC wallet sessions, and one-time OAuth state.
+// one-time wallet challenges, database wallet sessions, and one-time OAuth state.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -56,22 +56,29 @@ function corsHeaders(req: Request): HeadersInit {
   const origin = req.headers.get("origin") ?? "";
   const headers: Record<string, string> = {
     "Access-Control-Allow-Headers":
-      "authorization, apikey, content-type, x-client-info",
+      "authorization, apikey, content-type, x-client-info, x-vavia-request",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
   if (allowedOrigins().has(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Credentials"] = "true";
   }
   return headers;
 }
 
-function json(req: Request, status: number, body: Json): Response {
+function json(
+  req: Request,
+  status: number,
+  body: Json,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       ...corsHeaders(req),
+      ...extraHeaders,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
@@ -136,77 +143,101 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-async function hmacKey(): Promise<CryptoKey> {
-  const secret = env("VAVIA_SESSION_SECRET");
-  if (secret.length < 32) {
-    throw new Error("VAVIA_SESSION_SECRET must be at least 32 characters");
+const SESSION_TTL_SECONDS = 5 * 60 * 60;
+const SESSION_COOKIE = "vavia_session";
+
+type Session = { userId: string; wallet: string; expiresAt: string };
+
+function sessionCookie(token: string, maxAge: number): string {
+  return `${SESSION_COOKIE}=${token}; Max-Age=${maxAge}; Path=/functions/v1/vavia-api; HttpOnly; Secure; SameSite=None`;
+}
+
+async function issueSession(
+  userId: string,
+): Promise<{ token: string; expiresAt: string }> {
+  const token = randomToken(32);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000)
+    .toISOString();
+  await db.from("wallet_sessions").delete().eq("user_id", userId)
+    .lt("expires_at", new Date().toISOString());
+  const { error } = await db.from("wallet_sessions").insert({
+    user_id: userId,
+    token_hash: byteaHex(await sha256(token)),
+    expires_at: expiresAt,
+  });
+  if (error) throw new Error("session storage unavailable");
+  return { token, expiresAt };
+}
+
+function sessionTokenFrom(req: Request): { token: string; viaCookie: boolean } {
+  const header = req.headers.get("authorization") ?? "";
+  if (header.startsWith("Bearer ") && header.slice(7)) {
+    return { token: header.slice(7), viaCookie: false };
   }
-  return crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"],
-  );
+  for (const part of (req.headers.get("cookie") ?? "").split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === SESSION_COOKIE && rest.length) {
+      return { token: rest.join("="), viaCookie: true };
+    }
+  }
+  return { token: "", viaCookie: false };
 }
-
-async function issueSession(userId: string, wallet: string): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const payload = base64Url(encoder.encode(JSON.stringify({
-    sub: userId,
-    wallet,
-    iat: now,
-    exp: now + 12 * 60 * 60,
-    jti: randomToken(16),
-  })));
-  const signature = new Uint8Array(
-    await crypto.subtle.sign("HMAC", await hmacKey(), encoder.encode(payload)),
-  );
-  return `${payload}.${base64Url(signature)}`;
-}
-
-type Session = { userId: string; wallet: string };
 
 async function requireSession(req: Request): Promise<Session | null> {
-  const header = req.headers.get("authorization") ?? "";
-  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const [payload, signature, extra] = token.split(".");
-  if (!payload || !signature || extra) return null;
-
-  let valid = false;
-  try {
-    valid = await crypto.subtle.verify(
-      "HMAC",
-      await hmacKey(),
-      base64UrlDecode(signature),
-      encoder.encode(payload),
-    );
-  } catch {
-    return null;
-  }
-  if (!valid) return null;
-
-  try {
-    const claims = JSON.parse(decoder.decode(base64UrlDecode(payload))) as Json;
-    const now = Math.floor(Date.now() / 1000);
+  const { token, viaCookie } = sessionTokenFrom(req);
+  if (!token) return null;
+  // Cookie auth rides along on cross-site requests, so writes must prove
+  // they came from our own page code, not a forged form post.
+  if (viaCookie && req.method !== "GET") {
+    const origin = req.headers.get("origin") ?? "";
     if (
-      typeof claims.sub !== "string" ||
-      typeof claims.wallet !== "string" ||
-      typeof claims.exp !== "number" ||
-      claims.exp <= now
+      req.headers.get("x-vavia-request") !== "1" ||
+      !allowedOrigins().has(origin)
     ) return null;
-
-    const { data, error } = await db
-      .from("users")
-      .select("id, stellar_address")
-      .eq("id", claims.sub)
-      .eq("stellar_address", claims.wallet)
-      .maybeSingle();
-    if (error || !data) return null;
-    return { userId: data.id, wallet: data.stellar_address };
-  } catch {
-    return null;
   }
+  const { data, error } = await db
+    .from("wallet_sessions")
+    .select("expires_at, revoked_at, users!inner(id, stellar_address)")
+    .eq("token_hash", byteaHex(await sha256(token)))
+    .maybeSingle();
+  if (error || !data || data.revoked_at) return null;
+  if (new Date(data.expires_at).getTime() <= Date.now()) return null;
+  const user = data.users as unknown as {
+    id: string;
+    stellar_address: string;
+  };
+  return {
+    userId: user.id,
+    wallet: user.stellar_address,
+    expiresAt: data.expires_at,
+  };
+}
+
+async function handleSession(req: Request): Promise<Response> {
+  const session = await requireSession(req);
+  if (!session) return fail(req, 401, "Wallet login required.");
+  return json(req, 200, {
+    address: session.wallet,
+    expires_at: session.expiresAt,
+  });
+}
+
+async function handleLogout(req: Request): Promise<Response> {
+  const { token, viaCookie } = sessionTokenFrom(req);
+  if (viaCookie) {
+    const origin = req.headers.get("origin") ?? "";
+    if (
+      req.headers.get("x-vavia-request") !== "1" ||
+      !allowedOrigins().has(origin)
+    ) return fail(req, 403, "Logout request rejected.");
+  }
+  if (token) {
+    await db.from("wallet_sessions").delete()
+      .eq("token_hash", byteaHex(await sha256(token)));
+  }
+  return json(req, 200, { ok: true }, {
+    "Set-Cookie": sessionCookie("", 0),
+  });
 }
 
 function clientIp(req: Request): string {
@@ -676,11 +707,18 @@ async function handleLogin(req: Request): Promise<Response> {
   if (userError || !user) return fail(req, 503, "Wallet account is unavailable.");
 
   await audit(user.id, "wallet_login");
+  const session = await issueSession(user.id);
+  // Remember me keeps the cookie for 5 hours so a refresh stays signed
+  // in. Without it the token lives in tab memory only.
+  const remember = body.remember !== false;
   return json(req, 200, {
-    token: await issueSession(user.id, user.stellar_address),
+    token: session.token,
     address: user.stellar_address,
+    expires_at: session.expiresAt,
     wallet_required_for_funds: true,
-  });
+  }, remember
+    ? { "Set-Cookie": sessionCookie(session.token, SESSION_TTL_SECONDS) }
+    : {});
 }
 
 async function handleProviders(req: Request): Promise<Response> {
@@ -2587,6 +2625,12 @@ Deno.serve(async (req) => {
     }
     if (req.method === "POST" && path === "/auth/login") {
       return handleLogin(req);
+    }
+    if (req.method === "GET" && path === "/auth/session") {
+      return handleSession(req);
+    }
+    if (req.method === "POST" && path === "/auth/logout") {
+      return handleLogout(req);
     }
     if (req.method === "GET" && path === "/me/profile") {
       return handleMyProfile(req);
