@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { bookCover, hoodie, hoodieFolded, hoodieFront, vinylCover, wordmark } from '../assets/images';
 import { mascotWaving, mascotPointing, mascotParcel, mascotGuard, mascotCelebrate, mascotPeek, mascotCourier } from '../assets/mascots';
 import { AVATAR_COLORS, backendLogin, fmt, useStore, type Campaign } from '../lib/state';
@@ -685,10 +686,17 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   const [ticket, setTicket] = useState<PreorderTicketData | null>(null);
   const [lockError, setLockError] = useState('');
   const [orderWarning, setOrderWarning] = useState('');
-  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); } }, [campaignId]);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); setReceiptOpen(false); } }, [campaignId]);
   useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); setLockError(''); } }, [variantId]);
   useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); setLockError(''); } }, [quantity]);
   useEffect(() => { setConfirmed(false); }, [shippingPerUnit]);
+  useEffect(() => {
+    if (!receiptOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) setReceiptOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [receiptOpen, busy]);
   const valid = Number.isInteger(id) && id >= 1 && Number.isInteger(variant)
     && variant >= 0 && variant <= 7 && Number.isInteger(qty) && qty >= 1 && qty <= 100;
   const variants = (review?.variants as Array<Record<string, unknown>> | undefined) ?? [];
@@ -757,7 +765,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
     try {
       const { readCampaign } = await import('../lib/stellar');
       setReview(await readCampaign(id, wallet.address));
-      say('Campaign checked. Read the summary before signing.');
+      setReceiptOpen(true);
+      say('Campaign checked. Read the receipt before signing.');
     } catch (e) { setReview(null); const m=friendlyError(e); setLockError(m); say(m); }
     finally { setBusy(''); }
   };
@@ -770,7 +779,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
     try {
       const { invokeLive } = await import('../lib/stellar');
       const r = await invokeLive(action, wallet.address, id, variant, qty);
-      setLastTx(r.hash);
+      setLastTx(r.hash); setReceiptOpen(false);
       if (action === 'contribute') {
         const locked = typeof r.result === 'number' || typeof r.result === 'bigint'
           ? Number(r.result) : Math.round(productTotal * 10_000_000);
@@ -804,8 +813,9 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
     finally { setBusy(''); }
   };
   const line = (label: string, v: unknown) => (
-    <div className="row" key={label}><span>{label}</span><strong className="mono-sm">{String(v ?? 'none')}</strong></div>
+    <div className="receipt-line" key={label}><span>{label}</span><i aria-hidden="true" /><strong>{String(v ?? 'none')}</strong></div>
   );
+  const openReceipt = () => { if (review) { setReceiptOpen(true); setLockError(''); } else void reviewLive(); };
   return (
     <section className={`panel live-panel ${embedded ? 'live-embedded' : ''}`}>
       {!embedded && <>
@@ -813,7 +823,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
         <h3>Check first, then sign</h3>
         <p className="form-note">Only actions for your role and this campaign stage are shown. Nothing signs on the wrong network.</p>
       </>}
-      {context === 'campaign' && !embedded && <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia.</span></div>}
+      {context === 'campaign' && !embedded && <div className="creator-alert checked-alert" role="note"><strong>Before you lock</strong><ul><li>Trust this creator, or saw this campaign in their official post or bio.</li><li>Vavia gives the contract and tools, and is not responsible for the creator, product, production, or delivery.</li></ul></div>}
       {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
       {orderWarning && <div className="lock-error" role="alert"><strong>Locked on Stellar, order record missing</strong><span>{orderWarning}</span>{lastTx && <a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a>}</div>}
       {busy && <CourierLoader pct={busy === 'review' ? 35 : 70} label={busy === 'review' ? 'Checking the campaign on Stellar Testnet...' : 'Waiting for your Varial signature...'} />}
@@ -825,33 +835,70 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
         </div>
       )}
       <div className="btn-row lock-actions">
-        <button className="btn" disabled={!!busy || !valid} onClick={reviewLive}>{busy === 'review' ? 'Checking...' : 'Check campaign'}</button>
-        {visibleActions.map((a) => (
-          <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy} aria-describedby={!review || !confirmed ? 'lock-ready-hint' : undefined} onClick={() => run(a.id)}>
-            {busy === a.id ? 'Signing...' : a.label}
+        <button className="btn" disabled={!!busy || !valid} onClick={openReceipt}>{busy === 'review' ? 'Checking...' : review ? 'View checked receipt' : 'Check campaign'}</button>
+        {visibleActions.filter((a) => a.id === 'contribute').map((a) => (
+          <button key={a.id} className="btn btn-primary" disabled={!!busy} onClick={openReceipt}>
+            {busy === 'review' ? 'Checking...' : a.label}
           </button>
         ))}
       </div>
-      {visibleActions.length > 0 && (!review || !confirmed) && <p className="lock-ready-hint" id="lock-ready-hint">{!review ? 'Step 1: tap Check campaign. Step 2: tick the confirmation below. Then Lock my preorder can sign.' : 'Almost ready: tick the confirmation box below, then tap Lock my preorder.'}</p>}
-      {review && (
-        <div className="review-box">
-          {line('Stage', phase)}
-          {line('Seller', review.seller)}
-          {line('Dispute referee', review.arbiter)}
-          {line('Supplier', review.supplier || 'seller')}
-          {line('Product', price ? `${fmt(productTotal)} XLM for ${qty}` : 'unknown variant')}
-          {line('Shipping, flat', shippingTotal ? `${fmt(shippingTotal)} XLM, recorded with the order, not locked in the contract yet` : 'No shipping charge')}
-          {line('Total shown', price ? `${fmt(grandTotal)} XLM` : 'unknown')}
-          {line('You sign now', price ? `${fmt(productTotal)} XLM product price` : 'unknown')}
-          {line('Minimum', `${String(review.min_units)} units, ${fmt(Number(review.min_raised) / 10_000_000)} XLM`)}
-          {line('Maximum', `${String(review.max_units)} units`)}
-          {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleString() : 'not set')}
-          <label className="confirm-line">
-            <input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setLockError(''); }} />
-            I checked the seller, total, deadline, and terms. I trust this creator or saw this campaign in their official post or bio, and I understand Vavia is not responsible for the creator, product, production, or delivery.
-          </label>
-        </div>
-      )}
+      {visibleActions.length > 0 && <p className="lock-ready-hint" id="lock-ready-hint">{!review ? 'Tap Check campaign. Your checked receipt pops up, nothing stacks on this form.' : 'Checked. Open the receipt to confirm and sign.'}</p>}
+      {receiptOpen && review && createPortal(
+        <div className="receipt-overlay" role="presentation" onClick={() => { if (!busy) setReceiptOpen(false); }}>
+          <div className="receipt-stage">
+            <img className="receipt-mascot" src={mascotParcel} alt="" aria-hidden="true" />
+            <div className="receipt-popup" role="dialog" aria-modal="true" aria-label="Checked campaign receipt"
+              onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="receipt-close" aria-label="Close receipt" disabled={!!busy}
+                onClick={() => setReceiptOpen(false)}>×</button>
+              <div className="receipt-head">
+                <span className="receipt-brand">VAVIA</span>
+                <span className="receipt-stamp">✓ CHECKED</span>
+                <h3>{campaign?.title || `Campaign #${id}`}</h3>
+                <p>Checked on Stellar Testnet. Read it like a receipt, then sign.</p>
+              </div>
+              <div className="receipt-lines">
+                {line('Stage', phase)}
+                {line('Seller', shortAddress(String(review.seller || '')))}
+                {line('Dispute referee', shortAddress(String(review.arbiter || '')))}
+                {line('Supplier', review.supplier ? shortAddress(String(review.supplier)) : 'seller')}
+                {line('Product', price ? `${fmt(productTotal)} XLM for ${qty}` : 'unknown variant')}
+                {line('Shipping, flat', shippingTotal ? `${fmt(shippingTotal)} XLM, not locked in contract yet` : 'No shipping charge')}
+                {line('Minimum', `${String(review.min_units)} units, ${fmt(Number(review.min_raised) / 10_000_000)} XLM`)}
+                {line('Maximum', `${String(review.max_units)} units`)}
+                {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleString() : 'not set')}
+              </div>
+              <div className="receipt-total">
+                <span>Total shown</span>
+                <strong>{price ? `${fmt(grandTotal)} XLM` : 'unknown'}</strong>
+                <small>You sign now: {price ? `${fmt(productTotal)} XLM product price` : 'unknown'}</small>
+              </div>
+              <div className="creator-alert checked-alert" role="note">
+                <strong>Before you lock</strong>
+                <ul>
+                  <li>Trust this creator, or saw this campaign in their official post or bio.</li>
+                  <li>Vavia gives the contract and tools, and is not responsible for the creator, product, production, or delivery.</li>
+                  <li>Miss the minimum: 100% back. Production money released cannot be pulled back.</li>
+                </ul>
+              </div>
+              {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
+              {busy && busy !== 'review' && <CourierLoader pct={70} label="Waiting for your Varial signature..." />}
+              <label className="confirm-line receipt-confirm">
+                <input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setLockError(''); }} />
+                <span>I checked the seller, total, deadline, and terms above.</span>
+              </label>
+              <div className="receipt-actions">
+                {visibleActions.map((a) => (
+                  <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy} onClick={() => run(a.id)}>
+                    {busy === a.id ? 'Signing...' : a.label}
+                  </button>
+                ))}
+                <button type="button" className="btn receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back to form</button>
+              </div>
+              <p className="receipt-foot">Thank you for checking first. Nothing signs until you tap the button above.</p>
+            </div>
+          </div>
+        </div>, document.body)}
       {!visibleActions.length && <Note>No money action is available for this wallet at this stage.</Note>}
       {ticket && <PreorderTicket data={ticket} />}
       {lastTx && !ticket && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a></p>}
