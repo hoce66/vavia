@@ -1276,6 +1276,88 @@ async function purgeExpiredPrivate(): Promise<void> {
 
 type CampaignRow = Record<string, any>;
 
+const CAMPAIGN_PHASES = new Set([
+  "open",
+  "cancelled",
+  "failed",
+  "production",
+  "shipped",
+  "disputed",
+  "resolved",
+  "completed",
+]);
+// The database phase is only a display cache. A seller can cancel, close,
+// ship, dispute, or release directly on-chain, so verified campaigns are
+// read back from the contract before they are shown. If that
+// read cannot be trusted, the phase is unknown rather than stale "open";
+// joining and signing actions stay closed until the chain answers again.
+async function refreshCampaignPhases(
+  rows: CampaignRow[],
+  addressOf: Map<string, string>,
+): Promise<void> {
+  await Promise.all(rows.map(async (row) => {
+    const storedPhase = String(row.phase || "open").toLowerCase();
+    if (
+      !row.on_chain_verified ||
+      !row.contract_campaign_id ||
+      row.contract_id !== expectedContractId()
+    ) return;
+
+    const seller = addressOf.get(row.seller_id) ?? "";
+    const storedTerms = byteaToBytes(row.terms_hash);
+    if (!stellarPublicKey(seller) || !storedTerms) {
+      row.phase = "unknown";
+      row.on_chain_verified = false;
+      return;
+    }
+
+    let chain: OnChainCampaign;
+    try {
+      chain = await fetchOnChainCampaign(
+        Number(row.contract_campaign_id),
+        seller,
+      );
+    } catch {
+      row.phase = "unknown";
+      row.on_chain_verified = false;
+      return;
+    }
+    if (
+      chain.seller !== seller ||
+      chain.termsHashHex !== hex(storedTerms) ||
+      !CAMPAIGN_PHASES.has(chain.status)
+    ) {
+      row.phase = "unknown";
+      row.on_chain_verified = false;
+      return;
+    }
+
+    const paid = {
+      fee_paid_stroops: chain.feePaid,
+      production_paid_stroops: chain.productionPaid,
+      final_paid_stroops: chain.finalPaid,
+      refunded_stroops: chain.refundedTotal,
+    };
+    const changed = storedPhase !== chain.status ||
+      Object.entries(paid).some(([key, value]) =>
+        Number(row[key] || 0) !== value
+      );
+    row.phase = chain.status;
+    Object.assign(row, paid);
+    if (!changed) return;
+
+    await db.from("campaign_metadata").update({
+      phase: chain.status,
+      ...paid,
+      updated_at: new Date().toISOString(),
+    })
+      .eq("campaign_id", row.campaign_id)
+      .eq("contract_id", expectedContractId())
+      .eq("contract_campaign_id", row.contract_campaign_id)
+      .eq("on_chain_verified", true);
+  }));
+}
+
 async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.campaign_id);
@@ -1304,6 +1386,7 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
   const badgeOf = new Map(
     (badges ?? []).map((badge: any) => [badge.campaign_id, badge]),
   );
+  await refreshCampaignPhases(rows, addressOf);
   return rows.map((row) => {
     const own = (orders ?? []).filter((order: any) =>
       order.campaign_id === row.campaign_id

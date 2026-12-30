@@ -4,7 +4,7 @@ import type { RoleMembership } from './roles';
 
 export type ShippingZone = { name: string; price: number };
 export type Variant = { name: string; color?: string; size?: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
-export type Phase = 'open' | 'funded' | 'cancelled' | 'failed' | 'production' | 'shipped' | 'completed' | 'disputed' | 'resolved';
+export type Phase = 'open' | 'funded' | 'cancelled' | 'failed' | 'production' | 'shipped' | 'completed' | 'disputed' | 'resolved' | 'unknown';
 export type Campaign = {
   id: number; contractCampaignId: number | null; title: string; seller: string; supplier: string; arbiter: string; description: string;
   variants: Variant[]; softUnits: number; softFunds: number; hardUnits: number; hardFunds: number;
