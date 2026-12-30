@@ -401,8 +401,7 @@
 .dash-page .review-box{display:grid;gap:0;margin:12px 0}
 .dash-page .confirm-line{display:flex;gap:10px;align-items:center;background:#e7f5ee;color:#116b47;
   padding:11px 13px;border-radius:12px;font-weight:650;font-size:13px}
-.dashboard-shell .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:90;background:#201713;color:#fff4ea;
-  padding:12px 16px;border-radius:12px;max-width:min(92vw,560px);font-weight:700;box-shadow:0 16px 38px rgba(0,0,0,.25)}
+.dashboard-shell .toast{z-index:130;background:#201713;color:#fff4ea}
 /* Responsive */
 @media (max-width:1100px){
   .dash-page .show-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -667,3 +666,15 @@
 .receipt-popup .checked-alert strong::before{content:"!";display:grid;place-items:center;width:19px;height:19px;border-radius:50%;background:#f59e0b;color:#fff;font-size:12px;font-weight:900}
 .receipt-popup .checked-alert ul{margin:0;padding-left:18px;display:grid;gap:5px;font-size:13px;line-height:1.5}
 .receipt-popup .lock-error{display:grid;gap:4px;margin-top:10px;padding:11px 13px;border:1px solid #f0a3a3;border-radius:12px;background:#fff1f1;color:#7f1d1d;font-size:13px;line-height:1.45}
+
+/* Check flow: one clear main button, Back stays quiet, failures toast top right. */
+.dash-page .lock-actions .lock-main{flex:1.6 1 0;min-height:46px;font-size:15px}
+.dash-page .lock-actions .lock-secondary{flex:1 1 0;background:transparent;border:1.5px dashed #d9bd97;color:#7a4a12}
+.no-action-alert{display:grid;gap:4px;margin:12px 0 0;padding:12px 13px;border:1px solid #f3c48b;border-radius:12px;background:#fff7e8;color:#6b3a12;font-size:13px;line-height:1.5;text-align:left}
+.no-action-alert strong{color:#8a3b12}
+.receipt-popup .no-action-alert{margin-top:14px}
+.receipt-actions .receipt-main{min-height:50px;font-size:16px;font-weight:850;box-shadow:0 10px 22px rgba(240,78,35,.28)}
+.receipt-actions .receipt-other{min-height:40px;font-size:13.5px}
+.receipt-back{justify-self:center;background:none;border:0;padding:6px 10px;color:#97836c;font:inherit;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.receipt-back:hover{color:#7a4a12}
+.receipt-back:disabled{opacity:.5;cursor:default}

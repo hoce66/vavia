@@ -68,8 +68,8 @@ type Store = {
   roles: RoleMembership[];
   rolesLoaded: boolean;
   orders: BackendOrder[];
-  toast: string;
-  say: (t: string) => void;
+  toast: { text: string; kind: 'info' | 'error' | 'success' } | null;
+  say: (t: string, kind?: 'info' | 'error' | 'success') => void;
   refresh: () => Promise<void>;
   setBackendToken: (token: string) => void;
   loadOrders: () => Promise<void>;
@@ -96,8 +96,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [rolesLoaded, setRolesLoaded] = useState(false);
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [profile, setProfile] = useState<Profile>({ displayName: '', avatarColor: AVATAR_COLORS[0], avatarImage: '' });
-  const [toast, setToast] = useState('');
-  const say = useCallback((t: string) => { setToast(t); window.setTimeout(() => setToast(''), 6200); }, []);
+  const [toast, setToast] = useState<{ text: string; kind: 'info' | 'error' | 'success' } | null>(null);
+  const say = useCallback((t: string, kind: 'info' | 'error' | 'success' = 'info') => {
+    setToast({ text: t, kind });
+    window.setTimeout(() => setToast((cur) => (cur && cur.text === t ? null : cur)), kind === 'error' ? 9000 : 6200);
+  }, []);
 
   const refresh = useCallback(async () => {
     if (!apiConfigured) { setBackendStatus('unconfigured'); setC(null); setCampaigns([]); return; }

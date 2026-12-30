@@ -258,8 +258,21 @@ export function DashFooter() {
   );
 }
 
+function Toast() {
+  const { toast } = useStore();
+  if (!toast) return null;
+  const mark = toast.kind === 'error' ? '!' : toast.kind === 'success' ? '✓' : 'i';
+  const title = toast.kind === 'error' ? 'Something stopped' : toast.kind === 'success' ? 'Done' : 'Heads up';
+  return (
+    <div className={`toast toast-${toast.kind}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
+      <span className="toast-mark" aria-hidden="true">{mark}</span>
+      <span className="toast-body"><strong>{title}</strong><span>{toast.text}</span></span>
+    </div>
+  );
+}
+
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { toast, roles, say, setBackendToken, profile, saveProfile, restoredAddress, backendToken } = useStore();
+  const { roles, say, setBackendToken, profile, saveProfile, restoredAddress, backendToken } = useStore();
   useEffect(() => {
     if (restoredAddress && !walletCache) setWalletGlobal({ address: restoredAddress, network: 'TESTNET' });
   }, [restoredAddress]);
@@ -408,7 +421,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             <DisconnectButton />
           </nav>
         )}
-        {toast && <div className="toast" role="status">{toast}</div>}
+        <Toast />
       </div>
     );
   }
@@ -454,7 +467,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
         <p className="footer-disclaimer"><strong>Campaigns belong to independent creators.</strong> Vavia provides the contract and tools, not a guarantee of the creator, product, or delivery. Production funds already released cannot be pulled back.</p>
         <div className="footer-bar"><span>Built on Stellar</span><span><a href="#/">Home</a>, <a href="#/docs">Docs</a>, <a href="#/qna">Q&amp;A</a>, <a href="#/terms">Terms</a>, <a href="#/support">Support</a></span></div>
       </footer>
-      {toast && <div className="toast" role="status">{toast}</div>}
+      <Toast />
     </div>
   );
 }
@@ -772,6 +785,24 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
     { id: 'release_final', label: 'Release final money', show: phase === 'shipped' },
   ];
   const visibleActions = actions.filter((a) => a.show && !(ticket && a.id === 'contribute'));
+  const primaryAction = visibleActions.find((a) => a.primary);
+  // Why there is nothing to sign, in plain words. A bare "no money
+  // action" left people guessing, usually when their own seller
+  // wallet was connected.
+  const noActionReason = !wallet
+    ? 'Connect your Varial wallet first. Then Vavia can show the action for your role in this campaign.'
+    : ticket
+      ? 'Your preorder is already locked. Your ticket is below, so there is nothing left to sign here.'
+      : isParty
+        ? 'This wallet is the seller, supplier, or dispute referee for this campaign, so it cannot buy into its own preorder. Connect a different buyer wallet to lock a preorder.'
+        : phase !== 'open'
+          ? `This campaign is ${phase}, so joining is closed. Nothing can be signed for it right now.`
+          : afterDeadline
+            ? 'The order deadline has passed, so joining is closed. If the minimum was missed, buyers claim their refund from My orders.'
+            : context === 'seller'
+              ? 'Nothing needs your signature yet. Release opens after the deadline when the minimum is met, and refunds are claimed by buyers themselves.'
+              : 'Nothing needs your signature at this stage. Refund, delivery confirmation, and dispute buttons appear here when the campaign reaches that stage.';
+  const fail = (m: string) => { setLockError(m); say(m, 'error'); };
 
   const friendlyError = (e: unknown) => {
     const raw = e instanceof Error ? e.message : String(e || '');
@@ -788,22 +819,22 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
     return raw || 'Locking failed. Nothing was submitted. Tap Check campaign and read the reason shown here.';
   };
   const reviewLive = async () => {
-    if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; setLockError(m); say(m); return; }
-    if (!valid) { const m='Pick a campaign, variant, and quantity first.'; setLockError(m); say(m); return; }
+    if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; fail(m); return; }
+    if (!valid) { const m='Pick a campaign, variant, and quantity first.'; fail(m); return; }
     setLockError(''); setBusy('review'); setConfirmed(false);
     try {
       const { readCampaign } = await import('../lib/stellar');
       setReview(await readCampaign(id, wallet.address));
       setReceiptOpen(true);
-      say('Campaign checked. Read the receipt before signing.');
-    } catch (e) { setReview(null); const m=friendlyError(e); setLockError(m); say(m); }
+      say('Campaign checked. Read the receipt. If an orange button is shown, tick the confirmation, then tap it.', 'success');
+    } catch (e) { setReview(null); fail(friendlyError(e)); }
     finally { setBusy(''); }
   };
   const run = async (action: LiveAction) => {
-    if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; setLockError(m); say(m); return; }
-    if (!valid) { const m='Pick a variant and quantity first.'; setLockError(m); say(m); return; }
-    if (!review) { const m='Lock is not ready yet. Tap Check campaign first, read the summary, then tick the confirmation.'; setLockError(m); say(m); return; }
-    if (!confirmed) { const m='Tick the confirmation box first. It confirms you trust the creator or saw the official post, and understand Vavia is not responsible for the creator or delivery.'; setLockError(m); say(m); return; }
+    if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; fail(m); return; }
+    if (!valid) { const m='Pick a variant and quantity first.'; fail(m); return; }
+    if (!review) { const m='Lock is not ready yet. Tap Check campaign first, read the summary, then tick the confirmation.'; fail(m); return; }
+    if (!confirmed) { const m='Tick the confirmation box first. It confirms you trust the creator or saw the official post, and understand Vavia is not responsible for the creator or delivery.'; fail(m); return; }
     setLockError(''); setBusy(action);
     try {
       const { invokeLive } = await import('../lib/stellar');
@@ -828,17 +859,17 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
             const warning = `Your preorder is locked on Stellar, but the order record did not save. Do not lock again. Keep this transaction hash and contact support: ${r.hash}`;
             setOrderWarning(warning);
             if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
-            say(warning);
+            say(warning, 'error');
           }
           return;
         }
         if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
-        say('Preorder confirmed on testnet. Your ticket is ready below.');
+        say('Preorder confirmed on testnet. Your ticket is ready below.', 'success');
         return;
       }
       await refresh();
-      say('Done on testnet.');
-    } catch (e) { const m=friendlyError(e); setLockError(m); say(m); }
+      say('Done on testnet.', 'success');
+    } catch (e) { fail(friendlyError(e)); }
     finally { setBusy(''); }
   };
   const line = (label: string, v: unknown) => (
@@ -864,14 +895,24 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
         </div>
       )}
       <div className="btn-row lock-actions">
-        <button className="btn" disabled={!!busy || !valid} onClick={openReceipt}>{busy === 'review' ? 'Checking...' : review ? 'View checked receipt' : 'Check campaign'}</button>
-        {visibleActions.filter((a) => a.id === 'contribute').map((a) => (
-          <button key={a.id} className="btn btn-primary" disabled={!!busy} onClick={openReceipt}>
-            {busy === 'review' ? 'Checking...' : a.label}
+        {review && primaryAction ? (
+          <>
+            <button className="btn btn-primary lock-main" disabled={!!busy} onClick={openReceipt}>
+              {primaryAction.label}
+            </button>
+            <button className="btn lock-secondary" disabled={!!busy || !valid} onClick={openReceipt}>View checked receipt</button>
+          </>
+        ) : (
+          <button className="btn btn-primary lock-main" disabled={!!busy || !valid} onClick={openReceipt}>
+            {busy === 'review' ? 'Checking...' : 'Check campaign'}
           </button>
-        ))}
+        )}
       </div>
-      {visibleActions.length > 0 && <p className="lock-ready-hint" id="lock-ready-hint">{!review ? 'Tap Check campaign. Your checked receipt pops up, nothing stacks on this form.' : 'Checked. Open the receipt to confirm and sign.'}</p>}
+      {visibleActions.length > 0
+        ? <p className="lock-ready-hint" id="lock-ready-hint">{!review
+            ? 'Step 1 of 2: check the campaign. A receipt pops up with the seller, total, and deadline.'
+            : 'Step 2 of 2: tap the orange button, tick the confirmation in the receipt, then sign in Varial.'}</p>
+        : <div className="no-action-alert" role="note"><strong>Nothing to sign with this wallet</strong><span>{noActionReason}</span></div>}
       {receiptOpen && review && createPortal(
         <div className="receipt-overlay" role="presentation" onClick={() => { if (!busy) setReceiptOpen(false); }}>
           <div className="receipt-stage">
@@ -912,23 +953,28 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
               </div>
               {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
               {busy && busy !== 'review' && <CourierLoader pct={70} label="Waiting for your Varial signature..." />}
-              <label className="confirm-line receipt-confirm">
-                <input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setLockError(''); }} />
-                <span>I checked the seller, total, deadline, and terms above.</span>
-              </label>
+              {visibleActions.length > 0 ? (
+                <label className="confirm-line receipt-confirm">
+                  <input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed(e.target.checked); if (e.target.checked) setLockError(''); }} />
+                  <span>I checked the seller, total, deadline, and terms above.</span>
+                </label>
+              ) : (
+                <div className="no-action-alert" role="note"><strong>Nothing to sign with this wallet</strong><span>{noActionReason}</span></div>
+              )}
               <div className="receipt-actions">
-                {visibleActions.map((a) => (
-                  <button key={a.id} className={`btn ${a.primary ? 'btn-primary' : ''}`} disabled={!!busy} onClick={() => run(a.id)}>
-                    {busy === a.id ? 'Signing...' : a.label}
+                {[...visibleActions].sort((a, b) => Number(b.primary || false) - Number(a.primary || false)).map((a) => (
+                  <button key={a.id} className={`btn ${a.primary ? 'btn-primary receipt-main' : 'receipt-other'}`} disabled={!!busy} onClick={() => run(a.id)}>
+                    {busy === a.id ? 'Signing in Varial...' : a.label}
                   </button>
                 ))}
-                <button type="button" className="btn receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back to form</button>
+                <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setReceiptOpen(false)}>Back to form</button>
               </div>
-              <p className="receipt-foot">Thank you for checking first. Nothing signs until you tap the button above.</p>
+              <p className="receipt-foot">{visibleActions.length > 0
+                ? 'Nothing signs until you tap the orange button and approve in Varial.'
+                : 'Close this receipt, then connect the wallet that should sign.'}</p>
             </div>
           </div>
         </div>, document.body)}
-      {!visibleActions.length && <Note>No money action is available for this wallet at this stage.</Note>}
       {ticket && <PreorderTicket data={ticket} />}
       {lastTx && !ticket && <p><a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a></p>}
     </section>
