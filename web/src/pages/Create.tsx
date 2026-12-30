@@ -10,9 +10,12 @@ const steps = ['Product', 'Target', 'Delivery', 'Review'];
 const MAX_VARIANTS = 8;
 const DAY = 86_400;
 
-type VariantDraft = { color: string; size: string; price: string; stock: string };
-const emptyVariant = (): VariantDraft => ({ color: '', size: '', price: '', stock: '' });
-const variantName = (v: VariantDraft) => [v.color.trim(), v.size.trim()].filter(Boolean).join(' / ');
+// Shopee-style two-tier variations: option groups (colour, size) the
+// seller types once, then a matrix row per combination with its own
+// price and stock. Photo sits on the first tier (colour), like Shopee.
+type Cell = { price: string; stock: string };
+const cellKey = (color: string, size: string) => `${color}\u0001${size}`;
+const SIZE_PRESETS = ['S', 'M', 'L', 'XL', '2XL', '3XL'];
 
 async function photoToDataUrl(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
@@ -38,7 +41,13 @@ export default function Create() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
-  const [variants, setVariants] = useState<VariantDraft[]>([emptyVariant()]);
+  const [colors, setColors] = useState<string[]>([]);
+  const [sizes, setSizes] = useState<string[]>([]);
+  const [cells, setCells] = useState<Record<string, Cell>>({});
+  const [colorPhotos, setColorPhotos] = useState<Record<string, string>>({});
+  const [colorInput, setColorInput] = useState('');
+  const [sizeInput, setSizeInput] = useState('');
+  const [bulk, setBulk] = useState<Cell>({ price: '', stock: '' });
   // Set once create_campaign confirms. From then the form is locked and
   // a retry only re-saves the backend page, never a second campaign.
   const [onChain, setOnChain] = useState<{ contractCampaignId: number; hash: string; termsHashHex: string } | null>(null);
@@ -50,8 +59,18 @@ export default function Create() {
   });
   const digital = f.kind === 'digital';
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
-  const setVariant = (i: number, k: keyof VariantDraft, v: string) =>
-    setVariants((p) => p.map((row, x) => (x === i ? { ...row, [k]: v } : row)));
+  const addOption = (kind: 'color' | 'size', raw: string) => {
+    const value = raw.trim().slice(0, 40);
+    if (!value) return;
+    const list = kind === 'color' ? colors : sizes;
+    if (list.some((x) => x.toLowerCase() === value.toLowerCase())) { say(`"${value}" is already added.`); return; }
+    (kind === 'color' ? setColors : setSizes)([...list, value]);
+    (kind === 'color' ? setColorInput : setSizeInput)('');
+  };
+  const removeOption = (kind: 'color' | 'size', value: string) =>
+    (kind === 'color' ? setColors : setSizes)((p) => p.filter((x) => x !== value));
+  const setCell = (color: string, size: string, k: keyof Cell, v: string) =>
+    setCells((p) => ({ ...p, [cellKey(color, size)]: { ...(p[cellKey(color, size)] || { price: '', stock: '' }), [k]: v } }));
   const tomorrow = new Date(); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
   const maxDeadline = new Date(Date.now() + 45 * DAY * 1000);
   const num = (v: string) => Number(v) || 0;
@@ -70,10 +89,15 @@ export default function Create() {
       shippingOn: editing.shippingEnabled && editing.shippingFlat > 0,
       shipFlat: editing.shippingFlat ? String(editing.shippingFlat) : '',
     });
-    setVariants(editing.variants.map((v) => ({
-      color: v.color || '', size: v.size || (v.color ? '' : v.name),
-      price: String(v.price), stock: String(v.quota),
-    })));
+    const cols = [...new Set(editing.variants.map((v) => v.color || '').filter(Boolean))];
+    const szs = [...new Set(editing.variants.map((v) => v.size || (v.color ? '' : v.name)).filter(Boolean))];
+    setColors(cols); setSizes(szs);
+    setCells(Object.fromEntries(editing.variants.map((v) => [
+      cellKey(v.color || '', v.size || (v.color ? '' : v.name)),
+      { price: String(v.price), stock: String(v.quota) },
+    ])));
+    setColorPhotos(Object.fromEntries(editing.variants
+      .filter((v) => v.image).map((v) => [v.color || '', v.image as string])));
     setPhotos(editing.images.slice(0, 3));
   }, [editing]);
   const editLocked = Boolean(editing && (editing.buyers > 0 || editing.units > 0));
@@ -87,8 +111,16 @@ export default function Create() {
     const [whole, frac = ''] = text.split('.');
     return BigInt(whole) * 10_000_000n + BigInt(frac.padEnd(7, '0'));
   };
+  const combos = (colors.length ? colors : ['']).flatMap((color) =>
+    (sizes.length ? sizes : ['']).map((size) => ({ color, size })));
+  const variants = combos.map(({ color, size }) => ({
+    color, size, name: [color, size].filter(Boolean).join(' / '),
+    price: cells[cellKey(color, size)]?.price || '',
+    stock: cells[cellKey(color, size)]?.stock || '',
+    image: colorPhotos[color] || '',
+  }));
   const parsed = variants.map((v) => ({
-    ...v, name: variantName(v), priceStroops: stroopsOf(v.price), stockUnits: num(v.stock),
+    ...v, priceStroops: stroopsOf(v.price), stockUnits: num(v.stock),
   }));
   const totalStock = parsed.reduce((sum, v) => sum + (Number.isInteger(v.stockUnits) ? v.stockUnits : 0), 0);
   const prices = parsed.map((v) => v.priceStroops).filter((x): x is bigint => x !== null && x > 0n);
@@ -110,7 +142,7 @@ export default function Create() {
   );
   const valid = [
     Boolean(f.title.trim() && f.title.trim().length <= 200
-      && variants.length >= 1 && variants.length <= MAX_VARIANTS && parsed.every(variantValid)),
+      && combos.length >= 1 && combos.length <= MAX_VARIANTS && (colors.length > 0 || sizes.length > 0) && parsed.every(variantValid)),
     Boolean(Number.isInteger(softUnits) && softUnits >= 1 && softUnits <= totalStock
       && Number.isInteger(hardUnits) && hardUnits >= softUnits && hardUnits <= totalStock
       && deadlineTime >= tomorrow.getTime() && deadlineSecs <= Math.floor(Date.now() / 1000) + 45 * DAY
@@ -120,7 +152,8 @@ export default function Create() {
   ][step];
   const missing = [
     [!f.title.trim() && 'product name',
-      parsed.some((v) => !v.name) && 'a colour or size for every variant',
+      (colors.length === 0 && sizes.length === 0) && 'at least one colour or size option',
+      combos.length > MAX_VARIANTS && `at most ${MAX_VARIANTS} combinations, remove some options`,
       parsed.some((v) => !(v.priceStroops && v.priceStroops > 0n)) && 'a price above 0 XLM for every variant, up to 7 decimals',
       parsed.some((v) => !(Number.isInteger(v.stockUnits) && v.stockUnits >= 1)) && 'whole-number stock of at least 1 for every variant'],
     [!(softUnits >= 1) && 'minimum units',
@@ -157,6 +190,17 @@ export default function Create() {
     } catch (err) { say(err instanceof Error ? err.message : 'Could not prepare those photos.'); }
   };
 
+  const addColorPhoto = async (color: string, files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    try {
+      if (!file.type.startsWith('image/')) throw new Error('Pick an image file.');
+      const photo = await photoToDataUrl(file);
+      if (photo.length > 450_000) throw new Error('That photo is still too large after resizing.');
+      setColorPhotos((p) => ({ ...p, [color]: photo }));
+    } catch (err) { say(err instanceof Error ? err.message : 'Could not prepare that photo.'); }
+  };
+
   const submit = async () => {
     if (editLocked) { say('A buyer has already joined, so this campaign can no longer be edited.'); return; }
     if (editForeign) { say('This campaign belongs to another seller wallet.'); return; }
@@ -183,7 +227,7 @@ export default function Create() {
         const terms = {
           seller: wallet.address, arbiter: stellar.DEFAULT_ARBITER, supplier: wallet.address,
           title: f.title.trim(), description: f.description.trim(),
-          variants: parsed.map((v) => ({ name: v.name, color: v.color.trim(), size: v.size.trim(), price_stroops: String(v.priceStroops), stock: v.stockUnits })),
+          variants: parsed.map((v) => ({ name: v.name, color: v.color, size: v.size, image: v.image, price_stroops: String(v.priceStroops), stock: v.stockUnits })),
           min_units: softUnits, min_raised_stroops: String(minRaised),
           max_units: hardUnits, max_raised_stroops: String(maxRaised),
           deadline: deadlineSecs, production_bps: stellar.PRODUCTION_BPS,
@@ -221,7 +265,7 @@ export default function Create() {
         phase: 'open',
         image_urls: photos,
         variants: parsed.map((v) => ({
-          name: v.name, color: v.color.trim(), size: v.size.trim(),
+          name: v.name, color: v.color, size: v.size, image: v.image,
           price: Number(v.price), quota: v.stockUnits, stock: v.stockUnits, claimed: 0,
           shipping_enabled: !digital && f.shippingOn,
           shipping_flat: !digital && f.shippingOn ? num(f.shipFlat) : 0,
@@ -288,33 +332,90 @@ export default function Create() {
             {field('Product name', 'title', 'text', 'Your product name')}
             <label className="wide">Description<textarea value={f.description} placeholder="What buyers get, in plain words." onChange={(e) => set('description', e.target.value)} /></label>
           </div>
-          <h4>Variants, up to {MAX_VARIANTS}</h4>
-          <p className="muted small">Free colour and size text, each with its own price and stock. Leave one blank if it does not apply, for example size only.</p>
-          {variants.map((v, i) => (
-            <div className="variant-editor" key={i}>
-              <div className="form-grid">
-                <label>Colour<input type="text" maxLength={40} value={v.color} placeholder="Midnight navy"
-                  onChange={(e) => setVariant(i, 'color', e.target.value)} /></label>
-                <label>Size<input type="text" maxLength={40} value={v.size} placeholder="M, paperback, 500 ml..."
-                  onChange={(e) => setVariant(i, 'size', e.target.value)} /></label>
-                <label>Price (XLM)<input type="number" min={0} step="any" inputMode="decimal" value={v.price} placeholder="42"
-                  onChange={(e) => setVariant(i, 'price', e.target.value)} /></label>
-                <label>Stock<input type="number" min={1} step={1} inputMode="numeric" value={v.stock} placeholder="50"
-                  onChange={(e) => setVariant(i, 'stock', e.target.value)} /></label>
+          <h4>Variations</h4>
+          <p className="muted small">Like Shopee: type your colours and sizes once, Vavia builds every
+            combination below. Each combination gets its own price and stock. Up to {MAX_VARIANTS} combinations.
+            Only colours, only sizes, or both, whatever your product needs.</p>
+          {([['color', 'Colour', colors, colorInput, setColorInput, 'Midnight navy, Bone, Moss...'],
+             ['size', 'Size', sizes, sizeInput, setSizeInput, 'S, M, Paperback, 500 ml...']] as const).map(
+            ([kind, label, list, input, setInput, placeholder]) => (
+            <div className="option-group" key={kind}>
+              <span className="option-label">{label} <small>optional</small></span>
+              <div className="option-chips">
+                {list.map((value) => (
+                  <span className="option-chip" key={value}>{value}
+                    <button type="button" aria-label={`Remove ${value}`}
+                      onClick={() => removeOption(kind, value)}>×</button>
+                  </span>
+                ))}
+                <span className="option-add">
+                  <input type="text" maxLength={40} value={input} placeholder={placeholder}
+                    aria-label={`Add ${label.toLowerCase()} option`}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOption(kind, input); } }} />
+                  <button type="button" className="btn btn-small" onClick={() => addOption(kind, input)}>Add</button>
+                </span>
               </div>
-              <div className="variant-editor-row">
-                <span className="muted small">{variantName(v) || `Variant ${i + 1}`}{v.price ? `, ${v.price} XLM` : ''}{v.stock ? `, stock ${v.stock}` : ''}</span>
-                {variants.length > 1 && (
-                  <button type="button" className="btn btn-small" onClick={() => setVariants((p) => p.filter((_, x) => x !== i))}>Remove variant</button>
-                )}
-              </div>
+              {kind === 'size' && (
+                <div className="option-presets">
+                  {SIZE_PRESETS.filter((x) => !sizes.includes(x)).map((x) => (
+                    <button type="button" key={x} className="preset-chip" onClick={() => addOption('size', x)}>+ {x}</button>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
-          {variants.length < MAX_VARIANTS && (
-            <button type="button" className="btn" onClick={() => setVariants((p) => [...p, emptyVariant()])}>
-              Add variant ({variants.length} of {MAX_VARIANTS})
-            </button>
-          )}
+          {(colors.length > 0 || sizes.length > 0) && (<>
+            <div className="matrix-tools">
+              <span>Set all at once</span>
+              <input type="number" min={0} step="any" inputMode="decimal" placeholder="Price XLM" aria-label="Price for all combinations"
+                value={bulk.price} onChange={(e) => setBulk((b) => ({ ...b, price: e.target.value }))} />
+              <input type="number" min={1} step={1} inputMode="numeric" placeholder="Stock" aria-label="Stock for all combinations"
+                value={bulk.stock} onChange={(e) => setBulk((b) => ({ ...b, stock: e.target.value }))} />
+              <button type="button" className="btn btn-small" onClick={() => setCells((p) => {
+                const next = { ...p };
+                for (const { color, size } of combos) {
+                  const key = cellKey(color, size);
+                  next[key] = {
+                    price: bulk.price || next[key]?.price || '',
+                    stock: bulk.stock || next[key]?.stock || '',
+                  };
+                }
+                return next;
+              })}>Apply to all</button>
+            </div>
+            {combos.length > MAX_VARIANTS && (
+              <p className="wizard-hint">{combos.length} combinations is over the {MAX_VARIANTS} limit.
+                Remove some colours or sizes.</p>
+            )}
+            <div className="variant-matrix" role="table" aria-label="Variation combinations">
+              <div className="matrix-head" role="row">
+                <span>Variant</span><span>Price</span><span>Stock</span><span>Photo</span>
+              </div>
+              {variants.map((v) => (
+                <div className="matrix-row" role="row" key={cellKey(v.color, v.size)}>
+                  <strong>{v.name}</strong>
+                  <input type="number" min={0} step="any" inputMode="decimal" placeholder="42"
+                    aria-label={`Price for ${v.name}`} value={v.price}
+                    onChange={(e) => setCell(v.color, v.size, 'price', e.target.value)} />
+                  <input type="number" min={1} step={1} inputMode="numeric" placeholder="50"
+                    aria-label={`Stock for ${v.name}`} value={v.stock}
+                    onChange={(e) => setCell(v.color, v.size, 'stock', e.target.value)} />
+                  <label className="matrix-photo" title={v.color ? `Photo for ${v.color}, shown on every ${v.color} size` : 'Photo for this variant'}>
+                    {v.image
+                      ? <img src={v.image} alt={`${v.name} photo`} />
+                      : <span>+ Photo</span>}
+                    <input className="photo-file-input" type="file" accept="image/*"
+                      aria-label={`Photo for ${v.color || v.name}`}
+                      onChange={(e) => { void addColorPhoto(v.color, e.target.files); e.target.value = ''; }} />
+                  </label>
+                </div>
+              ))}
+            </div>
+            <p className="muted small">{combos.length} of {MAX_VARIANTS} combinations.
+              A photo belongs to its colour, so every size of that colour shows it, like Shopee.
+              Stock 0 is not allowed here; remove the option instead of selling a combination you cannot make.</p>
+          </>)}
           <div className="photo-upload">
             {photos.length < 3 ? (
               <label className="btn photo-pick">

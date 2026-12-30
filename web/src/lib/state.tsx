@@ -3,7 +3,7 @@ import { apiConfigured, apiGet, apiPost, COOKIE_SESSION, type BackendStatus } fr
 import type { RoleMembership } from './roles';
 
 export type ShippingZone = { name: string; price: number };
-export type Variant = { name: string; color?: string; size?: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
+export type Variant = { name: string; color?: string; size?: string; image?: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
 export type Phase = 'open' | 'funded' | 'cancelled' | 'failed' | 'production' | 'shipped' | 'completed' | 'disputed' | 'resolved' | 'unknown';
 export type ProductKind = 'physical' | 'digital';
 export type FulfillmentStatus = 'open' | 'minimum_reached' | 'in_production' | 'ready_to_ship' | 'ready_for_pickup'
@@ -78,6 +78,7 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     variants: (Array.isArray(raw.variants) ? raw.variants : []).map((v: any) => ({
       name: String(v.name || [v.color, v.size].filter(Boolean).join(' / ') || 'Variant'),
       color: v.color ? String(v.color) : undefined, size: v.size ? String(v.size) : undefined,
+      image: v.image ? String(v.image) : undefined,
       price: Number(v.price || 0), quota: Number(v.quota || v.stock || v.max_units || 0),
       claimed: Number(v.claimed || v.sold_units || 0),
       shippingEnabled: typeof v.shipping_enabled === 'boolean' ? v.shipping_enabled : undefined,

@@ -2448,6 +2448,18 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
       asText((existing?.variants_json?.[index] as Json)?.color, 40) ?? "",
     size: asText((suppliedVariants[index] as Json)?.size, 40) ??
       asText((existing?.variants_json?.[index] as Json)?.size, 40) ?? "",
+    // Photo per first-tier option (colour), Shopee style. Only resized
+    // uploads or https links survive; anything else is dropped, never
+    // stored, so a variant photo cannot carry a script or tracker.
+    image: (() => {
+      const raw = (suppliedVariants[index] as Json)?.image ??
+        (existing?.variants_json?.[index] as Json)?.image;
+      return typeof raw === "string" && raw.length <= 450000 &&
+          (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(raw) ||
+            raw.startsWith("https://"))
+        ? raw
+        : "";
+    })(),
     price: claim.priceStroops / STROOPS_PER_XLM,
     price_stroops: claim.priceStroops,
     quota: claim.quota,

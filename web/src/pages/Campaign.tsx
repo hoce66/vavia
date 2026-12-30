@@ -125,17 +125,6 @@ export default function Campaign() {
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
   const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };
-  // The hash is the router here, so a plain "#campaign-comments" anchor
-  // would replace the campaign route and land on the homepage. Scroll
-  // to the comments panel directly and leave the route untouched.
-  const scrollToComments = () => {
-    window.dispatchEvent(new Event('vavia-open-comments'));
-    const panel = document.getElementById('campaign-comments');
-    if (!panel) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    panel.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-  };
-
   // A shared campaign link stays public. The campaign list is the
   // dashboard showcase, so it opens only after connecting. Vavia is
   // not a marketplace to browse before entering.
@@ -235,7 +224,6 @@ export default function Campaign() {
         <div className="detail-side">
           <div className="panel join-panel">
             <CreatorIdentity campaign={selected} />
-            <div className="join-head"><h3>Join this preorder</h3><button type="button" className="comment-jump" onClick={scrollToComments}>Comments</button></div>
             {selected.variants.length ? (<>
               <span className="join-label">Pick quantities</span>
               <div className="cart-rows">
@@ -243,8 +231,9 @@ export default function Campaign() {
                   const soldOut = x.quota > 0 && x.claimed >= x.quota;
                   const remaining = x.quota > 0 ? Math.max(0, x.quota - x.claimed) : null;
                   return (
-                    <div className="cart-row" key={`${x.name}-${i}`}>
+                    <div className={`cart-row${qtys[i] > 0 ? ' picked' : ''}`} key={`${x.name}-${i}`}>
                       <div className="cart-row-main">
+                        {x.image && <img className="cart-thumb" src={x.image} alt="" />}
                         <strong>{x.name}</strong>
                         <small><XlmCoin size={13} /> {fmt(x.price)} XLM{remaining !== null ? ` · ${x.claimed}/${x.quota}` : ''}{soldOut ? ' · sold out' : ''}</small>
                         {qtys[i] > 0 && <em className="cart-line-total">= {fmtStroops(stroopsOf(x.price) * BigInt(qtys[i]))} XLM</em>}
