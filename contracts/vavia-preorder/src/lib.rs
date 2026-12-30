@@ -4,6 +4,10 @@
 //! No admin can move funds or edit terms. Released production money
 //! cannot be clawed back, and the named arbiter is trusted with the
 //! remainder. Addresses and tracking stay off-chain; only hashes land here.
+//! Flat shipping is charged once per active buyer on top of the product
+//! price. It never counts toward the target, the fee, or production;
+//! it stays in the locked remainder until final release, dispute, or
+//! refund, so a buyer who never receives goods can recover it.
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, vec, Address,
     BytesN, Env, Vec,
@@ -30,6 +34,8 @@ const PRODUCTION_RELEASE_WINDOW_SECS: u64 = 7 * 24 * 3600;
 const ARBITER_TIMEOUT_SECS: u64 = 30 * 24 * 3600;
 const MAX_UNITS: u32 = 1_000_000;
 const MAX_VARIANTS: u32 = 8;
+// One cart entry per variant is enough; duplicates still aggregate.
+const MAX_CART_ITEMS: u32 = MAX_VARIANTS;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -63,6 +69,7 @@ pub enum Error {
     VariantCapReached = 26,
     SoftCapReached = 27,
     InvalidSoftCap = 28,
+    InvalidShipping = 29,
 }
 
 #[contracttype]
@@ -91,6 +98,9 @@ pub struct Campaign {
     pub min_raised: i128,
     pub max_units: u32,
     pub max_raised: i128,
+    // Flat per active buyer, immutable. Zero means free shipping.
+    // min_raised/max_raised bound product money only, never shipping.
+    pub shipping_flat: i128,
     pub variants: Vec<Variant>,
     pub deadline: u64,
     pub production_bps: u32,
@@ -98,7 +108,11 @@ pub struct Campaign {
     pub ship_secs: u64,
     pub terms_hash: BytesN<32>,
     pub total_units: u32,
+    // Product plus shipping of active contributions. Product alone is
+    // total_raised - shipping_total; target, fee, and production use
+    // that, so shipping can never fake a met target or inflate a cut.
     pub total_raised: i128,
+    pub shipping_total: i128,
     pub remaining_locked: i128,
     pub fee_paid: i128,
     pub production_paid: i128,
@@ -133,7 +147,12 @@ pub struct Variant {
 pub struct Contribution {
     pub buyer: Address,
     pub qty: u32,
+    // Total paid: product plus shipping_amount. Refunds and dispute
+    // shares use this, so shipping follows the buyer automatically.
     pub amount: i128,
+    // Shipping charged to this buyer; equals shipping_flat while the
+    // contribution is active, zero after a cancel.
+    pub shipping_amount: i128,
     pub variant_qtys: Vec<u32>,
     // Hash only. The address itself never goes on-chain.
     pub survey_hash: Option<BytesN<32>>,
@@ -162,6 +181,15 @@ pub struct Contributed {
     pub variant_id: u32,
     pub qty: u32,
     pub total_units: u32,
+}
+#[contractevent]
+pub struct CartContributed {
+    #[topic]
+    pub id: u64,
+    pub qty: u32,
+    pub total_units: u32,
+    // Charged in this call: product plus shipping if newly active.
+    pub amount: i128,
 }
 #[contractevent]
 pub struct ContributionCancelled {
@@ -317,6 +345,8 @@ impl VaviaPreorder {
         review_secs: u64,
         ship_secs: u64,
         terms_hash: BytesN<32>,
+        // Last so existing callers only append one argument.
+        shipping_flat: i128,
     ) -> Result<u64, Error> {
         seller.require_auth();
         let fee_recipient: Address = env
@@ -331,6 +361,9 @@ impl VaviaPreorder {
         if min_raised <= 0 || max_raised < 0 || (max_raised > 0 && max_raised < min_raised) {
             return Err(Error::InvalidSoftCap);
         }
+        if shipping_flat < 0 {
+            return Err(Error::InvalidShipping);
+        }
         if variants.is_empty() || variants.len() > MAX_VARIANTS {
             return Err(Error::InvalidVariant);
         }
@@ -342,9 +375,12 @@ impl VaviaPreorder {
             if variant.max_units == 0 || variant.max_units > MAX_UNITS {
                 return Err(Error::InvalidVariant);
             }
-            // Total raise must fit i128 with headroom for bps math.
+            // Worst case is every unit at this price plus one shipping
+            // per unit; that total must fit i128 for bps math.
             variant
                 .price
+                .checked_add(shipping_flat)
+                .ok_or(Error::Overflow)?
                 .checked_mul(max_units as i128)
                 .ok_or(Error::Overflow)?;
             clean_variants.push_back(Variant {
@@ -399,6 +435,7 @@ impl VaviaPreorder {
             min_raised,
             max_units,
             max_raised,
+            shipping_flat,
             variants: clean_variants,
             deadline,
             production_bps,
@@ -407,6 +444,7 @@ impl VaviaPreorder {
             terms_hash,
             total_units: 0,
             total_raised: 0,
+            shipping_total: 0,
             remaining_locked: 0,
             fee_paid: 0,
             production_paid: 0,
@@ -436,6 +474,8 @@ impl VaviaPreorder {
         Ok(id)
     }
 
+    // Returns the amount charged: product, plus shipping_flat if this
+    // buyer was not already active in the campaign.
     pub fn contribute(
         env: Env,
         buyer: Address,
@@ -443,29 +483,48 @@ impl VaviaPreorder {
         variant_id: u32,
         qty: u32,
     ) -> Result<i128, Error> {
-        buyer.require_auth();
-        Self::contribute_items(&env, &buyer, id, &vec![&env, (variant_id, qty)])
+        let items = vec![&env, (variant_id, qty)];
+        let (amount, _qty, total_units) =
+            Self::contribute_inner(&env, &buyer, id, &items)?;
+        Contributed {
+            id,
+            variant_id,
+            qty,
+            total_units,
+        }
+        .publish(&env);
+        Ok(amount)
     }
 
-    // One buyer, many variants, one transfer. A cart either locks in
-    // full or not at all, so a buyer never pays shipping twice or
-    // ends up with half an order when one size sells out.
+    // Atomic cart: every (variant_id, qty) entry is validated before
+    // any state changes or the single transfer, so a bad entry rejects
+    // the whole cart with nothing charged, shipping included.
     pub fn contribute_cart(
         env: Env,
         buyer: Address,
         id: u64,
         items: Vec<(u32, u32)>,
     ) -> Result<i128, Error> {
-        buyer.require_auth();
-        Self::contribute_items(&env, &buyer, id, &items)
+        let (amount, qty, total_units) =
+            Self::contribute_inner(&env, &buyer, id, &items)?;
+        CartContributed {
+            id,
+            qty,
+            total_units,
+            amount,
+        }
+        .publish(&env);
+        Ok(amount)
     }
 
-    fn contribute_items(
+    // Returns (charged, cart qty, campaign total units).
+    fn contribute_inner(
         env: &Env,
         buyer: &Address,
         id: u64,
         items: &Vec<(u32, u32)>,
-    ) -> Result<i128, Error> {
+    ) -> Result<(i128, u32, u32), Error> {
+        buyer.require_auth();
         let mut campaign = Self::load(env, id)?;
         if campaign.status != Status::Open {
             return Err(Error::WrongStatus);
@@ -473,8 +532,8 @@ impl VaviaPreorder {
         if env.ledger().timestamp() > campaign.deadline {
             return Err(Error::TooLate);
         }
-        if items.is_empty() || items.len() > MAX_VARIANTS {
-            return Err(Error::InvalidVariant);
+        if items.is_empty() || items.len() > MAX_CART_ITEMS {
+            return Err(Error::InvalidUnits);
         }
         if *buyer == campaign.seller
             || *buyer == campaign.arbiter
@@ -483,44 +542,58 @@ impl VaviaPreorder {
         {
             return Err(Error::PartyCannotBuy);
         }
-        // Validate the whole cart before touching state: duplicate
-        // variants, zero quantities, and every cap.
+        // Aggregate duplicates first; caps and price apply to the
+        // aggregated quantity per variant, never entry by entry.
+        let mut cart_qtys = Self::zero_qtys(env, campaign.variants.len());
         let mut cart_qty: u32 = 0;
-        let mut amount: i128 = 0;
-        for i in 0..items.len() {
-            let (variant_id, qty) = items.get(i).unwrap();
+        for (variant_id, qty) in items.iter() {
             if qty == 0 {
                 return Err(Error::InvalidUnits);
             }
-            for j in (i + 1)..items.len() {
-                if items.get(j).unwrap().0 == variant_id {
-                    return Err(Error::InvalidVariant);
-                }
+            if variant_id >= campaign.variants.len() {
+                return Err(Error::InvalidVariant);
             }
-            let variant = campaign
-                .variants
+            let aggregated = cart_qtys
                 .get(variant_id)
-                .ok_or(Error::InvalidVariant)?;
-            if variant.sold_units.checked_add(qty).ok_or(Error::Overflow)? > variant.max_units {
+                .unwrap_or(0)
+                .checked_add(qty)
+                .ok_or(Error::Overflow)?;
+            cart_qtys.set(variant_id, aggregated);
+            cart_qty = cart_qty.checked_add(qty).ok_or(Error::Overflow)?;
+        }
+        let mut product_amount: i128 = 0;
+        for variant_id in 0..campaign.variants.len() {
+            let qty = cart_qtys.get(variant_id).unwrap_or(0);
+            if qty == 0 {
+                continue;
+            }
+            let variant = campaign.variants.get(variant_id).unwrap();
+            if variant.sold_units.checked_add(qty).ok_or(Error::Overflow)?
+                > variant.max_units
+            {
                 return Err(Error::VariantCapReached);
             }
-            cart_qty = cart_qty.checked_add(qty).ok_or(Error::Overflow)?;
-            amount = amount
-                .checked_add(variant.price.checked_mul(qty as i128).ok_or(Error::Overflow)?)
+            product_amount = product_amount
+                .checked_add(
+                    variant
+                        .price
+                        .checked_mul(qty as i128)
+                        .ok_or(Error::Overflow)?,
+                )
                 .ok_or(Error::Overflow)?;
         }
-        let new_total = campaign
+        let new_total_units = campaign
             .total_units
             .checked_add(cart_qty)
             .ok_or(Error::Overflow)?;
-        if new_total > campaign.max_units {
+        if new_total_units > campaign.max_units {
             return Err(Error::ExceedsMax);
         }
-        let new_raised = campaign
-            .total_raised
-            .checked_add(amount)
+        // Hard cap bounds product money only; shipping rides on top.
+        let new_product_raised = Self::product_raised(&campaign)
+            .checked_add(product_amount)
             .ok_or(Error::Overflow)?;
-        if campaign.max_raised > 0 && new_raised > campaign.max_raised {
+        if campaign.max_raised > 0 && new_product_raised > campaign.max_raised {
             return Err(Error::ExceedsMax);
         }
 
@@ -533,6 +606,7 @@ impl VaviaPreorder {
                 buyer: buyer.clone(),
                 qty: 0,
                 amount: 0,
+                shipping_amount: 0,
                 variant_qtys: Self::zero_qtys(env, campaign.variants.len()),
                 survey_hash: None,
                 survey_at: 0,
@@ -545,33 +619,66 @@ impl VaviaPreorder {
                 listed: false,
             });
         if contribution.cancelled {
-            // A cancelled buyer may join again as a fresh order.
+            // A cancelled buyer may join again as a fresh order, and
+            // pays shipping again as a newly active buyer.
             contribution.cancelled = false;
             contribution.refunded = false;
             contribution.confirmed = false;
             contribution.dispute_claimed = false;
+            contribution.shipping_amount = 0;
             contribution.survey_hash = None;
             contribution.survey_at = 0;
             contribution.shipment_hash = None;
             contribution.shipment_at = 0;
         }
+        // Shipping once per active buyer: top-ups and extra cart calls
+        // by an already active buyer never pay it twice.
+        let shipping_charge = if contribution.qty == 0 {
+            campaign.shipping_flat
+        } else {
+            0
+        };
+        let amount = product_amount
+            .checked_add(shipping_charge)
+            .ok_or(Error::Overflow)?;
+        let new_total_raised = campaign
+            .total_raised
+            .checked_add(amount)
+            .ok_or(Error::Overflow)?;
+        let new_shipping_total = campaign
+            .shipping_total
+            .checked_add(shipping_charge)
+            .ok_or(Error::Overflow)?;
+
         if contribution.variant_qtys.len() != campaign.variants.len() {
-            contribution.variant_qtys = Self::zero_qtys(env, campaign.variants.len());
+            contribution.variant_qtys =
+                Self::zero_qtys(env, campaign.variants.len());
         }
-        for i in 0..items.len() {
-            let (variant_id, qty) = items.get(i).unwrap();
-            let variant_qty = contribution.variant_qtys.get(variant_id).unwrap_or(0);
-            contribution
-                .variant_qtys
-                .set(variant_id, variant_qty.checked_add(qty).ok_or(Error::Overflow)?);
+        for variant_id in 0..campaign.variants.len() {
+            let qty = cart_qtys.get(variant_id).unwrap_or(0);
+            if qty == 0 {
+                continue;
+            }
+            let owned = contribution.variant_qtys.get(variant_id).unwrap_or(0);
+            contribution.variant_qtys.set(
+                variant_id,
+                owned.checked_add(qty).ok_or(Error::Overflow)?,
+            );
             let mut variant = campaign.variants.get(variant_id).unwrap();
             variant.sold_units += qty;
             campaign.variants.set(variant_id, variant);
         }
-        contribution.qty = contribution.qty.checked_add(cart_qty).ok_or(Error::Overflow)?;
+        contribution.qty = contribution
+            .qty
+            .checked_add(cart_qty)
+            .ok_or(Error::Overflow)?;
         contribution.amount = contribution
             .amount
             .checked_add(amount)
+            .ok_or(Error::Overflow)?;
+        contribution.shipping_amount = contribution
+            .shipping_amount
+            .checked_add(shipping_charge)
             .ok_or(Error::Overflow)?;
         if !contribution.listed {
             contribution.listed = true;
@@ -582,8 +689,9 @@ impl VaviaPreorder {
                 .extend_ttl(&buyer_key, TTL_THRESHOLD, TTL_EXTEND);
             campaign.buyer_count += 1;
         }
-        campaign.total_units = new_total;
-        campaign.total_raised = new_raised;
+        campaign.total_units = new_total_units;
+        campaign.total_raised = new_total_raised;
+        campaign.shipping_total = new_shipping_total;
 
         // Effects before interaction; a failed or short transfer
         // reverts the whole transaction, so state never diverges.
@@ -601,17 +709,7 @@ impl VaviaPreorder {
         if token.balance(&contract_addr) - before != amount {
             return Err(Error::TransferMismatch);
         }
-        for i in 0..items.len() {
-            let (variant_id, qty) = items.get(i).unwrap();
-            Contributed {
-                id,
-                variant_id,
-                qty,
-                total_units: new_total,
-            }
-            .publish(env);
-        }
-        Ok(amount)
+        Ok((amount, cart_qty, new_total_units))
     }
 
     // Full refund, only before the soft cap locks the order.
@@ -646,10 +744,14 @@ impl VaviaPreorder {
             }
         }
         campaign.total_units -= contribution.qty;
+        // amount includes shipping, so the buyer recovers both and
+        // the campaign totals drop by both.
         campaign.total_raised -= amount;
+        campaign.shipping_total -= contribution.shipping_amount;
         campaign.refunded_total += amount;
         contribution.qty = 0;
         contribution.amount = 0;
+        contribution.shipping_amount = 0;
         contribution.variant_qtys = Self::zero_qtys(&env, campaign.variants.len());
         contribution.survey_hash = None;
         contribution.survey_at = 0;
@@ -864,10 +966,14 @@ impl VaviaPreorder {
         if !Self::target_met(&campaign) {
             return Err(Error::TargetNotMet);
         }
-        let fee = Self::bps_of(campaign.total_raised, FEE_BPS);
-        let net = campaign.total_raised - fee;
+        // Fee and production come from product money only. Shipping
+        // stays fully in the locked remainder until final release,
+        // dispute, or a timeout refund path.
+        let product = Self::product_raised(&campaign);
+        let fee = Self::bps_of(product, FEE_BPS);
+        let net = product - fee;
         let production = Self::bps_of(net, campaign.production_bps);
-        let remaining = net - production;
+        let remaining = net - production + campaign.shipping_total;
         campaign.fee_paid = fee;
         campaign.production_paid = production;
         campaign.production_released_at = now;
@@ -1071,11 +1177,22 @@ impl VaviaPreorder {
             return Err(Error::TooLate);
         }
         let remaining = campaign.remaining_locked;
-        let seller_gross = Self::bps_of(remaining, seller_bps);
-        let fee = if campaign.production_released_at == 0 {
-            Self::bps_of(seller_gross, FEE_BPS)
+        let (seller_gross, fee) = if campaign.production_released_at == 0 {
+            // Pre-production the remainder is the whole raise. Split
+            // product and shipping separately so the fee cuts only
+            // the seller's product share, never shipping; the buyer
+            // pool absorbs rounding dust, conserving the total.
+            let seller_product =
+                Self::bps_of(Self::product_raised(&campaign), seller_bps);
+            let seller_shipping = Self::bps_of(campaign.shipping_total, seller_bps);
+            (
+                seller_product + seller_shipping,
+                Self::bps_of(seller_product, FEE_BPS),
+            )
         } else {
-            0
+            // Fee already settled at production release; the arbiter
+            // splits what is left, shipping included.
+            (Self::bps_of(remaining, seller_bps), 0)
         };
         let seller_net = seller_gross - fee;
         let buyer_pool = remaining - seller_gross;
@@ -1143,7 +1260,9 @@ impl VaviaPreorder {
         }
         // Pro-rata by money paid, not units: variants have different
         // prices, so a per-unit split would let cheap-variant buyers
-        // take from expensive-variant buyers. total_raised excludes
+        // take from expensive-variant buyers. amount and total_raised
+        // both include shipping, so shipping in the pool returns in
+        // the same proportion it was paid. total_raised excludes
         // cancelled contributions.
         let share = campaign.dispute_buyer_pool / campaign.total_raised
             * contribution.amount
@@ -1202,9 +1321,15 @@ impl VaviaPreorder {
 }
 
 impl VaviaPreorder {
+    // Product money only. Shipping is a pass-through held for
+    // delivery, never part of the raise the target measures.
+    fn product_raised(campaign: &Campaign) -> i128 {
+        campaign.total_raised - campaign.shipping_total
+    }
+
     fn target_met(campaign: &Campaign) -> bool {
         campaign.total_units >= campaign.min_units
-            && campaign.total_raised >= campaign.min_raised
+            && Self::product_raised(campaign) >= campaign.min_raised
     }
 
     fn zero_qtys(env: &Env, len: u32) -> Vec<u32> {

@@ -102,9 +102,7 @@ export default function Campaign() {
   const wallet = useWallet();
   const [selectedId, setSelectedId] = useState<number | null>(() => campaignIdFromHash());
   const [query, setQuery] = useState('');
-  // Cart: quantity per variant, so one order can mix sizes and
-  // colors. Flat shipping is charged once for the whole cart.
-  const [cart, setCart] = useState<Record<number, number>>({});
+  const [cart, setCart] = useState<number[]>([1]);
   const selected: CampaignType | null = campaigns.find((x) => x.id === selectedId) || null;
   const shown = useMemo(() => campaigns.filter((x) => x.title.toLowerCase().includes(query.trim().toLowerCase())), [campaigns, query]);
 
@@ -113,7 +111,7 @@ export default function Campaign() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  useEffect(() => { setCart({}); }, [selectedId]);
+  useEffect(() => { setCart([1]); }, [selectedId]);
 
   const open = (id: number) => { window.location.hash = `/campaign?id=${id}`; };
   const back = () => { window.location.hash = wallet ? '/campaign' : '/'; };
@@ -176,19 +174,34 @@ export default function Campaign() {
     );
   }
 
-  const cartItems = selected.variants
-    .map((x, i) => ({ variantId: i, name: x.name, price: x.price, qty: cart[i] || 0 }))
-    .filter((x) => x.qty > 0);
-  const cartUnits = cartItems.reduce((sum, x) => sum + x.qty, 0);
-  const productTotal = cartItems.reduce((sum, x) => sum + x.price * x.qty, 0);
-  const shippingTotal = cartUnits > 0 && selected.shippingEnabled ? selected.shippingFlat : 0;
-  const grandTotal = productTotal + shippingTotal;
-  const setQty = (i: number, next: number, stockLeft: number) => {
-    const capped = Math.max(0, Math.min(100, stockLeft, next));
-    setCart((prev) => ({ ...prev, [i]: capped }));
+  const qtys = selected.variants.map((_, i) => cart[i] || 0);
+  const cartUnits = qtys.reduce((a, b) => a + b, 0);
+  const setQty = (i: number, value: number) => {
+    const v = selected.variants[i];
+    const remaining = v && v.quota > 0 ? Math.max(0, v.quota - v.claimed) : 10;
+    const cap = Math.min(10, remaining);
+    setCart((prev) => selected.variants.map((_, x) => (x === i
+      ? Math.max(0, Math.min(cap, Math.floor(value) || 0)) : prev[x] || 0)));
   };
-  const stepQty = (i: number, delta: number, stockLeft: number) =>
-    setCart((prev) => ({ ...prev, [i]: Math.max(0, Math.min(100, stockLeft, (prev[i] || 0) + delta)) }));
+  const shippingOn = selected.shippingEnabled || selected.variants.some((x) => x.shippingEnabled);
+  const shippingFlat = shippingOn
+    ? (selected.shippingFlat || selected.variants.find((x) => x.shippingFlat)?.shippingFlat || 0) : 0;
+  // Exact stroops so the shown total is the signed total, shipping once.
+  const stroopsOf = (xlm: number) => {
+    const text = String(xlm);
+    if (!/^\d+(\.\d{1,7})?$/.test(text)) return BigInt(Math.round(xlm * 10_000_000));
+    const [whole, frac = ''] = text.split('.');
+    return BigInt(whole) * 10_000_000n + BigInt(frac.padEnd(7, '0'));
+  };
+  const fmtStroops = (stroops: bigint) => {
+    const whole = stroops / 10_000_000n;
+    const frac = (stroops % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '');
+    return frac ? `${whole.toLocaleString('en-US')}.${frac}` : whole.toLocaleString('en-US');
+  };
+  const productStroops = selected.variants.reduce(
+    (sum, x, i) => sum + stroopsOf(x.price) * BigInt(qtys[i]), 0n);
+  const shippingStroops = cartUnits > 0 ? stroopsOf(shippingFlat) : 0n;
+  const grandStroops = productStroops + shippingStroops;
   const joinable = selected.phase === 'open';
   return (
     <section className="section dash-page">
@@ -213,51 +226,43 @@ export default function Campaign() {
             <CreatorIdentity campaign={selected} />
             <div className="join-head"><h3>Join this preorder</h3><button type="button" className="comment-jump" onClick={scrollToComments}>Comments</button></div>
             {selected.variants.length ? (<>
-              <span className="join-label">Pick sizes and colors</span>
-              <div className="cart-rows" role="group" aria-label="Choose quantities per variant">
+              <span className="join-label">Variants, pick a quantity for each</span>
+              <div className="cart-rows">
                 {selected.variants.map((x, i) => {
-                  const stockLeft = x.quota > 0 ? Math.max(0, x.quota - x.claimed) : 100;
-                  const soldOut = stockLeft <= 0;
-                  const qty = cart[i] || 0;
+                  const soldOut = x.quota > 0 && x.claimed >= x.quota;
+                  const remaining = x.quota > 0 ? Math.max(0, x.quota - x.claimed) : null;
                   return (
-                    <div key={`${x.name}-${i}`} className={`cart-row ${qty > 0 ? 'picked' : ''}`}>
+                    <div className="cart-row" key={`${x.name}-${i}`}>
                       <div className="cart-row-main">
                         <strong>{x.name}</strong>
-                        <span className="cart-row-price">
-                          <svg className="xlm-icon" viewBox="0 0 24 24" role="img" aria-label="XLM"><circle cx="12" cy="12" r="9" /><path d="M4.8 15.2 15.2 4.8M8.8 19.2 19.2 8.8" /></svg>
-                          {fmt(x.price)} XLM
-                        </span>
-                        <small>{soldOut ? 'Sold out' : `${x.claimed} of ${x.quota} claimed`}</small>
+                        <small>{fmt(x.price)} XLM each{remaining !== null ? `, ${x.claimed} of ${x.quota} claimed` : ''}{soldOut ? ', sold out' : ''}</small>
                       </div>
                       <div className="cart-stepper">
-                        <button type="button" aria-label={`Remove one ${x.name}`} disabled={!joinable || qty <= 0}
-                          onClick={() => stepQty(i, -1, stockLeft)}>-</button>
-                        <input type="number" inputMode="numeric" min={0} max={stockLeft} disabled={!joinable || soldOut}
-                          aria-label={`Quantity for ${x.name}`} value={qty}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => setQty(i, Number(e.target.value) || 0, stockLeft)} />
-                        <button type="button" aria-label={`Add one ${x.name}`} disabled={!joinable || soldOut || qty >= stockLeft}
-                          onClick={() => stepQty(i, 1, stockLeft)}>+</button>
+                        <button type="button" aria-label={`One less ${x.name}`} disabled={!joinable || qtys[i] === 0}
+                          onClick={() => setQty(i, qtys[i] - 1)}>-</button>
+                        <input type="number" inputMode="numeric" min={0} max={10} aria-label={`Quantity for ${x.name}`}
+                          disabled={!joinable || soldOut} value={qtys[i]}
+                          onFocus={(e) => e.target.select()} onChange={(e) => setQty(i, Number(e.target.value))} />
+                        <button type="button" aria-label={`One more ${x.name}`} disabled={!joinable || soldOut || qtys[i] >= 10}
+                          onClick={() => setQty(i, qtys[i] + 1)}>+</button>
                       </div>
+                      <strong className="cart-line-total">{qtys[i] ? `${fmtStroops(stroopsOf(x.price) * BigInt(qtys[i]))} XLM` : ''}</strong>
                     </div>
                   );
                 })}
               </div>
-              <div className="join-summary cart-summary" aria-label="Order total">
-                {cartItems.map((x) => (
-                  <span key={x.variantId}>{x.name} x {x.qty} <strong>{fmt(x.price * x.qty)} XLM</strong></span>
-                ))}
-                <span>Product, {cartUnits} {cartUnits === 1 ? 'item' : 'items'} <strong>{fmt(productTotal)} XLM</strong></span>
-                <span>Shipping, flat once <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
-                <span className="join-total">Total shown <strong>{fmt(grandTotal)} XLM</strong></span>
+              <div className="join-summary" aria-label="Order total">
+                <span>Product, {cartUnits} unit{cartUnits === 1 ? '' : 's'} <strong>{fmtStroops(productStroops)} XLM</strong></span>
+                <span>Shipping, flat once per buyer <strong>{shippingStroops ? `${fmtStroops(shippingStroops)} XLM` : 'No charge'}</strong></span>
+                <span className="join-total">Total shown, same total you sign <strong>{fmtStroops(grandStroops)} XLM</strong></span>
               </div>
-              {cartUnits === 0 && <Note>Add at least one item. Mix sizes and colors in one order, shipping stays one flat price.</Note>}
-              {shippingTotal > 0 && <Note>Shipping is one flat price for this whole order. It is recorded with your order, but it is not locked in the Stellar contract yet. The amount you sign now is the product total, {fmt(productTotal)} XLM.</Note>}
+              {cartUnits === 0 && <Note>Pick at least one variant quantity to join.</Note>}
+              {shippingStroops > 0n && <Note>Flat shipping is charged once for the whole cart, on your first order in this campaign, and locks in the contract with it.</Note>}
             </>) : <Note>No variant is available for this campaign yet.</Note>}
             {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}
-            {joinable && !wallet && <><WalletButton stay /><Note>Pick your sizes, colors, and total first. Connect only when you are ready to sign.</Note></>}
-            {wallet && <LivePanel campaign={selected} campaignId={selected.id} cartItems={cartItems}
-              shippingFlat={shippingTotal} context="campaign" embedded />}
+            {joinable && !wallet && <><WalletButton stay /><Note>Pick your variants and total first. Connect only when you are ready to sign.</Note></>}
+            {wallet && cartUnits > 0 && <LivePanel campaign={selected} campaignId={selected.id}
+              cart={qtys} shippingFlat={shippingFlat} context="campaign" embedded />}
             <p className="official-link-note">
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
               {selected.officialLinkStatus === 'confirmed' && selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}

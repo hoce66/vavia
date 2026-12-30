@@ -3,10 +3,10 @@ import { apiConfigured, apiGet, apiPost, COOKIE_SESSION, type BackendStatus } fr
 import type { RoleMembership } from './roles';
 
 export type ShippingZone = { name: string; price: number };
-export type Variant = { name: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
+export type Variant = { name: string; color?: string; size?: string; price: number; quota: number; claimed: number; shippingEnabled?: boolean; shippingFlat?: number; shippingZones?: ShippingZone[] };
 export type Phase = 'open' | 'funded' | 'cancelled' | 'failed' | 'production' | 'shipped' | 'completed' | 'disputed' | 'resolved';
 export type Campaign = {
-  id: number; title: string; seller: string; supplier: string; arbiter: string; description: string;
+  id: number; contractCampaignId: number | null; title: string; seller: string; supplier: string; arbiter: string; description: string;
   variants: Variant[]; softUnits: number; softFunds: number; hardUnits: number; hardFunds: number;
   raised: number; units: number; buyers: number; phase: Phase;
   feePaid: number; productionPaid: number; finalPaid: number; refunded: number;
@@ -26,11 +26,17 @@ const stroops = (v: unknown) => Number(v || 0) / 10_000_000;
 function mapCampaign(raw: Record<string, any>): Campaign {
   const deadline = Number(raw.deadline || 0);
   return {
-    id: Number(raw.campaign_id), title: String(raw.title || 'Untitled campaign'),
+    id: Number(raw.campaign_id),
+    // On-chain id saved at creation; null on legacy rows created before it.
+    contractCampaignId: raw.contract_campaign_id != null && Number(raw.contract_campaign_id) >= 1
+      ? Number(raw.contract_campaign_id) : null,
+    title: String(raw.title || 'Untitled campaign'),
     seller: String(raw.seller || ''), supplier: String(raw.supplier || ''), arbiter: String(raw.arbiter || ''),
     description: String(raw.description || ''),
     variants: (Array.isArray(raw.variants) ? raw.variants : []).map((v: any) => ({
-      name: String(v.name || 'Variant'), price: Number(v.price || 0), quota: Number(v.quota || v.max_units || 0),
+      name: String(v.name || [v.color, v.size].filter(Boolean).join(' / ') || 'Variant'),
+      color: v.color ? String(v.color) : undefined, size: v.size ? String(v.size) : undefined,
+      price: Number(v.price || 0), quota: Number(v.quota || v.stock || v.max_units || 0),
       claimed: Number(v.claimed || v.sold_units || 0),
       shippingEnabled: typeof v.shipping_enabled === 'boolean' ? v.shipping_enabled : undefined,
       shippingFlat: v.shipping_flat !== undefined || v.shipping_zones?.[0]?.price !== undefined ? Number(v.shipping_flat ?? v.shipping_zones[0].price) : undefined,

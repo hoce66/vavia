@@ -4,7 +4,29 @@ import {
   nativeToScVal, scValToNative, rpc, xdr,
 } from '@stellar/stellar-sdk';
 
-export const CONTRACT_ID = 'CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T';
+export const CONTRACT_ID = 'CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA';
+// Testnet dispute referee for website-created campaigns. Must match the
+// backend default so the page and the contract name the same arbiter.
+export const DEFAULT_ARBITER = 'GCO6ULXBOCAKW2WCOXLWE5CHMJIRGWAV5O3JAUHEFYACY4KG6KSH2C6O';
+export const PRODUCTION_BPS = 6000;
+export const REVIEW_SECS = 7 * 86_400;
+export const SHIP_SECS = 14 * 86_400;
+export const MAX_VARIANTS = 8;
+
+export const STROOPS_PER_XLM = 10_000_000n;
+// Exact decimal to stroops. Floats would let the signed total drift from
+// the shown total, so money enters the contract only through here.
+export function xlmToStroops(value: string | number): bigint | null {
+  const text = String(value).trim();
+  if (!/^\d+(\.\d{1,7})?$/.test(text)) return null;
+  const [whole, frac = ''] = text.split('.');
+  return BigInt(whole) * STROOPS_PER_XLM + BigInt(frac.padEnd(7, '0'));
+}
+export function fmtStroops(stroops: bigint): string {
+  const whole = stroops / STROOPS_PER_XLM;
+  const frac = (stroops % STROOPS_PER_XLM).toString().padStart(7, '0').replace(/0+$/, '');
+  return frac ? `${whole.toLocaleString('en-US')}.${frac}` : whole.toLocaleString('en-US');
+}
 export const RPC_URL = 'https://soroban-testnet.stellar.org';
 export const PASSPHRASE = Networks.TESTNET;
 const server = new rpc.Server(RPC_URL);
@@ -31,24 +53,17 @@ async function assertTestnet() {
   }
 }
 
-export type CartItem = { variantId: number; qty: number };
 export type LiveAction =
-  | 'contribute' | 'contribute_cart' | 'claim_refund' | 'release_production' | 'confirm_received'
+  | 'contribute' | 'claim_refund' | 'release_production' | 'confirm_received'
   | 'cancel_contribution' | 'cancel_campaign' | 'dispute'
   | 'release_final' | 'finalize_failed';
 
-function argsFor(action: LiveAction, address: string, campaignId: number, variantId: number, qty: number, cart: CartItem[] = []) {
+function argsFor(action: LiveAction, address: string, campaignId: number, variantId: number, qty: number) {
   const who = new Address(address).toScVal();
   const id = nativeToScVal(BigInt(campaignId), { type: 'u64' });
   switch (action) {
     case 'contribute':
       return [who, id, nativeToScVal(variantId, { type: 'u32' }), nativeToScVal(qty, { type: 'u32' })];
-    case 'contribute_cart':
-      // Vec<(u32, u32)>: every size and color in one signed transfer.
-      return [who, id, xdr.ScVal.scvVec(cart.map((item) => xdr.ScVal.scvVec([
-        nativeToScVal(item.variantId, { type: 'u32' }),
-        nativeToScVal(item.qty, { type: 'u32' }),
-      ])))];
     case 'release_final':
     case 'finalize_failed':
       return [id];
@@ -57,14 +72,14 @@ function argsFor(action: LiveAction, address: string, campaignId: number, varian
   }
 }
 
-export async function invokeLive(
-  action: LiveAction, address: string, campaignId: number, variantId = 0, qty = 1, cart: CartItem[] = [],
+async function invokeContract(
+  fn: string, address: string, args: xdr.ScVal[],
 ): Promise<{ hash: string; result: unknown }> {
   await assertTestnet();
   const account = await server.getAccount(address);
   const contract = new Contract(CONTRACT_ID);
   const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(contract.call(action, ...argsFor(action, address, campaignId, variantId, qty, cart)))
+    .addOperation(contract.call(fn, ...args))
     .setTimeout(120)
     .build();
   const prepared = await server.prepareTransaction(tx); // simulation gate: rejects before signing
@@ -93,6 +108,93 @@ export async function invokeLive(
   throw new Error(`Submitted but not confirmed yet. Hash: ${sent.hash}`);
 }
 
+export async function invokeLive(
+  action: LiveAction, address: string, campaignId: number, variantId = 0, qty = 1,
+): Promise<{ hash: string; result: unknown }> {
+  return invokeContract(action, address, argsFor(action, address, campaignId, variantId, qty));
+}
+
+export type OnChainVariant = { priceStroops: bigint; maxUnits: number };
+export type CreateCampaignInput = {
+  seller: string;
+  variants: OnChainVariant[];
+  minUnits: number; minRaisedStroops: bigint;
+  maxUnits: number; maxRaisedStroops: bigint;
+  deadline: number; // unix seconds
+  termsHash: Uint8Array; // 32 bytes, hash only, no personal data on-chain
+  shippingFlatStroops: bigint;
+};
+
+// Creates the campaign on-chain first. The returned id is the contract
+// campaign id from the transaction result; only then may the caller save
+// the backend page pointing at it.
+export async function createCampaignOnChain(
+  input: CreateCampaignInput,
+): Promise<{ hash: string; contractCampaignId: number }> {
+  if (input.variants.length < 1 || input.variants.length > MAX_VARIANTS) {
+    throw new Error(`A campaign needs 1 to ${MAX_VARIANTS} variants.`);
+  }
+  if (input.seller === DEFAULT_ARBITER) {
+    throw new Error('This wallet is the default dispute referee, so it cannot also be the seller. Connect a different seller wallet.');
+  }
+  if (input.termsHash.length !== 32) throw new Error('Terms hash must be 32 bytes.');
+  const variantVal = (v: OnChainVariant) => xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('max_units'), val: nativeToScVal(v.maxUnits, { type: 'u32' }) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('price'), val: nativeToScVal(v.priceStroops, { type: 'i128' }) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol('sold_units'), val: nativeToScVal(0, { type: 'u32' }) }),
+  ]);
+  const args = [
+    new Address(input.seller).toScVal(),
+    new Address(DEFAULT_ARBITER).toScVal(),
+    // Supplier is the seller: None pays production to the seller, while
+    // Some(seller) is rejected as SameParty by the contract.
+    xdr.ScVal.scvVoid(),
+    xdr.ScVal.scvVec(input.variants.map(variantVal)),
+    nativeToScVal(input.minUnits, { type: 'u32' }),
+    nativeToScVal(input.minRaisedStroops, { type: 'i128' }),
+    nativeToScVal(input.maxUnits, { type: 'u32' }),
+    nativeToScVal(input.maxRaisedStroops, { type: 'i128' }),
+    nativeToScVal(BigInt(input.deadline), { type: 'u64' }),
+    nativeToScVal(PRODUCTION_BPS, { type: 'u32' }),
+    nativeToScVal(BigInt(REVIEW_SECS), { type: 'u64' }),
+    nativeToScVal(BigInt(SHIP_SECS), { type: 'u64' }),
+    nativeToScVal(input.termsHash, { type: 'bytes' }),
+    nativeToScVal(input.shippingFlatStroops, { type: 'i128' }),
+  ];
+  const { hash, result } = await invokeContract('create_campaign', input.seller, args);
+  const id = typeof result === 'bigint' || typeof result === 'number' ? Number(result) : NaN;
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new Error(`Campaign created but its contract id could not be read. Keep this transaction hash and contact support before retrying: ${hash}`);
+  }
+  return { hash, contractCampaignId: id };
+}
+
+// One lock for the whole cart: qty per variant index, flat shipping
+// charged once by the contract. Returns the stroops actually locked.
+export async function contributeCart(
+  buyer: string, contractCampaignId: number, qtys: number[],
+): Promise<{ hash: string; lockedStroops: bigint | null }> {
+  if (!qtys.length || qtys.length > MAX_VARIANTS || qtys.every((q) => q === 0)
+      || qtys.some((q) => !Number.isInteger(q) || q < 0)) {
+    throw new Error('Pick at least one variant quantity first.');
+  }
+  // Items are (variant_id, qty) tuples; zero lines are omitted because
+  // the contract rejects a zero-quantity entry.
+  const items = qtys.map((q, i) => ({ i, q })).filter((l) => l.q > 0)
+    .map((l) => xdr.ScVal.scvVec([
+      nativeToScVal(l.i, { type: 'u32' }), nativeToScVal(l.q, { type: 'u32' }),
+    ]));
+  const args = [
+    new Address(buyer).toScVal(),
+    nativeToScVal(BigInt(contractCampaignId), { type: 'u64' }),
+    xdr.ScVal.scvVec(items),
+  ];
+  const { hash, result } = await invokeContract('contribute_cart', buyer, args);
+  const locked = typeof result === 'bigint' ? result
+    : typeof result === 'number' ? BigInt(result) : null;
+  return { hash, lockedStroops: locked };
+}
+
 export async function readCampaign(campaignId: number, source: string): Promise<Record<string, unknown>> {
   const account = await server.getAccount(source);
   const contract = new Contract(CONTRACT_ID);
@@ -103,6 +205,23 @@ export async function readCampaign(campaignId: number, source: string): Promise<
   const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
   if (!sim.result) throw new Error('No result from simulation.');
+  return scValToNative(sim.result.retval) as Record<string, unknown>;
+}
+
+// Null when this wallet has no contribution yet. Used so a returning
+// buyer is not shown flat shipping the contract will not charge again.
+export async function readContribution(
+  campaignId: number, buyer: string,
+): Promise<Record<string, unknown> | null> {
+  const account = await server.getAccount(buyer);
+  const contract = new Contract(CONTRACT_ID);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(contract.call('get_contribution',
+      nativeToScVal(BigInt(campaignId), { type: 'u64' }), new Address(buyer).toScVal()))
+    .setTimeout(60)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(sim) || !sim.result) return null;
   return scValToNative(sim.result.retval) as Record<string, unknown>;
 }
 

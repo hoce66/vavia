@@ -9,6 +9,18 @@
 // one-time wallet challenges, database wallet sessions, and one-time OAuth state.
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  Account,
+  Address,
+  BASE_FEE,
+  Contract,
+  nativeToScVal,
+  Networks,
+  rpc,
+  scValToNative,
+  TransactionBuilder,
+  xdr,
+} from "npm:@stellar/stellar-sdk@14.6.1";
 
 type Provider = "google" | "x" | "discord" | "youtube";
 type Json = Record<string, unknown>;
@@ -1145,11 +1157,7 @@ async function handleOfficialLinkReview(
 // never from client-supplied totals.
 
 const DEFAULT_CONTRACT_ID =
-  "CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T";
-// Testnet referee for campaigns created from the simple website form. A
-// production deployment overrides this with VAVIA_DEFAULT_ARBITER.
-const DEFAULT_ARBITER_ADDRESS =
-  "GCO6ULXBOCAKW2WCOXLWE5CHMJIRGWAV5O3JAUHEFYACY4KG6KSH2C6O";
+  "CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA";
 
 function asInt(value: unknown, min: number, max: number): number | null {
   const n = typeof value === "number" ? value : Number(value);
@@ -1280,8 +1288,12 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
   const [{ data: users }, { data: orders }, { data: badges }] =
     await Promise.all([
       db.from("users").select("id, stellar_address, display_name, avatar_color, avatar_image").in("id", userIds),
+      // Counters only ever come from orders verified against a locked
+      // on-chain contribution. An unverified row must not move units,
+      // buyers, or raised totals.
       db.from("orders")
-        .select("campaign_id, buyer_id, qty, amount_stroops")
+        .select("campaign_id, buyer_id, variant_id, qty, amount_stroops, items_json")
+        .eq("on_chain_verified", true)
         .in("campaign_id", ids),
       db.from("campaign_identity_badges").select("*").in("campaign_id", ids),
     ]);
@@ -1297,9 +1309,26 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       order.campaign_id === row.campaign_id
     );
     const badge = badgeOf.get(row.campaign_id);
+    const claimedByVariant = new Map<number, number>();
+    for (const order of own) {
+      const items = Array.isArray(order.items_json) && order.items_json.length
+        ? order.items_json
+        : [{ variant_id: order.variant_id, qty: order.qty }];
+      for (const item of items) {
+        claimedByVariant.set(
+          Number(item.variant_id),
+          (claimedByVariant.get(Number(item.variant_id)) ?? 0) +
+            Number(item.qty || 0),
+        );
+      }
+    }
     return {
       campaign_id: row.campaign_id,
       contract_id: row.contract_id,
+      contract_campaign_id: row.contract_campaign_id
+        ? Number(row.contract_campaign_id)
+        : null,
+      on_chain_verified: Boolean(row.on_chain_verified),
       seller: addressOf.get(row.seller_id) ?? "",
       seller_name: userOf.get(row.seller_id)?.display_name ?? "",
       seller_avatar_color: AVATAR_COLORS.includes(userOf.get(row.seller_id)?.avatar_color)
@@ -1321,7 +1350,11 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       deadline: epochSeconds(row.deadline),
       ships_by: row.ships_by,
       phase: row.phase || "open",
-      variants: Array.isArray(row.variants_json) ? row.variants_json : [],
+      variants: (Array.isArray(row.variants_json) ? row.variants_json : [])
+        .map((variant: any, index: number) => ({
+          ...variant,
+          claimed: claimedByVariant.get(index) ?? 0,
+        })),
       product_kind: row.product_kind,
       shipping_enabled: row.shipping_enabled,
       shipping_flat: Array.isArray(row.shipping_zones_json)
@@ -1470,6 +1503,303 @@ async function handleEncryptionKey(req: Request): Promise<Response> {
   });
 }
 
+// On-chain verification. Metadata in this database is a display copy; the
+// Soroban contract is the source of truth for every locked term. A campaign
+// row is only marked on_chain_verified after get_campaign matches it field
+// by field, and an order row only after get_contribution matches the buyer,
+// the cart, and the amount. Flat shipping is charged exactly once per
+// buyer: newer contracts lock it as campaign.shipping_flat and include it
+// in contribution.amount (contribution.shipping_amount), while the older
+// deployed contract has neither field, so there the verified row locks the
+// flat amount at creation and the order amount adds it once on top.
+
+const STROOPS_PER_XLM = 10_000_000;
+
+function expectedContractId(): string {
+  return env("VAVIA_CONTRACT_ID") || DEFAULT_CONTRACT_ID;
+}
+
+class OnChainError extends Error {
+  kind: "not_found" | "unavailable";
+  constructor(kind: "not_found" | "unavailable", message: string) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+// Read-only simulation. The source account only fills the envelope; Soroban
+// RPC does not check its sequence or balance for simulateTransaction, so no
+// funded operator account or secret is needed to verify public state.
+async function simulateRead(
+  fn: string,
+  args: xdr.ScVal[],
+  sourceAddress: string,
+): Promise<Record<string, any>> {
+  const server = new rpc.Server(
+    env("VAVIA_SOROBAN_RPC_URL") || "https://soroban-testnet.stellar.org",
+  );
+  const passphrase = env("VAVIA_NETWORK_PASSPHRASE") || Networks.TESTNET;
+  const tx = new TransactionBuilder(new Account(sourceAddress, "0"), {
+    fee: BASE_FEE,
+    networkPassphrase: passphrase,
+  })
+    .addOperation(new Contract(expectedContractId()).call(fn, ...args))
+    .setTimeout(60)
+    .build();
+  let sim;
+  try {
+    sim = await server.simulateTransaction(tx);
+  } catch {
+    throw new OnChainError("unavailable", "Stellar RPC is unreachable.");
+  }
+  if (rpc.Api.isSimulationError(sim)) {
+    // Contract error 8 is NotFound in vavia-preorder.
+    if (/Error\(Contract, #8\)/.test(sim.error)) {
+      throw new OnChainError("not_found", "Not found on the Stellar contract.");
+    }
+    throw new OnChainError("unavailable", "Stellar simulation failed.");
+  }
+  if (!sim.result) {
+    throw new OnChainError(
+      "unavailable",
+      "Stellar simulation returned nothing.",
+    );
+  }
+  return scValToNative(sim.result.retval) as Record<string, any>;
+}
+
+type OnChainVariant = { priceStroops: number; quota: number; soldUnits: number };
+
+type OnChainCampaign = {
+  seller: string;
+  arbiter: string;
+  supplier: string | null;
+  minUnits: number;
+  minRaised: number;
+  maxUnits: number;
+  maxRaised: number;
+  variants: OnChainVariant[];
+  deadline: number;
+  // Null on the older deployed contract, which has no shipping field.
+  shippingFlatStroops: number | null;
+  reviewSecs: number;
+  termsHashHex: string;
+  feePaid: number;
+  productionPaid: number;
+  finalPaid: number;
+  refundedTotal: number;
+  status: string;
+};
+
+type OnChainContribution = {
+  buyer: string;
+  qty: number;
+  amountStroops: number;
+  variantQtys: number[];
+  // Null on the older deployed contract; there amount is product only.
+  shippingAmountStroops: number | null;
+  refunded: boolean;
+  cancelled: boolean;
+};
+
+// i128/u64 arrive as bigint. Amounts beyond the safe-integer range cannot be
+// represented in this API's JSON numbers, so they fail verification instead
+// of being silently rounded.
+function safeNumber(value: unknown): number | null {
+  if (typeof value === "bigint") {
+    return value >= 0n && value <= BigInt(Number.MAX_SAFE_INTEGER)
+      ? Number(value)
+      : null;
+  }
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : null;
+}
+
+async function fetchOnChainCampaign(
+  contractCampaignId: number,
+  sourceAddress: string,
+): Promise<OnChainCampaign> {
+  const raw = await simulateRead(
+    "get_campaign",
+    [nativeToScVal(BigInt(contractCampaignId), { type: "u64" })],
+    sourceAddress,
+  );
+  const variants: OnChainVariant[] = [];
+  for (const variant of Array.isArray(raw.variants) ? raw.variants : []) {
+    const priceStroops = safeNumber(variant?.price);
+    const quota = safeNumber(variant?.max_units);
+    const soldUnits = safeNumber(variant?.sold_units);
+    if (priceStroops === null || quota === null || soldUnits === null) {
+      throw new OnChainError("unavailable", "Contract variant is unreadable.");
+    }
+    variants.push({ priceStroops, quota, soldUnits });
+  }
+  const termsHash = raw.terms_hash instanceof Uint8Array
+    ? hex(raw.terms_hash)
+    : "";
+  const campaign: OnChainCampaign = {
+    seller: String(raw.seller ?? ""),
+    arbiter: String(raw.arbiter ?? ""),
+    supplier: typeof raw.supplier === "string" ? raw.supplier : null,
+    minUnits: safeNumber(raw.min_units) ?? -1,
+    minRaised: safeNumber(raw.min_raised) ?? -1,
+    maxUnits: safeNumber(raw.max_units) ?? -1,
+    maxRaised: safeNumber(raw.max_raised) ?? -1,
+    variants,
+    deadline: safeNumber(raw.deadline) ?? -1,
+    shippingFlatStroops: raw.shipping_flat === undefined
+      ? null
+      : safeNumber(raw.shipping_flat) ?? -1,
+    reviewSecs: safeNumber(raw.review_secs) ?? -1,
+    termsHashHex: termsHash,
+    feePaid: safeNumber(raw.fee_paid) ?? -1,
+    productionPaid: safeNumber(raw.production_paid) ?? -1,
+    finalPaid: safeNumber(raw.final_paid) ?? -1,
+    refundedTotal: safeNumber(raw.refunded_total) ?? -1,
+    // Contract enums decode as a one-element tag array, e.g. ["Open"].
+    status: Array.isArray(raw.status)
+      ? String(raw.status[0] ?? "").toLowerCase()
+      : String(raw.status ?? "").toLowerCase(),
+  };
+  if (
+    !stellarPublicKey(campaign.seller) || !stellarPublicKey(campaign.arbiter) ||
+    (campaign.supplier !== null && !stellarPublicKey(campaign.supplier)) ||
+    campaign.minUnits < 0 || campaign.minRaised < 0 || campaign.maxUnits < 0 ||
+    campaign.maxRaised < 0 || campaign.deadline < 0 ||
+    campaign.shippingFlatStroops === -1 ||
+    campaign.reviewSecs < 0 || campaign.feePaid < 0 ||
+    campaign.productionPaid < 0 || campaign.finalPaid < 0 ||
+    campaign.refundedTotal < 0 || termsHash.length !== 64 ||
+    !variants.length
+  ) {
+    throw new OnChainError("unavailable", "Contract campaign is unreadable.");
+  }
+  return campaign;
+}
+
+async function fetchOnChainContribution(
+  contractCampaignId: number,
+  buyer: string,
+): Promise<OnChainContribution> {
+  const raw = await simulateRead(
+    "get_contribution",
+    [
+      nativeToScVal(BigInt(contractCampaignId), { type: "u64" }),
+      new Address(buyer).toScVal(),
+    ],
+    buyer,
+  );
+  const qty = safeNumber(raw.qty);
+  const amountStroops = safeNumber(raw.amount);
+  const shippingAmountStroops = raw.shipping_amount === undefined
+    ? null
+    : safeNumber(raw.shipping_amount);
+  const variantQtys = (Array.isArray(raw.variant_qtys) ? raw.variant_qtys : [])
+    .map((value: unknown) => safeNumber(value));
+  if (
+    qty === null || amountStroops === null ||
+    (raw.shipping_amount !== undefined && shippingAmountStroops === null) ||
+    variantQtys.some((value: number | null) => value === null)
+  ) {
+    throw new OnChainError("unavailable", "Contract contribution is unreadable.");
+  }
+  return {
+    buyer: String(raw.buyer ?? ""),
+    qty,
+    amountStroops,
+    variantQtys: variantQtys as number[],
+    shippingAmountStroops,
+    refunded: raw.refunded === true,
+    cancelled: raw.cancelled === true,
+  };
+}
+
+// Exact XLM decimal to stroops. A price with more than 7 decimal places
+// cannot exist on-chain, so it is rejected rather than rounded into a match.
+function xlmToStroops(value: unknown): number | null {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) return null;
+  const stroops = Math.round(n * STROOPS_PER_XLM);
+  return Math.abs(n * STROOPS_PER_XLM - stroops) < 0.01 ? stroops : null;
+}
+
+type VariantClaim = { name: string; priceStroops: number; quota: number };
+
+function parseVariantClaims(value: unknown): VariantClaim[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
+    return null;
+  }
+  const claims: VariantClaim[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const variant = (value[i] ?? {}) as Json;
+    if (typeof variant !== "object" || Array.isArray(variant)) return null;
+    const fromStroops = variant.price_stroops === undefined
+      ? null
+      : asInt(variant.price_stroops, 1, 9_007_199_254_740_991);
+    const fromXlm = variant.price === undefined
+      ? null
+      : xlmToStroops(variant.price);
+    if (
+      (variant.price_stroops !== undefined && fromStroops === null) ||
+      (variant.price !== undefined && (fromXlm === null || fromXlm === 0)) ||
+      (fromStroops !== null && fromXlm !== null && fromStroops !== fromXlm)
+    ) return null;
+    const priceStroops = fromStroops ?? fromXlm;
+    const quota = asInt(variant.quota ?? variant.max_units, 1, 1_000_000);
+    if (!priceStroops || quota === null) return null;
+    claims.push({
+      name: asText(variant.name, 80) ?? `Variant ${i + 1}`,
+      priceStroops,
+      quota,
+    });
+  }
+  return claims;
+}
+
+function variantMismatchFields(
+  claims: VariantClaim[],
+  chain: OnChainVariant[],
+): string[] {
+  if (claims.length !== chain.length) return ["variants"];
+  const fields: string[] = [];
+  claims.forEach((claim, i) => {
+    if (claim.priceStroops !== chain[i].priceStroops) {
+      fields.push(`variants[${i}].price`);
+    }
+    if (claim.quota !== chain[i].quota) fields.push(`variants[${i}].quota`);
+  });
+  return fields;
+}
+
+// Flat shipping locked in a stored row, in stroops, charged once per order.
+function storedShippingStroops(campaign: CampaignRow): number | null {
+  if (!campaign.shipping_enabled) return 0;
+  const zones = Array.isArray(campaign.shipping_zones_json)
+    ? campaign.shipping_zones_json
+    : [];
+  if (!zones.length) return 0;
+  return xlmToStroops(zones[0]?.price);
+}
+
+async function userAddress(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const { data } = await db.from("users").select("stellar_address")
+    .eq("id", userId).maybeSingle();
+  return data?.stellar_address ?? null;
+}
+
+function onChainFailure(req: Request, error: unknown, what: string): Response {
+  if (error instanceof OnChainError && error.kind === "not_found") {
+    return fail(req, 422, `${what} was not found on the Stellar contract.`);
+  }
+  return fail(
+    req,
+    503,
+    "Stellar verification is unavailable right now. Nothing was saved; try again shortly.",
+  );
+}
+
 async function handleCampaignUpsert(req: Request): Promise<Response> {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
@@ -1483,85 +1813,97 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   ])) {
     return fail(req, 429, "Too many campaign writes. Try again shortly.");
   }
-  const requestedCampaignId = body.campaign_id === undefined || body.campaign_id === null
+
+  const title = asText(body.title, 200);
+  const requestedCampaignId = body.campaign_id === undefined ||
+      body.campaign_id === null
     ? null
     : asInt(body.campaign_id, 1, 9_007_199_254_740_991);
-  const title = asText(body.title, 200);
-  const arbiter = String(
-    body.arbiter || env("VAVIA_DEFAULT_ARBITER") || DEFAULT_ARBITER_ADDRESS,
-  );
-  const supplier = body.supplier ? String(body.supplier) : session.wallet;
-  const suppliedTermsHash = body.terms_hash ? hexToBytes(body.terms_hash) : null;
-  if ((body.campaign_id !== undefined && body.campaign_id !== null &&
-      requestedCampaignId === null) || !title || !stellarPublicKey(arbiter) ||
-    !stellarPublicKey(supplier) ||
-    (body.terms_hash && (!suppliedTermsHash || suppliedTermsHash.length !== 32))) {
+  const suppliedContractCampaignId = body.contract_campaign_id === undefined ||
+      body.contract_campaign_id === null
+    ? null
+    : asInt(body.contract_campaign_id, 1, 9_007_199_254_740_991);
+  if (
+    !title ||
+    (body.campaign_id !== undefined && body.campaign_id !== null &&
+      requestedCampaignId === null) ||
+    (body.contract_campaign_id !== undefined &&
+      body.contract_campaign_id !== null &&
+      suppliedContractCampaignId === null)
+  ) {
     return fail(req, 400, "Campaign details are incomplete or invalid.");
   }
-  let campaignId = requestedCampaignId;
-  if (campaignId === null) {
-    const { data: latest, error: latestError } = await db
-      .from("campaign_metadata")
-      .select("campaign_id")
-      .order("campaign_id", { ascending: false })
-      .limit(1)
+  // The contract is fixed by deployment config. Accepting a client-chosen
+  // contract id would let a lookalike contract "verify" fake terms.
+  const contractId = expectedContractId();
+  if (
+    body.contract_id !== undefined && body.contract_id !== null &&
+    String(body.contract_id) !== contractId
+  ) {
+    return fail(req, 400, "contract_id does not match the Vavia contract.");
+  }
+  const suppliedTermsHash = body.terms_hash ? hexToBytes(body.terms_hash) : null;
+  if (body.terms_hash && (!suppliedTermsHash || suppliedTermsHash.length !== 32)) {
+    return fail(req, 400, "terms_hash must be 32 bytes of hex.");
+  }
+  const suppliedArbiter = body.arbiter ? String(body.arbiter) : null;
+  const suppliedSupplier = body.supplier === undefined || body.supplier === null
+    ? undefined
+    : body.supplier === ""
+    ? null
+    : String(body.supplier);
+  if (
+    (suppliedArbiter !== null && !stellarPublicKey(suppliedArbiter)) ||
+    (typeof suppliedSupplier === "string" && !stellarPublicKey(suppliedSupplier))
+  ) {
+    return fail(req, 400, "Arbiter or supplier address is invalid.");
+  }
+
+  const existingById = requestedCampaignId === null
+    ? null
+    : await fetchCampaign(requestedCampaignId);
+  let existingByContract: CampaignRow | null = null;
+  if (suppliedContractCampaignId !== null) {
+    const { data } = await db.from("campaign_metadata").select("*")
+      .eq("contract_id", contractId)
+      .eq("contract_campaign_id", suppliedContractCampaignId)
       .maybeSingle();
-    if (latestError) return fail(req, 503, "Campaign could not be saved.");
-    campaignId = Number(latest?.campaign_id || 0) + 1;
+    existingByContract = data ?? null;
   }
-  const contractId = asText(body.contract_id, 56) ??
-    (env("VAVIA_CONTRACT_ID") || DEFAULT_CONTRACT_ID);
-  if (!/^C[A-Z2-7]{55}$/.test(contractId)) {
-    return fail(req, 400, "Invalid contract id.");
+  if (
+    existingById && existingByContract &&
+    existingById.campaign_id !== existingByContract.campaign_id
+  ) {
+    return fail(
+      req,
+      409,
+      "campaign_id and contract_campaign_id belong to different campaigns.",
+    );
   }
-  const existing = requestedCampaignId === null ? null : await fetchCampaign(campaignId);
+  const existing = existingById ?? existingByContract;
   if (existing && existing.seller_id !== session.userId) {
     return fail(req, 403, "Campaign belongs to another seller.");
   }
-  const rawVariants = Array.isArray(body.variants) ? body.variants : [];
-  if (rawVariants.length < 1 || rawVariants.length > 8) {
-    return fail(req, 400, "Add between 1 and 8 variants.");
+  if (
+    existing?.contract_campaign_id &&
+    suppliedContractCampaignId !== null &&
+    Number(existing.contract_campaign_id) !== suppliedContractCampaignId
+  ) {
+    return fail(req, 409, "contract_campaign_id is locked for this campaign.");
   }
-  const variants: Json[] = [];
-  const variantNames = new Set<string>();
-  for (const raw of rawVariants) {
-    const row = (raw ?? {}) as Json;
-    const name = asText(row.name, 80);
-    const price = Number(row.price);
-    const quota = asInt(row.quota, 1, 1_000_000);
-    if (!name || !Number.isFinite(price) || price <= 0 ||
-      price > 1_000_000 || !quota) {
-      return fail(
-        req,
-        400,
-        "Every variant needs a name, a price above 0 XLM, and whole-unit stock.",
-      );
-    }
-    if (variantNames.has(name.toLowerCase())) {
-      return fail(req, 400, "Two variants cannot share one name.");
-    }
-    variantNames.add(name.toLowerCase());
-    variants.push({ name, price, quota, claimed: 0 });
+  const contractCampaignId = suppliedContractCampaignId ??
+    (existing?.contract_campaign_id
+      ? Number(existing.contract_campaign_id)
+      : null);
+  if (!existing && contractCampaignId === null) {
+    return fail(
+      req,
+      400,
+      "contract_campaign_id is required. Create the campaign on the Stellar contract first, then save its page here.",
+    );
   }
-  const firstVariant = variants[0];
-  const suppliedShippingZones = Array.isArray(body.shipping_zones)
-    ? body.shipping_zones
-    : [];
-  const shippingFlat = Number(
-    body.shipping_flat ?? suppliedShippingZones[0]?.price ?? 0,
-  );
-  if (!Number.isFinite(shippingFlat) || shippingFlat < 0 ||
-    shippingFlat > 1_000_000) {
-    return fail(req, 400, "Flat shipping must be between 0 and 1000000 XLM.");
-  }
-  const shippingZones = shippingFlat > 0
-    ? [{ name: "Flat", price: shippingFlat }]
-    : [];
-  const shippingEnabled = typeof body.shipping_enabled === "boolean"
-    ? body.shipping_enabled
-    : shippingZones.length > 0;
-  const productKind = body.product_kind === "digital" ? "digital" : "physical";
-  const deadlineSeconds = asInt(body.deadline, 0, 4_102_444_800);
+
+  // Editable display metadata.
   const rawImages = Array.isArray(body.image_urls) ? body.image_urls.slice(0, 3) : [];
   const imageUrls = rawImages.map((value: unknown) => String(value ?? ""));
   const validImage = (value: string) =>
@@ -1572,106 +1914,318 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     return fail(req, 400, "Product photos must be https links or resized image uploads, three maximum.");
   }
   const imageUrl = imageUrls.find((value: string) => value.startsWith("https://")) ??
-    asText(body.image_url, 500);
-  if (imageUrl && !imageUrl.startsWith("https://")) {
+    asText(body.image_url, 500) ?? existing?.image_url ?? null;
+  if (imageUrl && !String(imageUrl).startsWith("https://")) {
     return fail(req, 400, "Image URL must be https.");
   }
-  const softUnits = asInt(body.soft_units, 1, 1_000_000);
-  const hardUnits = asInt(body.hard_units, 1, 1_000_000);
-  const softFunds = asInt(body.soft_funds_stroops, 1, 9_007_199_254_740_991);
-  const hardFunds = asInt(body.hard_funds_stroops, 1, 9_007_199_254_740_991);
-  const variantPrice = Number(firstVariant.price);
-  const variantQuota = asInt(firstVariant.quota, 1, 1_000_000);
-  const nowSeconds = Math.floor(Date.now() / 1000);
-  const existingDeadline = existing ? epochSeconds(existing.deadline) : null;
-  if (!softUnits || !hardUnits || hardUnits < softUnits || !softFunds ||
-    !hardFunds || hardFunds < softFunds || !Number.isFinite(variantPrice) ||
-    variantPrice <= 0 || variantPrice > 1_000_000 || !variantQuota ||
-    !deadlineSeconds ||
-    (deadlineSeconds <= nowSeconds && deadlineSeconds !== existingDeadline)) {
+
+  // Locked-term claims. On edit, an omitted field means "keep the stored
+  // value", never "reset it"; a supplied field must still match the chain.
+  const variantClaims = parseVariantClaims(
+    body.variants ?? existing?.variants_json,
+  );
+  const softUnits = asInt(body.soft_units ?? existing?.soft_units, 1, 1_000_000);
+  const hardUnits = asInt(body.hard_units ?? existing?.hard_units, 1, 1_000_000);
+  const softFunds = asInt(
+    body.soft_funds_stroops ?? existing?.soft_funds_stroops,
+    1,
+    9_007_199_254_740_991,
+  );
+  // max_raised 0 on-chain means no funds cap, so 0 is a real claim here.
+  const hardFunds = asInt(
+    body.hard_funds_stroops ?? existing?.hard_funds_stroops,
+    0,
+    9_007_199_254_740_991,
+  );
+  const deadlineSeconds = asInt(
+    body.deadline ?? (existing ? epochSeconds(existing.deadline) : null),
+    1,
+    4_102_444_800,
+  );
+  if (
+    !variantClaims || softUnits === null || hardUnits === null ||
+    hardUnits < softUnits || softFunds === null || hardFunds === null ||
+    (hardFunds > 0 && hardFunds < softFunds) || deadlineSeconds === null
+  ) {
     return fail(
       req,
       400,
-      "Use whole units, a maximum at or above the minimum, a positive price, and a future deadline.",
+      "Use whole units, a maximum at or above the minimum, positive variant prices with quotas, and a deadline.",
     );
   }
-  const termsHash = suppliedTermsHash ?? await sha256(JSON.stringify({
-    seller: session.wallet,
-    title,
-    description: asText(body.description, 4000) ?? "",
-    variants,
-    soft_units: softUnits,
-    hard_units: hardUnits,
-    deadline: deadlineSeconds,
-    shipping_enabled: shippingEnabled,
-    shipping_zones: shippingZones,
-  }));
-  const supplierId = supplier ? await ensureUser(supplier) : null;
+  const productKind = body.product_kind === undefined
+    ? (existing?.product_kind ?? "physical")
+    : body.product_kind === "digital"
+    ? "digital"
+    : "physical";
+
+  // Flat shipping, one price for every buyer. Absent on edit keeps the
+  // locked stored value.
+  const firstVariant = (Array.isArray(body.variants) ? body.variants[0] : null) as
+    | Json
+    | null;
+  const shippingSupplied = body.shipping_flat !== undefined ||
+    body.shipping_zones !== undefined || body.shipping_enabled !== undefined ||
+    firstVariant?.shipping_flat !== undefined ||
+    firstVariant?.shipping_zones !== undefined ||
+    firstVariant?.shipping_enabled !== undefined;
+  let shippingEnabled: boolean;
+  let shippingFlatStroops: number;
+  if (shippingSupplied) {
+    const zones = Array.isArray(body.shipping_zones)
+      ? body.shipping_zones
+      : Array.isArray(firstVariant?.shipping_zones)
+      ? firstVariant.shipping_zones
+      : [];
+    const flat = xlmToStroops(
+      body.shipping_flat ?? firstVariant?.shipping_flat ?? zones[0]?.price ?? 0,
+    );
+    if (flat === null) {
+      return fail(req, 400, "Flat shipping must be a valid XLM amount up to 1000000.");
+    }
+    shippingFlatStroops = flat;
+    shippingEnabled = typeof body.shipping_enabled === "boolean"
+      ? body.shipping_enabled
+      : typeof firstVariant?.shipping_enabled === "boolean"
+      ? firstVariant.shipping_enabled
+      : shippingFlatStroops > 0;
+  } else if (existing) {
+    shippingEnabled = Boolean(existing.shipping_enabled);
+    const stored = storedShippingStroops(existing);
+    if (stored === null) {
+      return fail(req, 409, "Stored shipping amount is unreadable.");
+    }
+    shippingFlatStroops = stored;
+  } else {
+    shippingEnabled = false;
+    shippingFlatStroops = 0;
+  }
+  const shippingZones = shippingEnabled && shippingFlatStroops > 0
+    ? [{ name: "Flat", price: shippingFlatStroops / STROOPS_PER_XLM }]
+    : [];
+
+  const existingArbiter = existing ? await userAddress(existing.arbiter_id) : null;
+  const existingSupplier = existing
+    ? await userAddress(existing.supplier_id)
+    : null;
+
+  let arbiter: string;
+  let supplier: string | null;
+  let termsHashHex: string;
+  let phase: string;
+  let reviewDays: number;
+  let paidFields: Json;
+  let onChainVerified: boolean;
+
+  if (contractCampaignId !== null) {
+    let chain: OnChainCampaign;
+    try {
+      chain = await fetchOnChainCampaign(contractCampaignId, session.wallet);
+    } catch (error) {
+      return onChainFailure(req, error, "Campaign");
+    }
+    arbiter = suppliedArbiter ?? existingArbiter ?? chain.arbiter;
+    supplier = suppliedSupplier !== undefined
+      ? suppliedSupplier
+      : existing
+      ? existingSupplier
+      : chain.supplier;
+    const mismatched: string[] = [];
+    if (chain.seller !== session.wallet) mismatched.push("seller");
+    if (arbiter !== chain.arbiter) mismatched.push("arbiter");
+    if (supplier !== chain.supplier) mismatched.push("supplier");
+    mismatched.push(...variantMismatchFields(variantClaims, chain.variants));
+    if (softUnits !== chain.minUnits) mismatched.push("soft_units");
+    if (softFunds !== chain.minRaised) mismatched.push("soft_funds_stroops");
+    if (hardUnits !== chain.maxUnits) mismatched.push("hard_units");
+    if (hardFunds !== chain.maxRaised) mismatched.push("hard_funds_stroops");
+    if (deadlineSeconds !== chain.deadline) mismatched.push("deadline");
+    if (suppliedTermsHash && hex(suppliedTermsHash) !== chain.termsHashHex) {
+      mismatched.push("terms_hash");
+    }
+    if (
+      chain.shippingFlatStroops !== null &&
+      (shippingEnabled ? shippingFlatStroops : 0) !== chain.shippingFlatStroops
+    ) {
+      mismatched.push("shipping_flat");
+    }
+    // Product kind is not on-chain, and on the older contract neither is
+    // shipping; once a row is verified both are locked so the seller
+    // cannot raise shipping after buyers lock.
+    if (existing?.on_chain_verified) {
+      const lockedShipping = storedShippingStroops(existing);
+      const claimedShipping = shippingEnabled ? shippingFlatStroops : 0;
+      if (lockedShipping === null || claimedShipping !== lockedShipping) {
+        mismatched.push("shipping_flat");
+      }
+      if (productKind !== existing.product_kind) {
+        mismatched.push("product_kind");
+      }
+    }
+    if (mismatched.length) {
+      return json(req, 422, {
+        error:
+          "Campaign details do not match the Stellar contract. Nothing was saved.",
+        mismatched_fields: mismatched,
+        on_chain_verified: false,
+      });
+    }
+    termsHashHex = chain.termsHashHex;
+    phase = chain.status || "open";
+    reviewDays = Math.min(90, Math.max(0, Math.round(chain.reviewSecs / 86_400)));
+    // Paid counters come from the contract, never from the request body.
+    paidFields = {
+      fee_paid_stroops: chain.feePaid,
+      production_paid_stroops: chain.productionPaid,
+      final_paid_stroops: chain.finalPaid,
+      refunded_stroops: chain.refundedTotal,
+    };
+    onChainVerified = true;
+  } else {
+    // Legacy unverified row, metadata edit only. Every locked field must
+    // stay exactly as stored; binding a contract_campaign_id is the way to
+    // change them, and then the chain decides.
+    if (!existing) return fail(req, 400, "contract_campaign_id is required.");
+    arbiter = suppliedArbiter ?? existingArbiter ?? "";
+    supplier = suppliedSupplier !== undefined
+      ? suppliedSupplier
+      : existingSupplier;
+    const storedClaims = parseVariantClaims(existing.variants_json);
+    const mismatched: string[] = [];
+    if (arbiter !== existingArbiter) mismatched.push("arbiter");
+    if (supplier !== existingSupplier) mismatched.push("supplier");
+    if (
+      !storedClaims ||
+      JSON.stringify(variantClaims.map((v) => [v.priceStroops, v.quota])) !==
+        JSON.stringify(storedClaims.map((v) => [v.priceStroops, v.quota]))
+    ) mismatched.push("variants");
+    if (softUnits !== existing.soft_units) mismatched.push("soft_units");
+    if (softFunds !== Number(existing.soft_funds_stroops)) {
+      mismatched.push("soft_funds_stroops");
+    }
+    if (hardUnits !== existing.hard_units) mismatched.push("hard_units");
+    if (hardFunds !== Number(existing.hard_funds_stroops)) {
+      mismatched.push("hard_funds_stroops");
+    }
+    if (deadlineSeconds !== epochSeconds(existing.deadline)) {
+      mismatched.push("deadline");
+    }
+    const storedTerms = byteaToBytes(existing.terms_hash);
+    if (
+      suppliedTermsHash &&
+      (!storedTerms || hex(suppliedTermsHash) !== hex(storedTerms))
+    ) mismatched.push("terms_hash");
+    const lockedShipping = storedShippingStroops(existing);
+    if (
+      lockedShipping === null ||
+      (shippingEnabled ? shippingFlatStroops : 0) !== lockedShipping
+    ) mismatched.push("shipping_flat");
+    if (productKind !== existing.product_kind) mismatched.push("product_kind");
+    if (mismatched.length) {
+      return json(req, 409, {
+        error:
+          "Locked campaign terms cannot be edited. Bind the Stellar campaign with contract_campaign_id to verify them.",
+        mismatched_fields: mismatched,
+        on_chain_verified: false,
+      });
+    }
+    termsHashHex = storedTerms ? hex(storedTerms) : "";
+    phase = existing.phase || "open";
+    reviewDays = existing.review_days ?? 7;
+    paidFields = {
+      fee_paid_stroops: Number(existing.fee_paid_stroops || 0),
+      production_paid_stroops: Number(existing.production_paid_stroops || 0),
+      final_paid_stroops: Number(existing.final_paid_stroops || 0),
+      refunded_stroops: Number(existing.refunded_stroops || 0),
+    };
+    onChainVerified = false;
+  }
+
   const arbiterId = await ensureUser(arbiter);
+  const supplierId = supplier ? await ensureUser(supplier) : null;
   if (!arbiterId || (supplier && !supplierId)) {
     return fail(req, 503, "Campaign roles are unavailable.");
   }
-  const paid = (name: string, fallback: unknown) => {
-    const value = asInt(body[name], 0, 9_007_199_254_740_991);
-    return value ?? Number(fallback || 0);
-  };
+  const suppliedVariants = Array.isArray(body.variants) ? body.variants : [];
+  const variantsJson = variantClaims.map((claim, index) => ({
+    name: claim.name,
+    color: asText((suppliedVariants[index] as Json)?.color, 40) ??
+      asText((existing?.variants_json?.[index] as Json)?.color, 40) ?? "",
+    size: asText((suppliedVariants[index] as Json)?.size, 40) ??
+      asText((existing?.variants_json?.[index] as Json)?.size, 40) ?? "",
+    price: claim.priceStroops / STROOPS_PER_XLM,
+    price_stroops: claim.priceStroops,
+    quota: claim.quota,
+    claimed: 0,
+    shipping_enabled: shippingEnabled,
+    shipping_flat: shippingEnabled ? shippingFlatStroops / STROOPS_PER_XLM : 0,
+    shipping_zones: shippingZones,
+  }));
   const row: Json = {
-    campaign_id: campaignId,
     contract_id: contractId,
+    contract_campaign_id: contractCampaignId,
+    on_chain_verified: onChainVerified,
     seller_id: session.userId,
     supplier_id: supplierId,
     arbiter_id: arbiterId,
     title,
-    description: asText(body.description, 4000) ?? "",
+    description: typeof body.description === "string"
+      ? body.description.trim().slice(0, 4000)
+      : existing?.description ?? "",
     image_url: imageUrl,
-    image_urls_json: imageUrls.length ? imageUrls : existing?.image_urls_json ?? [],
-    terms_hash: byteaHex(termsHash),
-    soft_units: asInt(body.soft_units, 0, 10_000_000),
+    image_urls_json: imageUrls.length
+      ? imageUrls
+      : existing?.image_urls_json ?? [],
+    terms_hash: byteaHex(hexToBytes(termsHashHex)!),
+    soft_units: softUnits,
     soft_funds_stroops: softFunds,
-    hard_units: asInt(body.hard_units, 0, 10_000_000),
+    hard_units: hardUnits,
     hard_funds_stroops: hardFunds,
-    deadline: deadlineSeconds
-      ? new Date(deadlineSeconds * 1000).toISOString()
-      : existing?.deadline ?? null,
-    ships_by: asText(body.ships_by, 100) ?? "14 days after target",
-    phase: asText(body.phase, 30) ?? existing?.phase ?? "open",
-    variants_json: variants,
+    deadline: new Date(deadlineSeconds * 1000).toISOString(),
+    ships_by: asText(body.ships_by, 100) ?? existing?.ships_by ??
+      "14 days after target",
+    phase,
+    variants_json: variantsJson,
     product_kind: productKind,
     shipping_enabled: shippingEnabled,
     shipping_zones_json: shippingZones,
-    fee_paid_stroops: paid("fee_paid_stroops", existing?.fee_paid_stroops),
-    production_paid_stroops: paid(
-      "production_paid_stroops",
-      existing?.production_paid_stroops,
-    ),
-    final_paid_stroops: paid("final_paid_stroops", existing?.final_paid_stroops),
-    refunded_stroops: paid("refunded_stroops", existing?.refunded_stroops),
-    review_days: asInt(body.review_days, 0, 90) ?? 7,
+    ...paidFields,
+    review_days: reviewDays,
+    updated_at: new Date().toISOString(),
   };
   // Official link fields only move through the submit and review routes.
   // Accepting one here would let an unreviewed link reach buyers.
+  let campaignId = existing?.campaign_id ?? requestedCampaignId;
   let saveError: unknown = null;
-  if (requestedCampaignId !== null) {
-    const { error } = await db.from("campaign_metadata").upsert(row, {
-      onConflict: "campaign_id",
-    });
+  if (existing) {
+    const { error } = await db.from("campaign_metadata").update(row)
+      .eq("campaign_id", existing.campaign_id)
+      .eq("seller_id", session.userId);
     saveError = error;
+    campaignId = existing.campaign_id;
   } else {
     for (let attempt = 0; attempt < 5; attempt++) {
-      row.campaign_id = campaignId;
-      const { error } = await db.from("campaign_metadata").insert(row);
+      if (campaignId === null) {
+        const { data: latest, error: latestError } = await db
+          .from("campaign_metadata")
+          .select("campaign_id")
+          .order("campaign_id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (latestError) return fail(req, 503, "Campaign could not be saved.");
+        campaignId = Number(latest?.campaign_id || 0) + 1;
+      }
+      const { error } = await db.from("campaign_metadata")
+        .insert({ ...row, campaign_id: campaignId });
       saveError = error;
       if (!error) break;
-      const { data: latest } = await db
-        .from("campaign_metadata")
-        .select("campaign_id")
-        .order("campaign_id", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      campaignId = Number(latest?.campaign_id || campaignId) + 1;
+      if (requestedCampaignId !== null) break;
+      campaignId = null;
     }
   }
-  if (saveError) return fail(req, 503, "Campaign could not be saved.");
+  if (saveError || campaignId === null) {
+    return fail(req, 503, "Campaign could not be saved.");
+  }
   await grantRole(session.userId, "seller", campaignId);
   if (supplierId) await grantRole(supplierId, "supplier", campaignId);
   await grantRole(arbiterId, "arbiter", campaignId);
@@ -1679,13 +2233,15 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     session.userId,
     existing ? "campaign_synced" : "campaign_created",
     campaignId,
+    { contract_campaign_id: contractCampaignId, on_chain_verified: onChainVerified },
   );
   const saved = await fetchCampaign(campaignId);
   return json(req, existing ? 200 : 201, {
     campaign_id: campaignId,
+    contract_campaign_id: contractCampaignId,
     campaign: saved ? (await campaignPublic([saved]))[0] : null,
     source: "backend-database",
-    on_chain_verified: false,
+    on_chain_verified: onChainVerified,
   });
 }
 
@@ -1712,8 +2268,9 @@ async function handleMyOrders(req: Request): Promise<Response> {
       campaign_id: order.campaign_id,
       buyer: session.wallet,
       variant_id: order.variant_id,
-      qty: order.qty,
       items: Array.isArray(order.items_json) ? order.items_json : [],
+      on_chain_verified: Boolean(order.on_chain_verified),
+      qty: order.qty,
       amount_stroops: Number(order.amount_stroops),
       shipping_zone: order.shipping_zone,
       shipping_stroops: Number(order.shipping_stroops || 0),
@@ -1753,8 +2310,9 @@ async function handleSellerOrders(req: Request): Promise<Response> {
       campaign_id: order.campaign_id,
       buyer: addressOf.get(order.buyer_id) ?? "",
       variant_id: order.variant_id,
-      qty: order.qty,
       items: Array.isArray(order.items_json) ? order.items_json : [],
+      on_chain_verified: Boolean(order.on_chain_verified),
+      qty: order.qty,
       amount_stroops: Number(order.amount_stroops),
       shipping_zone: order.shipping_zone,
       shipping_stroops: Number(order.shipping_stroops || 0),
@@ -1787,78 +2345,280 @@ async function handleOrderCreate(req: Request): Promise<Response> {
   const body = await readJson(req);
   const campaignId = asInt(body.campaign_id, 0, 9_007_199_254_740_991);
   const amount = asInt(body.amount_stroops, 1, 9_007_199_254_740_991);
-  if (campaignId === null || amount === null) {
+  const suppliedShipping = body.shipping_stroops === undefined ||
+      body.shipping_stroops === null
+    ? null
+    : asInt(body.shipping_stroops, 0, 9_007_199_254_740_991);
+  if (campaignId === null || amount === null ||
+    (body.shipping_stroops !== undefined && body.shipping_stroops !== null &&
+      suppliedShipping === null)) {
     return fail(req, 400, "Order needs campaign and amount.");
   }
+
+  // Cart items: [{variant_id, qty}]. The legacy single variant_id/qty pair
+  // is a one-item cart; if both are sent they must describe the same cart.
+  const parseItems = (value: unknown): Map<number, number> | null => {
+    if (!Array.isArray(value) || value.length < 1 || value.length > 8) {
+      return null;
+    }
+    const items = new Map<number, number>();
+    for (const entry of value) {
+      const item = (entry ?? {}) as Json;
+      const variantId = asInt(item.variant_id, 0, 7);
+      const qty = asInt(item.qty, 1, 1_000_000);
+      if (variantId === null || qty === null) return null;
+      items.set(variantId, (items.get(variantId) ?? 0) + qty);
+    }
+    return items;
+  };
+  let itemMap: Map<number, number> | null = null;
+  if (body.items !== undefined) itemMap = parseItems(body.items);
+  if (body.variant_id !== undefined || body.qty !== undefined) {
+    const legacy = parseItems([{ variant_id: body.variant_id, qty: body.qty }]);
+    if (!legacy) return fail(req, 400, "Order variant or quantity is invalid.");
+    if (
+      itemMap &&
+      JSON.stringify([...itemMap].sort()) !== JSON.stringify([...legacy].sort())
+    ) {
+      return fail(req, 400, "items and variant_id/qty describe different carts.");
+    }
+    itemMap = legacy;
+  }
+  if (!itemMap) {
+    return fail(req, 400, "Order needs cart items with variant and quantity.");
+  }
+  const items = [...itemMap.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([variant_id, qty]) => ({ variant_id, qty }));
+  const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
+  if (totalQty > 1_000_000) return fail(req, 400, "Order quantity is too large.");
+
   const campaign = await fetchCampaign(campaignId);
   if (!campaign) return fail(req, 404, "Campaign not found.");
-  const variants = Array.isArray(campaign.variants_json)
-    ? campaign.variants_json
-    : [];
-  // Cart lines: many variants, one order, flat shipping once. A
-  // legacy single variant_id/qty body still works as a one-line cart.
-  const rawItems = Array.isArray(body.items) && body.items.length
-    ? body.items
-    : [{ variant_id: body.variant_id, qty: body.qty }];
-  if (rawItems.length > 8) {
-    return fail(req, 400, "A cart holds at most 8 variants.");
+  if (!campaign.on_chain_verified || !campaign.contract_campaign_id) {
+    return fail(
+      req,
+      409,
+      "This campaign is not verified on the Stellar contract yet, so orders cannot be recorded for it.",
+    );
   }
-  const items: Json[] = [];
-  const seen = new Set<number>();
-  let totalQty = 0;
-  for (const raw of rawItems) {
-    const row = (raw ?? {}) as Json;
-    const variantId = asInt(row.variant_id, 0, 7);
-    const qty = asInt(row.qty, 1, 100_000);
-    if (variantId === null || qty === null) {
-      return fail(req, 400, "Every cart line needs a variant and quantity.");
-    }
-    if (variants.length && variantId >= variants.length) {
-      return fail(req, 400, "Variant does not exist on this campaign.");
-    }
-    if (seen.has(variantId)) {
-      return fail(req, 400, "Combine duplicate variants into one cart line.");
-    }
-    seen.add(variantId);
-    totalQty += qty;
-    items.push({
-      variant_id: variantId,
-      name: asText(row.name, 80) ??
-        String((variants[variantId] as Json | undefined)?.name ?? ""),
-      qty,
-      price: Number(row.price ?? (variants[variantId] as Json | undefined)?.price ?? 0),
+  const variantClaims = parseVariantClaims(campaign.variants_json);
+  if (!variantClaims || items.some((item) => item.variant_id >= variantClaims.length)) {
+    return fail(req, 400, "Variant does not exist on this campaign.");
+  }
+  const shippingStroops = storedShippingStroops(campaign);
+  if (shippingStroops === null) {
+    return fail(req, 409, "Campaign shipping amount is unreadable.");
+  }
+  if (suppliedShipping !== null && suppliedShipping !== shippingStroops) {
+    return json(req, 422, {
+      error: "Shipping must be the campaign flat amount, charged once.",
+      mismatched_fields: ["shipping_stroops"],
+      on_chain_verified: false,
     });
   }
-  const receipt = `VV-${randomToken(4).replace(/[^A-Za-z0-9]/g, "X").toUpperCase().slice(0, 8)}`;
-  const { data, error } = await db.from("orders").insert({
+
+  const contractCampaignId = Number(campaign.contract_campaign_id);
+  let chain: OnChainCampaign;
+  let contribution: OnChainContribution;
+  try {
+    [chain, contribution] = await Promise.all([
+      fetchOnChainCampaign(contractCampaignId, session.wallet),
+      fetchOnChainContribution(contractCampaignId, session.wallet),
+    ]);
+  } catch (error) {
+    return onChainFailure(req, error, "Contribution");
+  }
+
+  // Re-check the stored row against the chain on every order, so a tampered
+  // or stale metadata row cannot mint counters the contract never saw.
+  const [sellerAddress, arbiterAddress, supplierAddress] = await Promise.all([
+    userAddress(campaign.seller_id),
+    userAddress(campaign.arbiter_id),
+    userAddress(campaign.supplier_id),
+  ]);
+  const storedTerms = byteaToBytes(campaign.terms_hash);
+  const campaignMismatched: string[] = [];
+  if (campaign.contract_id !== expectedContractId()) {
+    campaignMismatched.push("contract_id");
+  }
+  if (sellerAddress !== chain.seller) campaignMismatched.push("seller");
+  if (arbiterAddress !== chain.arbiter) campaignMismatched.push("arbiter");
+  if (supplierAddress !== chain.supplier) campaignMismatched.push("supplier");
+  campaignMismatched.push(...variantMismatchFields(variantClaims, chain.variants));
+  if (campaign.soft_units !== chain.minUnits) campaignMismatched.push("soft_units");
+  if (Number(campaign.soft_funds_stroops) !== chain.minRaised) {
+    campaignMismatched.push("soft_funds_stroops");
+  }
+  if (campaign.hard_units !== chain.maxUnits) campaignMismatched.push("hard_units");
+  if (Number(campaign.hard_funds_stroops) !== chain.maxRaised) {
+    campaignMismatched.push("hard_funds_stroops");
+  }
+  if (epochSeconds(campaign.deadline) !== chain.deadline) {
+    campaignMismatched.push("deadline");
+  }
+  if (!storedTerms || hex(storedTerms) !== chain.termsHashHex) {
+    campaignMismatched.push("terms_hash");
+  }
+  if (
+    chain.shippingFlatStroops !== null &&
+    shippingStroops !== chain.shippingFlatStroops
+  ) {
+    campaignMismatched.push("shipping_flat");
+  }
+  if (campaignMismatched.length) {
+    return json(req, 409, {
+      error:
+        "Campaign page no longer matches the Stellar contract. Order was not recorded.",
+      mismatched_fields: campaignMismatched,
+      on_chain_verified: false,
+    });
+  }
+
+  // The contribution is cumulative per buyer, so the order mirrors it
+  // exactly: same buyer, same per-variant quantities, amount equal to the
+  // locked contribution plus flat shipping once, never per unit or per item.
+  const mismatched: string[] = [];
+  if (contribution.buyer !== session.wallet) mismatched.push("buyer");
+  if (contribution.cancelled || contribution.refunded) {
+    mismatched.push("contribution_status");
+  }
+  if (contribution.qty !== totalQty) mismatched.push("qty");
+  if (contribution.variantQtys.length !== chain.variants.length) {
+    mismatched.push("variant_qtys");
+  } else {
+    items.forEach((item) => {
+      if (contribution.variantQtys[item.variant_id] !== item.qty) {
+        mismatched.push(`items[${item.variant_id}].qty`);
+      }
+    });
+    contribution.variantQtys.forEach((qty, variantId) => {
+      if (qty > 0 && !itemMap!.has(variantId)) {
+        mismatched.push(`items[${variantId}].qty`);
+      }
+    });
+  }
+  const itemsAmount = items.reduce(
+    (sum, item) => sum + chain.variants[item.variant_id].priceStroops * item.qty,
+    0,
+  );
+  if (contribution.shippingAmountStroops !== null) {
+    // Newer contract: contribution.amount already includes flat shipping
+    // charged once, so the order amount is the contribution amount itself.
+    if (contribution.shippingAmountStroops !== shippingStroops) {
+      mismatched.push("shipping_stroops");
+    }
+    if (
+      contribution.amountStroops !==
+        itemsAmount + contribution.shippingAmountStroops
+    ) {
+      mismatched.push("contribution_amount");
+    }
+    if (amount !== contribution.amountStroops) {
+      mismatched.push("amount_stroops");
+    }
+  } else {
+    if (contribution.amountStroops !== itemsAmount) {
+      mismatched.push("contribution_amount");
+    }
+    if (amount !== contribution.amountStroops + shippingStroops) {
+      mismatched.push("amount_stroops");
+    }
+  }
+  if (mismatched.length) {
+    return json(req, 422, {
+      error:
+        "Order does not match the locked Stellar contribution. Nothing was recorded.",
+      mismatched_fields: mismatched,
+      on_chain_verified: false,
+    });
+  }
+
+  // One verified order row per buyer per campaign. Replaying the same
+  // contribution updates that row instead of inflating units, buyers, or
+  // raised totals a second time.
+  const { data: existingOrders } = await db.from("orders").select("*")
+    .eq("campaign_id", campaignId)
+    .eq("buyer_id", session.userId)
+    .order("created_at", { ascending: true });
+  const existing = (existingOrders ?? []).find((order: any) =>
+    order.on_chain_verified
+  ) ?? (existingOrders ?? [])[0] ?? null;
+  const receipt = existing?.receipt_code ??
+    `VV-${randomToken(4).replace(/[^A-Za-z0-9]/g, "X").toUpperCase().slice(0, 8)}`;
+  const payload: Json = {
     campaign_id: campaignId,
     buyer_id: session.userId,
-    variant_id: Number(items[0].variant_id),
+    variant_id: items[0].variant_id,
     qty: totalQty,
-    items_json: items,
     amount_stroops: amount,
-    shipping_zone: asText(body.shipping_zone, 100),
-    shipping_stroops: asInt(body.shipping_stroops, 0, 9_007_199_254_740_991) ?? 0,
+    items_json: items,
+    on_chain_verified: true,
+    shipping_zone: shippingStroops > 0 ? "Flat" : null,
+    shipping_stroops: shippingStroops,
     receipt_code: receipt,
-    status: "joined",
-  }).select("id, receipt_code").single();
-  if (error || !data) return fail(req, 503, "Order could not be saved.");
+    status: existing?.status && existing.status !== "joined"
+      ? existing.status
+      : "joined",
+    updated_at: new Date().toISOString(),
+  };
+  let saved: Record<string, any> | null = null;
+  if (existing) {
+    const { data, error } = await db.from("orders").update(payload)
+      .eq("id", existing.id)
+      .select("id, receipt_code")
+      .single();
+    if (!error) saved = data;
+  } else {
+    const { data, error } = await db.from("orders").insert(payload)
+      .select("id, receipt_code")
+      .single();
+    if (!error) {
+      saved = data;
+    } else {
+      // Lost a race with a concurrent identical order; update the winner.
+      const { data: winner } = await db.from("orders").select("*")
+        .eq("campaign_id", campaignId)
+        .eq("buyer_id", session.userId)
+        .eq("on_chain_verified", true)
+        .maybeSingle();
+      if (winner) {
+        const { data: updated, error: updateError } = await db.from("orders")
+          .update({ ...payload, receipt_code: winner.receipt_code })
+          .eq("id", winner.id)
+          .select("id, receipt_code")
+          .single();
+        if (!updateError) saved = updated;
+      }
+    }
+  }
+  if (!saved) return fail(req, 503, "Order could not be saved.");
+  const changed = !existing || existing.qty !== totalQty ||
+    Number(existing.amount_stroops) !== amount ||
+    JSON.stringify(existing.items_json ?? []) !== JSON.stringify(items);
   await grantRole(session.userId, "buyer", campaignId);
-  await notify(
-    campaign.seller_id,
-    campaignId,
-    "campaign_funded",
-    "New order",
-    data.receipt_code,
-  );
+  if (changed) {
+    await notify(
+      campaign.seller_id,
+      campaignId,
+      "campaign_funded",
+      "New order",
+      saved.receipt_code,
+    );
+  }
   await audit(session.userId, "order_joined", campaignId, {
-    order_id: data.id,
+    order_id: saved.id,
+    contract_campaign_id: contractCampaignId,
+    on_chain_verified: true,
   });
-  return json(req, 201, {
-    order_id: data.id,
-    receipt: data.receipt_code,
+  return json(req, existing ? 200 : 201, {
+    order_id: saved.id,
+    receipt: saved.receipt_code,
     items,
-    on_chain_verified: false,
+    qty: totalQty,
+    amount_stroops: amount,
+    shipping_stroops: shippingStroops,
+    on_chain_verified: true,
   });
 }
 
@@ -2277,8 +3037,9 @@ async function handleArbiterEvidence(req: Request): Promise<Response> {
       id: order.id,
       buyer: addressOf.get(order.buyer_id) ?? "",
       variant_id: order.variant_id,
-      qty: order.qty,
       items: Array.isArray(order.items_json) ? order.items_json : [],
+      on_chain_verified: Boolean(order.on_chain_verified),
+      qty: order.qty,
       amount_stroops: Number(order.amount_stroops),
       receipt: order.receipt_code,
     })),
@@ -2305,7 +3066,8 @@ async function handleCampaignComplete(req: Request): Promise<Response> {
   }
   const { data: orders } = await db.from("orders")
     .select("buyer_id, qty, amount_stroops")
-    .eq("campaign_id", campaignId);
+    .eq("campaign_id", campaignId)
+    .eq("on_chain_verified", true);
   const buyers = new Set((orders ?? []).map((o: any) => o.buyer_id)).size;
   const units = (orders ?? []).reduce(
     (sum: number, o: any) => sum + o.qty,
@@ -2607,7 +3369,7 @@ async function commentRows(campaignId: number) {
       author_name: user?.display_name || identity?.display_name ||
         (identity?.handle ? `@${String(identity.handle).replace(/^@/, "")}`
           : user?.stellar_address ? `${user.stellar_address.slice(0, 6)}...${user.stellar_address.slice(-4)}` : "Creator"),
-      author_avatar_color: AVATAR_COLORS.includes(user?.avatar_color) ? user.avatar_color : AVATAR_COLORS[0],
+      author_avatar_color: AVATAR_COLORS.includes(user?.avatar_color ?? "") ? user!.avatar_color : AVATAR_COLORS[0],
       author_avatar_image: cleanAvatarImage(user?.avatar_image) ?? "",
       author_handle: identity?.handle ?? null,
       author_provider: identity?.provider ?? null,

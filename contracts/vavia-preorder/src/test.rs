@@ -87,6 +87,7 @@ fn try_create(
             &review_secs,
             &ship_secs,
             &hash(&f.env, 1),
+            &0,
         )
         .is_ok()
 }
@@ -106,6 +107,7 @@ fn create(f: &Fixture) -> u64 {
         &86_400,
         &604_800,
         &hash(&f.env, 1),
+        &0,
     )
 }
 
@@ -284,17 +286,17 @@ fn cancel_before_soft_cap_and_create_validation() {
 
     let h = hash(&f.env, 1);
     let v = vec![&f.env, variant(&f.env, 1_000_000, 5)];
-    assert!(f.client.try_create_campaign(&f.seller, &f.seller, &None, &v, &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &Some(f.seller.clone()), &v, &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &vec![&f.env, variant(&f.env, 0, 5)], &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &vec![&f.env], &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &vec![&f.env, variant(&f.env, 1_000_000, 0)], &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &0, &5, &0, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &2_000_000, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &5, &3_000_000, &3, &0, &2_000, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &0, &999, &5_000, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &0, &2_000, &10_001, &86_400, &604_800, &h).is_err());
-    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &hash(&f.env, 0)).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.seller, &None, &v, &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &Some(f.seller.clone()), &v, &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &vec![&f.env, variant(&f.env, 0, 5)], &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &vec![&f.env], &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &vec![&f.env, variant(&f.env, 1_000_000, 0)], &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &0, &5, &0, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &2_000_000, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &5, &3_000_000, &3, &0, &2_000, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &0, &999, &5_000, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &0, &2_000, &10_001, &86_400, &604_800, &h, &0).is_err());
+    assert!(f.client.try_create_campaign(&f.seller, &f.arbiter, &None, &v, &3, &3_000_000, &5, &0, &2_000, &5_000, &86_400, &604_800, &hash(&f.env, 0), &0).is_err());
 }
 
 #[test]
@@ -549,6 +551,7 @@ fn variants_soft_cap_units_and_raise_supplier_survey_update_export() {
         &86_400,
         &604_800,
         &hash(&f.env, 1),
+        &0,
     );
     assert!(f.client.try_contribute(&f.supplier, &id, &0, &1).is_err());
     assert!(f.client.try_contribute(&f.buyers[0], &id, &3, &1).is_err());
@@ -637,6 +640,7 @@ fn soft_cap_raise_missed_refunds_even_when_units_met() {
         &86_400,
         &604_800,
         &hash(&f.env, 1),
+        &0,
     );
     for b in &f.buyers {
         f.client.contribute(b, &id, &0, &1);
@@ -696,6 +700,7 @@ fn hard_cap_raise_rejects_over_max_raised() {
         &86_400,
         &604_800,
         &hash(&f.env, 1),
+        &0,
     );
     f.client.contribute(&f.buyers[0], &id, &0, &2);
     assert!(f.client.try_contribute(&f.buyers[1], &id, &0, &1).is_err());
@@ -741,6 +746,7 @@ fn dispute_pool_splits_by_amount_paid_not_units() {
         &86_400,
         &604_800,
         &hash(&f.env, 1),
+        &0,
     );
     f.client.contribute(&f.buyers[0], &id, &0, &1);
     f.client.contribute(&f.buyers[1], &id, &1, &1);
@@ -756,69 +762,405 @@ fn dispute_pool_splits_by_amount_paid_not_units() {
     assert!(cheap < pool / 2);
 }
 
-#[test]
-fn cart_locks_many_variants_in_one_transfer_or_none() {
-    let f = setup();
-    let id = f.client.create_campaign(
+#[allow(clippy::too_many_arguments)]
+fn create_shipping(
+    f: &Fixture,
+    variants: Vec<Variant>,
+    min_units: u32,
+    min_raised: i128,
+    max_units: u32,
+    max_raised: i128,
+    shipping_flat: i128,
+) -> u64 {
+    f.client.create_campaign(
         &f.seller,
         &f.arbiter,
-        &Some(f.supplier.clone()),
-        &vec![
-            &f.env,
-            variant(&f.env, 400_000, 30),
-            variant(&f.env, 420_000, 2),
-            variant(&f.env, 440_000, 40),
-        ],
-        &3,
-        &1_200_000,
-        &100,
-        &0,
+        &None,
+        &variants,
+        &min_units,
+        &min_raised,
+        &max_units,
+        &max_raised,
         &2_000,
         &6_000,
         &86_400,
         &604_800,
-        &hash(&f.env, 7),
+        &hash(&f.env, 1),
+        &shipping_flat,
+    )
+}
+
+#[test]
+fn shipping_once_per_active_buyer_fee_production_product_only() {
+    let f = setup();
+    // Negative shipping is rejected at creation.
+    assert!(f
+        .client
+        .try_create_campaign(
+            &f.seller,
+            &f.arbiter,
+            &None,
+            &vec![&f.env, variant(&f.env, 1_000_000, 5)],
+            &3,
+            &3_000_000,
+            &5,
+            &0,
+            &2_000,
+            &6_000,
+            &86_400,
+            &604_800,
+            &hash(&f.env, 1),
+            &-1,
+        )
+        .is_err());
+    let id = create_shipping(
+        &f,
+        vec![
+            &f.env,
+            variant(&f.env, 1_000_000, 5),
+            variant(&f.env, 2_000_000, 5),
+        ],
+        3,
+        3_200_000,
+        5,
+        0,
+        500_000,
     );
-    // S x1 + M x2 + L x1 in one call, one transfer of the sum.
-    let amount = f.client.contribute_cart(
-        &f.buyers[0],
-        &id,
-        &vec![&f.env, (0, 1), (1, 2), (2, 1)],
-    );
-    assert_eq!(amount, 400_000 + 840_000 + 440_000);
-    assert_eq!(f.token.balance(&f.client.address), amount);
-    let c = f.client.get_campaign(&id);
-    assert_eq!(c.total_units, 4);
-    assert_eq!(c.buyer_count, 1);
-    assert_eq!(c.variants.get(1).unwrap().sold_units, 2);
-    let contribution = f.client.get_contribution(&id, &f.buyers[0]);
-    assert_eq!(contribution.qty, 4);
-    assert_eq!(contribution.variant_qtys.get(0).unwrap(), 1);
-    assert_eq!(contribution.variant_qtys.get(1).unwrap(), 2);
-    assert_eq!(contribution.variant_qtys.get(2).unwrap(), 1);
-    // Duplicate variant, empty cart, zero qty, and a cart touching a
-    // sold-out variant all reject without moving money or stock.
-    let before = f.token.balance(&f.buyers[1]);
-    assert!(f
-        .client
-        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env, (0, 1), (0, 1)])
-        .is_err());
-    assert!(f
-        .client
-        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env])
-        .is_err());
-    assert!(f
-        .client
-        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env, (0, 0)])
-        .is_err());
-    assert!(f
-        .client
-        .try_contribute_cart(&f.buyers[1], &id, &vec![&f.env, (0, 1), (1, 1)])
-        .is_err());
-    assert_eq!(f.token.balance(&f.buyers[1]), before);
-    assert_eq!(f.client.get_campaign(&id).total_units, 4);
+    // Cart: product 3_000_000 plus one shipping 500_000.
     assert_eq!(
-        f.client.get_campaign(&id).variants.get(0).unwrap().sold_units,
-        1
+        f.client
+            .contribute_cart(&f.buyers[0], &id, &vec![&f.env, (0, 1), (1, 1)]),
+        3_500_000
     );
+    let contrib = f.client.get_contribution(&id, &f.buyers[0]);
+    assert_eq!(contrib.amount, 3_500_000);
+    assert_eq!(contrib.shipping_amount, 500_000);
+    assert_eq!(contrib.qty, 2);
+    let c = f.client.get_campaign(&id);
+    assert_eq!(c.shipping_flat, 500_000);
+    assert_eq!(c.total_raised, 3_500_000);
+    assert_eq!(c.shipping_total, 500_000);
+    // Top-ups by an active buyer pay no second shipping, by either
+    // entry point.
+    assert_eq!(f.client.contribute(&f.buyers[0], &id, &0, &1), 1_000_000);
+    assert_eq!(
+        f.client
+            .contribute_cart(&f.buyers[0], &id, &vec![&f.env, (1, 1)]),
+        2_000_000
+    );
+    assert_eq!(
+        f.client.get_contribution(&id, &f.buyers[0]).shipping_amount,
+        500_000
+    );
+    // A second buyer pays their own shipping once.
+    assert_eq!(f.client.contribute(&f.buyers[1], &id, &0, &1), 1_500_000);
+    let c = f.client.get_campaign(&id);
+    // product 7_000_000, shipping 1_000_000, total 8_000_000.
+    assert_eq!(c.total_units, 5);
+    assert_eq!(c.total_raised, 8_000_000);
+    assert_eq!(c.shipping_total, 1_000_000);
+    assert_eq!(f.token.balance(&f.client.address), 8_000_000);
+
+    f.env.ledger().set_timestamp(2_001);
+    // Fee 2% of product only: 140_000, not 160_000 of the total.
+    // Net product 6_860_000; production 60% of net = 4_116_000;
+    // remaining is the rest of net plus all shipping: 3_744_000.
+    assert_eq!(f.client.release_production(&f.seller, &id), 4_116_000);
+    assert_eq!(f.token.balance(&f.fee), 140_000);
+    assert_eq!(f.token.balance(&f.seller), 4_116_000);
+    assert_eq!(f.token.balance(&f.client.address), 3_744_000);
+    assert_eq!(f.client.get_campaign(&id).remaining_locked, 3_744_000);
+    // Shipping reaches the seller only at final release.
+    f.client.mark_shipped(&f.seller, &id, &hash(&f.env, 2));
+    f.client.confirm_received(&f.buyers[0], &id);
+    assert_eq!(f.token.balance(&f.client.address), 3_744_000);
+    f.client.confirm_received(&f.buyers[1], &id);
+    assert_eq!(f.token.balance(&f.seller), 4_116_000 + 3_744_000);
+    assert_eq!(f.token.balance(&f.client.address), 0);
+    let c = f.client.get_campaign(&id);
+    assert_eq!(c.status, Status::Completed);
+    assert_eq!(c.shipping_flat, 500_000);
+    assert_eq!(c.fee_paid + c.production_paid + c.final_paid, c.total_raised);
+}
+
+#[test]
+fn contribute_cart_atomic_and_max_raised_product_only() {
+    let f = setup();
+    let id = create_shipping(
+        &f,
+        vec![
+            &f.env,
+            variant(&f.env, 1_000_000, 2),
+            variant(&f.env, 2_000_000, 1),
+        ],
+        1,
+        1_000_000,
+        5,
+        0,
+        500_000,
+    );
+    let before = f.token.balance(&f.buyers[0]);
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[0], &id, &vec![&f.env])
+        .is_err());
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[0], &id, &vec![&f.env, (0, 0)])
+        .is_err());
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[0], &id, &vec![&f.env, (9, 1)])
+        .is_err());
+    // One bad entry rejects the whole cart, valid entry included.
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[0], &id, &vec![&f.env, (0, 1), (1, 2)])
+        .is_err());
+    // Duplicates aggregate before the variant cap applies.
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[0], &id, &vec![&f.env, (0, 1), (0, 2)])
+        .is_err());
+    assert!(f
+        .client
+        .try_contribute_cart(&f.seller, &id, &vec![&f.env, (0, 1)])
+        .is_err());
+    let c = f.client.get_campaign(&id);
+    assert_eq!(c.total_units, 0);
+    assert_eq!(c.total_raised, 0);
+    assert_eq!(c.shipping_total, 0);
+    assert_eq!(c.buyer_count, 0);
+    assert_eq!(f.token.balance(&f.buyers[0]), before);
+    assert!(f.client.try_get_contribution(&id, &f.buyers[0]).is_err());
+
+    // Aggregated duplicates succeed as one charge with one shipping:
+    // product 4_000_000 plus 500_000.
+    assert_eq!(
+        f.client.contribute_cart(
+            &f.buyers[0],
+            &id,
+            &vec![&f.env, (0, 1), (0, 1), (1, 1)]
+        ),
+        4_500_000
+    );
+    let contrib = f.client.get_contribution(&id, &f.buyers[0]);
+    assert_eq!(contrib.qty, 3);
+    assert_eq!(contrib.variant_qtys.get(0).unwrap(), 2);
+    assert_eq!(contrib.variant_qtys.get(1).unwrap(), 1);
+    let before = f.token.balance(&f.buyers[0]);
+    assert!(f
+        .client
+        .try_contribute_cart(&f.buyers[0], &id, &vec![&f.env, (0, 1)])
+        .is_err());
+    assert_eq!(f.token.balance(&f.buyers[0]), before);
+
+    // max_raised caps product only: product exactly at the cap plus
+    // shipping on top is accepted, one more product unit is not.
+    let g = setup();
+    let id = create_shipping(
+        &g,
+        vec![&g.env, variant(&g.env, 1_000_000, 5)],
+        1,
+        1_000_000,
+        5,
+        2_000_000,
+        500_000,
+    );
+    assert_eq!(
+        g.client
+            .contribute_cart(&g.buyers[0], &id, &vec![&g.env, (0, 2)]),
+        2_500_000
+    );
+    assert!(g.client.try_contribute(&g.buyers[1], &id, &0, &1).is_err());
+    assert_eq!(g.client.get_campaign(&id).total_raised, 2_500_000);
+    assert_eq!(g.client.get_campaign(&id).shipping_total, 500_000);
+}
+
+#[test]
+fn shipping_cancel_refund_and_target_product_only() {
+    // Cancel before the target: product and shipping both return,
+    // totals drop by both, rejoining charges shipping again.
+    let f = setup();
+    let id = create_shipping(
+        &f,
+        vec![&f.env, variant(&f.env, 1_000_000, 5)],
+        4,
+        4_000_000,
+        5,
+        0,
+        500_000,
+    );
+    assert_eq!(
+        f.client
+            .contribute_cart(&f.buyers[0], &id, &vec![&f.env, (0, 2)]),
+        2_500_000
+    );
+    assert_eq!(f.client.contribute(&f.buyers[1], &id, &0, &1), 1_500_000);
+    let before = f.token.balance(&f.buyers[0]);
+    assert_eq!(f.client.cancel_contribution(&f.buyers[0], &id), 2_500_000);
+    assert_eq!(f.token.balance(&f.buyers[0]), before + 2_500_000);
+    let c = f.client.get_campaign(&id);
+    assert_eq!(c.total_units, 1);
+    assert_eq!(c.total_raised, 1_500_000);
+    assert_eq!(c.shipping_total, 500_000);
+    assert_eq!(c.refunded_total, 2_500_000);
+    let contrib = f.client.get_contribution(&id, &f.buyers[0]);
+    assert_eq!(contrib.qty, 0);
+    assert_eq!(contrib.amount, 0);
+    assert_eq!(contrib.shipping_amount, 0);
+    assert_eq!(f.client.contribute(&f.buyers[0], &id, &0, &1), 1_500_000);
+    let c = f.client.get_campaign(&id);
+    assert_eq!(c.buyer_count, 2);
+    assert_eq!(c.total_raised, 3_000_000);
+    assert_eq!(c.shipping_total, 1_000_000);
+
+    // Shipping cannot meet min_raised: units met and total including
+    // shipping above min_raised, product below it, so the campaign
+    // fails and refunds product plus shipping with no fee.
+    let g = setup();
+    let id = create_shipping(
+        &g,
+        vec![&g.env, variant(&g.env, 1_000_000, 5)],
+        2,
+        2_500_000,
+        5,
+        0,
+        500_000,
+    );
+    g.client.contribute(&g.buyers[0], &id, &0, &1);
+    g.client.contribute(&g.buyers[1], &id, &0, &1);
+    assert_eq!(g.client.get_campaign(&id).total_raised, 3_000_000);
+    g.env.ledger().set_timestamp(2_001);
+    assert!(g.client.try_release_production(&g.seller, &id).is_err());
+    g.client.finalize_failed(&id);
+    assert_eq!(g.client.claim_refund(&g.buyers[0], &id), 1_500_000);
+    assert!(g.client.try_claim_refund(&g.buyers[0], &id).is_err());
+    assert_eq!(g.client.claim_refund(&g.buyers[1], &id), 1_500_000);
+    assert_eq!(g.token.balance(&g.client.address), 0);
+    assert_eq!(g.token.balance(&g.fee), 0);
+    assert_eq!(g.token.balance(&g.seller), 0);
+
+    // Seller-cancelled campaign refunds shipping too.
+    let h = setup();
+    let id = create_shipping(
+        &h,
+        vec![&h.env, variant(&h.env, 1_000_000, 5)],
+        3,
+        3_000_000,
+        5,
+        0,
+        500_000,
+    );
+    h.client.contribute(&h.buyers[0], &id, &0, &1);
+    h.client.cancel_campaign(&h.seller, &id);
+    assert_eq!(h.client.claim_refund(&h.buyers[0], &id), 1_500_000);
+    assert_eq!(h.token.balance(&h.client.address), 0);
+    assert_eq!(h.token.balance(&h.fee), 0);
+}
+
+#[test]
+fn shipping_dispute_and_ship_timeout_paths() {
+    // After production, the dispute pool holds the shipping and
+    // buyers recover it pro-rata to what they paid.
+    let f = setup();
+    let id = create_shipping(
+        &f,
+        vec![&f.env, variant(&f.env, 1_000_000, 5)],
+        3,
+        3_000_000,
+        5,
+        0,
+        500_000,
+    );
+    f.client.contribute(&f.buyers[0], &id, &0, &2);
+    f.client.contribute(&f.buyers[1], &id, &0, &2);
+    f.env.ledger().set_timestamp(2_001);
+    // product 4_000_000 fee 80_000 production 2_352_000
+    // remaining 1_568_000 product remainder + 1_000_000 shipping.
+    assert_eq!(f.client.release_production(&f.seller, &id), 2_352_000);
+    assert_eq!(f.client.get_campaign(&id).remaining_locked, 2_568_000);
+    f.client.dispute(&f.buyers[0], &id);
+    assert_eq!(f.client.resolve_dispute(&f.arbiter, &id, &0), 0);
+    assert_eq!(f.client.get_campaign(&id).dispute_buyer_pool, 2_568_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[0], &id), 1_284_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[1], &id), 1_284_000);
+    assert_eq!(f.token.balance(&f.client.address), 0);
+    assert_eq!(f.token.balance(&f.fee), 80_000);
+
+    // Ship timeout returns the same remainder, shipping included.
+    let g = setup();
+    let id = create_shipping(
+        &g,
+        vec![&g.env, variant(&g.env, 1_000_000, 5)],
+        3,
+        3_000_000,
+        5,
+        0,
+        500_000,
+    );
+    g.client.contribute(&g.buyers[0], &id, &0, &2);
+    g.client.contribute(&g.buyers[1], &id, &0, &2);
+    g.env.ledger().set_timestamp(2_001);
+    g.client.release_production(&g.seller, &id);
+    g.env.ledger().set_timestamp(2_001 + 604_800 + 1);
+    assert_eq!(g.client.finalize_ship_timeout(&id), 2_568_000);
+    assert_eq!(g.client.claim_dispute_share(&g.buyers[0], &id), 1_284_000);
+    assert_eq!(g.client.claim_dispute_share(&g.buyers[1], &id), 1_284_000);
+    assert_eq!(g.token.balance(&g.client.address), 0);
+
+    // Seller silence pre-production, arbiter gives seller everything:
+    // fee is 2% of product only, shipping passes to the seller whole.
+    let h = setup();
+    let id = create_shipping(
+        &h,
+        vec![&h.env, variant(&h.env, 1_000_000, 5)],
+        3,
+        3_000_000,
+        5,
+        0,
+        500_000,
+    );
+    for b in &h.buyers {
+        h.client.contribute(b, &id, &0, &1);
+    }
+    h.env.ledger().set_timestamp(2_000 + 7 * 86_400 + 1);
+    h.client.dispute(&h.buyers[0], &id);
+    assert_eq!(h.client.get_campaign(&id).remaining_locked, 4_500_000);
+    // product 3_000_000, shipping 1_500_000, fee 60_000.
+    assert_eq!(
+        h.client.resolve_dispute(&h.arbiter, &id, &10_000),
+        4_440_000
+    );
+    assert_eq!(h.token.balance(&h.seller), 4_440_000);
+    assert_eq!(h.token.balance(&h.fee), 60_000);
+    assert_eq!(h.client.get_campaign(&id).dispute_buyer_pool, 0);
+    assert_eq!(h.client.claim_dispute_share(&h.buyers[0], &id), 0);
+    assert_eq!(h.token.balance(&h.client.address), 0);
+
+    // Partial pre-production split: seller gross is half the product
+    // plus half the shipping, fee only on the product half.
+    let k = setup();
+    let id = create_shipping(
+        &k,
+        vec![&k.env, variant(&k.env, 1_000_000, 5)],
+        3,
+        3_000_000,
+        5,
+        0,
+        500_000,
+    );
+    for b in &k.buyers {
+        k.client.contribute(b, &id, &0, &1);
+    }
+    k.env.ledger().set_timestamp(2_000 + 7 * 86_400 + 1);
+    k.client.dispute(&k.buyers[1], &id);
+    // seller gross 1_500_000 product + 750_000 shipping, fee 30_000.
+    assert_eq!(k.client.resolve_dispute(&k.arbiter, &id, &5_000), 2_220_000);
+    assert_eq!(k.token.balance(&k.fee), 30_000);
+    assert_eq!(k.client.get_campaign(&id).dispute_buyer_pool, 2_250_000);
+    for b in &k.buyers {
+        assert_eq!(k.client.claim_dispute_share(b, &id), 750_000);
+    }
+    assert_eq!(k.token.balance(&k.client.address), 0);
 }

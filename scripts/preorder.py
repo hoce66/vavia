@@ -2,7 +2,7 @@
 """Vavia group preorder: JSON CLI and MCP stdio server (Stellar testnet).
 
 Commands: status, contribution, token, dashboard, receipt, export-orders,
-create, contribute, ship-buyer,
+create, contribute, contribute-cart, ship-buyer,
 cancel-contribution, survey, update, refund, release-production, ship,
 confirm, release-final, dispute, resolve, claim-dispute-share, cancel,
 finalize-failed, dispute-timeout, ship-timeout, prepare, extend-ttl,
@@ -297,8 +297,15 @@ def campaign_view(value, campaign_id):
         "min_raised_stroops": value.get("min_raised"),
         "max_units": value["max_units"],
         "max_raised_stroops": value.get("max_raised"),
+        # Flat per active buyer; target and caps measure product
+        # money only, shipping never counts toward them.
+        "shipping_flat_stroops": value.get("shipping_flat") or 0,
+        "shipping_total_stroops": value.get("shipping_total") or 0,
+        "product_raised_stroops": value["total_raised"]
+        - (value.get("shipping_total") or 0),
         "soft_cap_met": value["total_units"] >= value["min_units"]
-        and value["total_raised"] >= (value.get("min_raised") or 0),
+        and value["total_raised"] - (value.get("shipping_total") or 0)
+        >= (value.get("min_raised") or 0),
         "deadline": value["deadline"],
         "production_bps": value["production_bps"],
         "review_secs": value["review_secs"],
@@ -396,7 +403,11 @@ def contribution_view(value, campaign_id):
         "campaign_id": campaign_id,
         "buyer": _addr(value["buyer"]),
         "qty": value["qty"],
+        # amount is total paid, shipping included.
         "amount_stroops": value["amount"],
+        "shipping_amount_stroops": value.get("shipping_amount") or 0,
+        "product_amount_stroops": value["amount"]
+        - (value.get("shipping_amount") or 0),
         "variant_qtys": list(value.get("variant_qtys") or []),
         "survey_hash": _hex(value["survey_hash"])
         if value.get("survey_hash") else None,
@@ -463,7 +474,8 @@ def op_create(signer, arbiter, price_stroops, min_units,
               max_units, production_bps, review_secs, terms_hash,
               deadline=None, deadline_secs=604800, ship_secs=2592000,
               cid=None, supplier=None, variants=None,
-              min_raised_stroops=None, max_raised_stroops=0):
+              min_raised_stroops=None, max_raised_stroops=0,
+              shipping_flat_stroops=0):
     arbiter = validate_address(arbiter, "arbiter")
     if supplier is not None:
         supplier = validate_address(supplier, "supplier")
@@ -489,6 +501,8 @@ def op_create(signer, arbiter, price_stroops, min_units,
         raise PreorderError(
             "max_raised_stroops must be 0 (no cap) or at least "
             "min_raised_stroops")
+    shipping_flat_stroops = validate_int(
+        shipping_flat_stroops, "shipping_flat_stroops", 0, 2**127 - 1)
     production_bps = validate_int(production_bps, "production_bps",
                                   MIN_PRODUCTION_BPS, MAX_PRODUCTION_BPS)
     review_secs = validate_int(review_secs, "review_secs",
@@ -525,7 +539,8 @@ def op_create(signer, arbiter, price_stroops, min_units,
         scval.to_uint32(production_bps),
         scval.to_uint64(review_secs),
         scval.to_uint64(ship_secs),
-        scval.to_bytes(bytes(terms_hash))], cid)
+        scval.to_bytes(bytes(terms_hash)),
+        scval.to_int128(shipping_flat_stroops)], cid)
     out = base("create", cid)
     out.update({"tx": tx, "campaign_id": campaign_id,
                 "seller": signer.public_key, "arbiter": arbiter,
@@ -538,6 +553,7 @@ def op_create(signer, arbiter, price_stroops, min_units,
                 "min_raised_stroops": min_raised_stroops,
                 "max_units": max_units,
                 "max_raised_stroops": max_raised_stroops,
+                "shipping_flat_stroops": shipping_flat_stroops,
                 "deadline": deadline,
                 "production_bps": production_bps,
                 "review_secs": review_secs,
@@ -560,29 +576,41 @@ def op_contribute(signer, campaign_id, qty, cid=None, variant_id=0):
                 "qty": qty, "amount_stroops": amount})
     return out
 
-def op_contribute_cart(signer, campaign_id, items, cid=None):
-    """items: [(variant_id, qty), ...] locked in one transfer."""
-    campaign_id = validate_id(campaign_id)
-    if not items or len(items) > 8:
-        raise PreorderError("cart needs 1 to 8 variant lines")
-    seen = set()
-    vals = []
-    for variant_id, qty in items:
+def validate_cart_items(items):
+    """items: 1-8 entries of (variant_id, qty) or dicts with those keys."""
+    if not isinstance(items, (list, tuple)) or not 1 <= len(items) <= 8:
+        raise PreorderError("cart items must list 1 to 8 entries")
+    clean = []
+    for entry in items:
+        if isinstance(entry, dict):
+            entry = (entry.get("variant_id"), entry.get("qty"))
+        try:
+            variant_id, qty = entry
+        except Exception:
+            raise PreorderError(
+                "each cart item must be (variant_id, qty)")
         variant_id = validate_int(variant_id, "variant_id", 0, 7)
         qty = validate_int(qty, "qty", 1, MAX_UNITS)
-        if variant_id in seen:
-            raise PreorderError("duplicate variant in cart")
-        seen.add(variant_id)
-        vals.append(scval.to_vec([scval.to_uint32(variant_id),
-                                  scval.to_uint32(qty)]))
+        clean.append((variant_id, qty))
+    return clean
+
+def op_contribute_cart(signer, campaign_id, items, cid=None):
+    campaign_id = validate_id(campaign_id)
+    items = validate_cart_items(items)
+    # Soroban tuples encode as vecs of their elements.
+    item_vals = scval.to_vec([
+        scval.to_vec([scval.to_uint32(variant_id), scval.to_uint32(qty)])
+        for variant_id, qty in items])
     tx, amount = invoke(signer, "contribute_cart", [
         scval.to_address(signer.public_key),
         scval.to_uint64(campaign_id),
-        scval.to_vec(vals)], cid)
+        item_vals], cid)
     out = base("contribute-cart", cid)
     out.update({"tx": tx, "campaign_id": campaign_id,
                 "buyer": signer.public_key,
-                "items": [{"variant_id": v, "qty": q} for v, q in items],
+                "items": [{"variant_id": variant_id, "qty": qty}
+                          for variant_id, qty in items],
+                "qty": sum(qty for _, qty in items),
                 "amount_stroops": amount})
     return out
 
@@ -741,9 +769,12 @@ def _progress(campaign):
         "units_pct_of_soft_cap": pct(campaign["total_units"],
                                      campaign["min_units"]),
         "raised_stroops": campaign["total_raised_stroops"],
+        # Progress toward min_raised is product money only.
+        "product_raised_stroops": campaign["product_raised_stroops"],
+        "shipping_total_stroops": campaign["shipping_total_stroops"],
         "min_raised_stroops": campaign["min_raised_stroops"],
         "raised_pct_of_soft_cap": pct(
-            campaign["total_raised_stroops"],
+            campaign["product_raised_stroops"],
             campaign["min_raised_stroops"] or 0),
         "soft_cap_met": campaign["soft_cap_met"],
         "hard_cap_units": campaign["max_units"],
@@ -771,6 +802,9 @@ def op_dashboard(campaign_id, source=None, cid=None):
         "variants": campaign["variants"],
         "money": {
             "raised_stroops": campaign["total_raised_stroops"],
+            "product_raised_stroops": campaign["product_raised_stroops"],
+            "shipping_flat_stroops": campaign["shipping_flat_stroops"],
+            "shipping_total_stroops": campaign["shipping_total_stroops"],
             "remaining_locked_stroops":
                 campaign["remaining_locked_stroops"],
             "fee_paid_stroops": campaign["fee_paid_stroops"],
@@ -837,6 +871,8 @@ def op_receipt(campaign_id, buyer, source=None, cid=None):
         "status": campaign["status"],
         "lines": lines,
         "total_qty": contribution["qty"],
+        "product_total_stroops": contribution["product_amount_stroops"],
+        "shipping_stroops": contribution["shipping_amount_stroops"],
         "total_paid_stroops": contribution["amount_stroops"],
         "survey_submitted": contribution["survey_submitted"],
         "survey_hash": contribution["survey_hash"],
@@ -894,6 +930,10 @@ def op_export_orders(campaign_id, source=None, cid=None,
             "variant_qtys": contribution["variant_qtys"],
             "total_qty": contribution["qty"],
             "amount_stroops": contribution["amount_stroops"],
+            "product_amount_stroops":
+                contribution["product_amount_stroops"],
+            "shipping_amount_stroops":
+                contribution["shipping_amount_stroops"],
             "survey_submitted": contribution["survey_submitted"],
             "survey_hash": contribution["survey_hash"],
             "shipment_committed": contribution["shipment_committed"],
@@ -1139,6 +1179,7 @@ def op_restore(signer, campaign_id=None, buyer=None, wasm_hash=None,
     return out
 
 ROLE_FOR = {"create": "seller", "contribute": "buyer",
+            "contribute-cart": "buyer",
             "refund": "buyer", "confirm": "buyer", "dispute": "buyer",
             "claim-dispute-share": "buyer",
             "cancel-contribution": "buyer", "survey": "buyer",
@@ -1170,6 +1211,7 @@ TOOLS = [
          "min_raised_stroops": {"type": "integer"},
          "max_units": {"type": "integer"},
          "max_raised_stroops": {"type": "integer"},
+         "shipping_flat_stroops": {"type": "integer"},
          "deadline_secs": {"type": "integer"},
          "production_bps": {"type": "integer"},
          "review_secs": {"type": "integer"},
@@ -1179,12 +1221,21 @@ TOOLS = [
                       "min_units", "max_units", "production_bps",
                       "review_secs", "terms"]}},
     {"name": "vavia_preorder_contribute",
-     "description": "Buyer contributes qty units of one variant (variant_id, default 0); funds lock in the contract, not with the seller. Signs with the configured buyer key file.",
+     "description": "Buyer contributes qty units of one variant (variant_id, default 0); flat shipping is added once if the buyer is not already active. Funds lock in the contract, not with the seller. Signs with the configured buyer key file.",
      "inputSchema": {"type": "object", "properties": {
          "campaign_id": {"type": "integer"},
          "variant_id": {"type": "integer"},
          "qty": {"type": "integer"}},
          "required": ["campaign_id", "qty"]}},
+    {"name": "vavia_preorder_contribute_cart",
+     "description": "Buyer contributes a cart of variant quantities atomically in one transaction; any invalid entry rejects the whole cart. Flat shipping is added once if the buyer is not already active. Signs with the configured buyer key file.",
+     "inputSchema": {"type": "object", "properties": {
+         "campaign_id": {"type": "integer"},
+         "items": {"type": "array", "items": {"type": "object",
+             "properties": {"variant_id": {"type": "integer"},
+                            "qty": {"type": "integer"}},
+             "required": ["variant_id", "qty"]}}},
+         "required": ["campaign_id", "items"]}},
     {"name": "vavia_preorder_refund",
      "description": "Buyer claims a 100 percent refund from a campaign that missed its minimum by the deadline. No fee is taken.",
      "inputSchema": {"type": "object", "properties": {
@@ -1347,9 +1398,14 @@ def mcp_call(name, args):
         allowed = {int(x) for x in allow.split(",") if x.strip()}
         if int(args["campaign_id"]) not in allowed:
             raise PreorderError("campaign_id is not in the operator allowlist")
-    if action == "contribute":
+    if action in ("contribute", "contribute-cart"):
         cap = int(os.environ.get("VAVIA_MCP_MAX_QTY", "10"))
-        qty = int(args.get("qty", 0))
+        if action == "contribute":
+            items = [(int(args.get("variant_id", 0)),
+                      int(args.get("qty", 0)))]
+        else:
+            items = validate_cart_items(args.get("items"))
+        qty = sum(q for _, q in items)
         if qty > cap:
             raise PreorderError(
                 f"contribute qty exceeds operator cap VAVIA_MCP_MAX_QTY={cap}")
@@ -1357,11 +1413,15 @@ def mcp_call(name, args):
         if value_cap <= 0:
             raise PreorderError("VAVIA_MCP_MAX_VALUE_STROOPS must be positive")
         campaign = op_status(args["campaign_id"])["campaign"]
-        variant_id = int(args.get("variant_id", 0))
         variants = campaign.get("variants") or []
-        if variant_id < 0 or variant_id >= len(variants):
-            raise PreorderError("variant_id is not in the live campaign")
-        value = int(variants[variant_id]["price_stroops"]) * qty
+        value = 0
+        for variant_id, item_qty in items:
+            if variant_id < 0 or variant_id >= len(variants):
+                raise PreorderError("variant_id is not in the live campaign")
+            value += int(variants[variant_id]["price_stroops"]) * item_qty
+        # Worst case shipping: charged only if not already active,
+        # but the operator cap must bound the largest possible charge.
+        value += int(campaign.get("shipping_flat_stroops") or 0)
         if value > value_cap:
             raise PreorderError(
                 f"contribute value {value} stroops exceeds operator cap "
@@ -1394,10 +1454,14 @@ def mcp_call(name, args):
             ship_secs=args.get("ship_secs", 2592000),
             supplier=args.get("supplier"), variants=variants,
             min_raised_stroops=args.get("min_raised_stroops"),
-            max_raised_stroops=args.get("max_raised_stroops", 0))
+            max_raised_stroops=args.get("max_raised_stroops", 0),
+            shipping_flat_stroops=args.get("shipping_flat_stroops", 0))
     if action == "contribute":
         return op_contribute(signer, args["campaign_id"], args["qty"],
                              variant_id=args.get("variant_id", 0))
+    if action == "contribute-cart":
+        return op_contribute_cart(signer, args["campaign_id"],
+                                  args["items"])
     if action == "survey":
         return op_submit_survey(
             signer, args["campaign_id"],
@@ -1493,6 +1557,8 @@ def main(argv=None):
     p.add_argument("--min-raised-stroops", type=int)
     p.add_argument("--max", type=int, required=True)
     p.add_argument("--max-raised-stroops", type=int, default=0)
+    p.add_argument("--shipping-flat-stroops", type=int, default=0,
+                   help="flat shipping per active buyer, immutable")
     p.add_argument("--deadline", type=int)
     p.add_argument("--deadline-secs", type=int, default=604800)
     p.add_argument("--production-bps", type=int, required=True)
@@ -1506,6 +1572,12 @@ def main(argv=None):
     p.add_argument("--id", type=int, required=True)
     p.add_argument("--variant", type=int, default=0)
     p.add_argument("--qty", type=int, required=True)
+
+    p = sub.add_parser("contribute-cart")
+    signer_args(p)
+    p.add_argument("--id", type=int, required=True)
+    p.add_argument("--item", action="append", default=[],
+                   help="variant_id:qty, repeatable, max 8")
 
     for name in ("refund", "confirm", "dispute", "claim-dispute-share",
                  "release-production", "cancel", "cancel-contribution",
@@ -1683,10 +1755,21 @@ def main(argv=None):
                     ship_secs=args.ship_secs,
                     supplier=args.supplier, variants=variants,
                     min_raised_stroops=args.min_raised_stroops,
-                    max_raised_stroops=args.max_raised_stroops)
+                    max_raised_stroops=args.max_raised_stroops,
+                    shipping_flat_stroops=args.shipping_flat_stroops)
             elif args.cmd == "contribute":
                 out = op_contribute(signer, args.id, args.qty,
                                     variant_id=args.variant)
+            elif args.cmd == "contribute-cart":
+                items = []
+                for spec in args.item:
+                    try:
+                        variant_s, qty_s = spec.split(":")
+                        items.append((int(variant_s), int(qty_s)))
+                    except ValueError:
+                        raise PreorderError(
+                            "--item must be variant_id:qty")
+                out = op_contribute_cart(signer, args.id, items)
             elif args.cmd == "survey":
                 if args.survey_file:
                     with open(args.survey_file) as fh:

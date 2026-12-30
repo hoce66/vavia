@@ -1,11 +1,18 @@
 import { useState } from 'react';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { Note, PageHead, WalletButton, go, useWallet } from '../components/ui';
 import { apiPost } from '../lib/api';
 import Turnstile, { turnstileConfigured } from '../components/Turnstile';
-import { deriveSellerKey } from '../lib/crypto';
+import { deriveSellerKey, toHex } from '../lib/crypto';
 import { useStore } from '../lib/state';
 
 const steps = ['Product', 'Target', 'Delivery', 'Review'];
+const MAX_VARIANTS = 8;
+const DAY = 86_400;
+
+type VariantDraft = { color: string; size: string; price: string; stock: string };
+const emptyVariant = (): VariantDraft => ({ color: '', size: '', price: '', stock: '' });
+const variantName = (v: VariantDraft) => [v.color.trim(), v.size.trim()].filter(Boolean).join(' / ');
 
 async function photoToDataUrl(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
@@ -23,67 +30,96 @@ async function photoToDataUrl(file: File): Promise<string> {
 export default function Create() {
   const wallet = useWallet();
   const { backendToken, backendStatus, say, refresh } = useStore();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState('');
   const [step, setStep] = useState(0);
   const [photos, setPhotos] = useState<string[]>([]);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileReset, setTurnstileReset] = useState(0);
+  const [variants, setVariants] = useState<VariantDraft[]>([emptyVariant()]);
+  // Set once create_campaign confirms. From then the form is locked and
+  // a retry only re-saves the backend page, never a second campaign.
+  const [onChain, setOnChain] = useState<{ contractCampaignId: number; hash: string; termsHashHex: string } | null>(null);
   const [f, setF] = useState({
     title: '', description: '',
     softUnits: '', hardUnits: '', deadline: '',
     shippingOn: false, shipFlat: '',
   });
-  // Free variants: any color, size, or edition name, each with its
-  // own price and stock. Buyers can mix them in one cart order.
-  const [variants, setVariants] = useState([{ name: '', price: '', quota: '' }]);
-  const setVariant = (i: number, k: 'name' | 'price' | 'quota', v: string) =>
-    setVariants((prev) => prev.map((row, x) => (x === i ? { ...row, [k]: v } : row)));
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
+  const setVariant = (i: number, k: keyof VariantDraft, v: string) =>
+    setVariants((p) => p.map((row, x) => (x === i ? { ...row, [k]: v } : row)));
   const tomorrow = new Date(); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
+  const maxDeadline = new Date(Date.now() + 45 * DAY * 1000);
   const num = (v: string) => Number(v) || 0;
+  const softUnits = num(f.softUnits);
+  const hardUnits = num(f.hardUnits);
+  const deadlineSecs = f.deadline ? Math.floor(new Date(`${f.deadline}T23:59:59`).getTime() / 1000) : 0;
+  const deadlineTime = deadlineSecs * 1000;
+  const connected = backendStatus === 'ready' && Boolean(backendToken && wallet);
+
+  // Money as stroops, parsed exactly. A price with more than 7 decimals
+  // cannot be represented on-chain, so it is invalid here, not rounded.
+  const stroopsOf = (v: string) => {
+    const text = v.trim();
+    if (!/^\d+(\.\d{1,7})?$/.test(text)) return null;
+    const [whole, frac = ''] = text.split('.');
+    return BigInt(whole) * 10_000_000n + BigInt(frac.padEnd(7, '0'));
+  };
+  const parsed = variants.map((v) => ({
+    ...v, name: variantName(v), priceStroops: stroopsOf(v.price), stockUnits: num(v.stock),
+  }));
+  const totalStock = parsed.reduce((sum, v) => sum + (Number.isInteger(v.stockUnits) ? v.stockUnits : 0), 0);
+  const prices = parsed.map((v) => v.priceStroops).filter((x): x is bigint => x !== null && x > 0n);
+  const cheapest = prices.length ? prices.reduce((a, b) => (a < b ? a : b)) : 0n;
+  const priciest = prices.length ? prices.reduce((a, b) => (a > b ? a : b)) : 0n;
+  const shippingStroops = f.shippingOn ? stroopsOf(f.shipFlat) : 0n;
+  // Minimum raise uses the cheapest variant: any mix reaching the unit
+  // minimum also reaches this raise. Maximum raise is the product-money
+  // ceiling (shipping rides on top in the contract), so it never blocks
+  // a legitimate cart before the unit maximum does.
+  const minRaised = cheapest * BigInt(Math.max(0, softUnits));
+  const maxRaised = priciest * BigInt(Math.max(0, hardUnits));
+  const backendSafe = maxRaised <= BigInt(Number.MAX_SAFE_INTEGER);
+
+  const variantValid = (v: typeof parsed[number]) => Boolean(
+    v.name && v.name.length <= 80 && v.color.trim().length <= 40 && v.size.trim().length <= 40
+    && v.priceStroops !== null && v.priceStroops > 0n && num(v.price) <= 1_000_000
+    && Number.isInteger(v.stockUnits) && v.stockUnits >= 1 && v.stockUnits <= 1_000_000,
+  );
+  const valid = [
+    Boolean(f.title.trim() && f.title.trim().length <= 200
+      && variants.length >= 1 && variants.length <= MAX_VARIANTS && parsed.every(variantValid)),
+    Boolean(Number.isInteger(softUnits) && softUnits >= 1 && softUnits <= totalStock
+      && Number.isInteger(hardUnits) && hardUnits >= softUnits && hardUnits <= totalStock
+      && deadlineTime >= tomorrow.getTime() && deadlineSecs <= Math.floor(Date.now() / 1000) + 45 * DAY
+      && backendSafe),
+    Boolean(!f.shippingOn || (shippingStroops !== null && num(f.shipFlat) <= 1_000_000)),
+    connected && (!turnstileConfigured || Boolean(turnstileToken)),
+  ][step];
+  const missing = [
+    [!f.title.trim() && 'product name',
+      parsed.some((v) => !v.name) && 'a colour or size for every variant',
+      parsed.some((v) => !(v.priceStroops && v.priceStroops > 0n)) && 'a price above 0 XLM for every variant, up to 7 decimals',
+      parsed.some((v) => !(Number.isInteger(v.stockUnits) && v.stockUnits >= 1)) && 'whole-number stock of at least 1 for every variant'],
+    [!(softUnits >= 1) && 'minimum units',
+      softUnits > totalStock && `minimum at or below total stock (${totalStock})`,
+      !(hardUnits >= Math.max(1, softUnits)) && 'maximum at or above the minimum',
+      hardUnits > totalStock && `maximum at or below total stock (${totalStock})`,
+      !(deadlineTime >= tomorrow.getTime()) && 'a deadline from tomorrow on',
+      deadlineSecs > Math.floor(Date.now() / 1000) + 45 * DAY && 'a deadline within 45 days',
+      !backendSafe && 'a smaller price or maximum, the totals are too large to record'],
+    [f.shippingOn && shippingStroops === null && 'flat shipping amount, or turn shipping off'],
+    [!connected && 'connect Varial above to save'],
+  ][step].filter(Boolean) as string[];
+
   const field = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => (
-    <label>{label}<input type={type} min={type === 'number' ? 0 : k === 'deadline' ? new Date(tomorrow).toISOString().slice(0, 10) : undefined}
+    <label>{label}<input type={type}
+      min={type === 'number' ? 0 : k === 'deadline' ? tomorrow.toISOString().slice(0, 10) : undefined}
+      max={k === 'deadline' ? maxDeadline.toISOString().slice(0, 10) : undefined}
       inputMode={k === 'softUnits' || k === 'hardUnits' ? 'numeric' : type === 'number' ? 'decimal' : undefined}
       step={k === 'softUnits' || k === 'hardUnits' ? 1 : type === 'number' ? 'any' : undefined}
       value={f[k] as string}
       placeholder={placeholder} onChange={(e) => set(k, e.target.value)} /></label>
   );
-  const cleanVariants = variants.map((row) => ({
-    name: row.name.trim(), price: num(row.price), quota: num(row.quota),
-  }));
-  const variantNames = cleanVariants.map((row) => row.name.toLowerCase());
-  const variantsValid = cleanVariants.length >= 1 && cleanVariants.length <= 8
-    && cleanVariants.every((row) => row.name && row.name.length <= 80
-      && Number.isFinite(row.price) && row.price > 0 && row.price <= 1_000_000
-      && Number.isInteger(row.quota) && row.quota >= 1 && row.quota <= 1_000_000)
-    && new Set(variantNames).size === variantNames.length;
-  const minPrice = cleanVariants.length ? Math.min(...cleanVariants.map((r) => r.price || 0)) : 0;
-  const maxPrice = cleanVariants.length ? Math.max(...cleanVariants.map((r) => r.price || 0)) : 0;
-  const stockTotal = cleanVariants.reduce((sum, r) => sum + (r.quota || 0), 0);
-  const softUnits = num(f.softUnits);
-  const hardUnits = num(f.hardUnits);
-  const shipFlat = num(f.shipFlat);
-  const deadlineTime = f.deadline ? new Date(`${f.deadline}T23:59:59`).getTime() : 0;
-  const connected = backendStatus === 'ready' && Boolean(backendToken && wallet);
-  const valid = [
-    Boolean(f.title.trim() && f.title.trim().length <= 200 && variantsValid),
-    Boolean(Number.isInteger(softUnits) && softUnits >= 1 && softUnits <= 1_000_000
-      && Number.isInteger(hardUnits) && hardUnits >= softUnits && hardUnits <= 1_000_000
-      && deadlineTime >= tomorrow.getTime()),
-    Boolean(!f.shippingOn || (f.shipFlat !== '' && Number.isFinite(shipFlat) && shipFlat >= 0 && shipFlat <= 1_000_000)),
-    connected && (!turnstileConfigured || Boolean(turnstileToken)),
-  ][step];
-  const missing = [
-    [!f.title.trim() && 'product name',
-      cleanVariants.some((r) => !r.name) && 'a name for every variant, like Midnight Navy, size M',
-      cleanVariants.some((r) => !(r.price > 0)) && 'price above 0 XLM for every variant',
-      cleanVariants.some((r) => !(r.quota >= 1)) && 'stock for every variant',
-      new Set(variantNames).size !== variantNames.length && 'different names, two variants cannot share one name'],
-    [!(softUnits >= 1) && 'minimum units', !(hardUnits >= Math.max(1, softUnits)) && 'maximum at or above the minimum',
-      !(deadlineTime >= tomorrow.getTime()) && 'a deadline from tomorrow on'],
-    [f.shippingOn && f.shipFlat === '' && 'flat shipping amount, or turn shipping off'],
-    [!connected && 'connect Varial above to save'],
-  ][step].filter(Boolean) as string[];
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
     const room = 3 - photos.length;
@@ -97,24 +133,62 @@ export default function Create() {
       if (files.length > room) say('Only the first three photos were kept.');
     } catch (err) { say(err instanceof Error ? err.message : 'Could not prepare those photos.'); }
   };
+
   const submit = async () => {
     if (!wallet || !connected) { say('Connect Varial first. Your draft stays on this page.'); return; }
-    if (!valid) { say('Check the price, whole-unit target, future deadline, and shipping amount first.'); return; }
-    setBusy(true);
+    if (!valid) { say('Check the variants, whole-unit target, deadline within 45 days, and shipping amount first.'); return; }
     try {
       const stellar = await import('../lib/stellar');
-      const signed = await stellar.signWalletMessage('Vavia seller survey encryption key v1', wallet.address);
-      const sellerKey = deriveSellerKey(signed.bytes, wallet.address);
-      await apiPost('/me/encryption-key', backendToken, { public_key: sellerKey.publicKey, fingerprint: sellerKey.fingerprint });
+      let created = onChain;
+      if (!created) {
+        setBusy('key');
+        const signed = await stellar.signWalletMessage('Vavia seller survey encryption key v1', wallet.address);
+        const sellerKey = deriveSellerKey(signed.bytes, wallet.address);
+        await apiPost('/me/encryption-key', backendToken, { public_key: sellerKey.publicKey, fingerprint: sellerKey.fingerprint });
+        // Terms hash binds the page text to the locked contract terms.
+        const terms = {
+          seller: wallet.address, arbiter: stellar.DEFAULT_ARBITER, supplier: wallet.address,
+          title: f.title.trim(), description: f.description.trim(),
+          variants: parsed.map((v) => ({ name: v.name, color: v.color.trim(), size: v.size.trim(), price_stroops: String(v.priceStroops), stock: v.stockUnits })),
+          min_units: softUnits, min_raised_stroops: String(minRaised),
+          max_units: hardUnits, max_raised_stroops: String(maxRaised),
+          deadline: deadlineSecs, production_bps: stellar.PRODUCTION_BPS,
+          review_secs: stellar.REVIEW_SECS, ship_secs: stellar.SHIP_SECS,
+          shipping_flat_stroops: String(shippingStroops ?? 0n),
+        };
+        const termsHash = sha256(new TextEncoder().encode(JSON.stringify(terms)));
+        setBusy('chain');
+        const result = await stellar.createCampaignOnChain({
+          seller: wallet.address,
+          variants: parsed.map((v) => ({ priceStroops: v.priceStroops as bigint, maxUnits: v.stockUnits })),
+          minUnits: softUnits, minRaisedStroops: minRaised,
+          maxUnits: hardUnits, maxRaisedStroops: maxRaised,
+          deadline: deadlineSecs, termsHash,
+          shippingFlatStroops: shippingStroops ?? 0n,
+        });
+        created = { ...result, termsHashHex: toHex(termsHash) };
+        setOnChain(created);
+      }
+      setBusy('save');
       const saved = await apiPost('/campaigns', backendToken, {
+        contract_campaign_id: created.contractCampaignId,
+        contract_tx_hash: created.hash,
+        arbiter: stellar.DEFAULT_ARBITER,
+        // Chain supplier is None, meaning the seller; backend verifies equality.
+        supplier: null,
+        terms_hash: created.termsHashHex,
         title: f.title.trim(), description: f.description.trim(),
-        soft_units: softUnits, soft_funds_stroops: Math.round(softUnits * minPrice * 10_000_000),
-        hard_units: hardUnits, hard_funds_stroops: Math.round(hardUnits * maxPrice * 10_000_000),
-        deadline: Math.floor(new Date(`${f.deadline}T23:59:59`).getTime() / 1000),
+        soft_units: softUnits, soft_funds_stroops: Number(minRaised),
+        hard_units: hardUnits, hard_funds_stroops: Number(maxRaised),
+        deadline: deadlineSecs,
         phase: 'open',
         image_urls: photos,
-        variants: cleanVariants.map((row) => ({
-          name: row.name, price: row.price, quota: row.quota, claimed: 0,
+        variants: parsed.map((v) => ({
+          name: v.name, color: v.color.trim(), size: v.size.trim(),
+          price: Number(v.price), quota: v.stockUnits, stock: v.stockUnits, claimed: 0,
+          shipping_enabled: f.shippingOn,
+          shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
+          shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
         })),
         shipping_enabled: f.shippingOn,
         shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
@@ -122,11 +196,19 @@ export default function Create() {
         turnstile_token: turnstileToken,
       });
       await refresh();
-      say('Campaign page saved. Share its link with your buyers.');
+      say(`Campaign live on Stellar, contract campaign ${created.contractCampaignId}. Share its link with your buyers.`, 'success');
       go(`/campaign?id=${Number(saved.campaign_id)}`);
-    } catch (err) { say(err instanceof Error ? err.message : 'Could not save this campaign page.'); }
-    finally { setBusy(false); setTurnstileReset((x) => x + 1); }
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : 'Could not create this campaign.';
+      say(onChain
+        ? `Campaign ${onChain.contractCampaignId} is already on Stellar, but its page did not save: ${raw} Press save again to retry the page only. Do not create a second campaign.`
+        : raw, 'error');
+    } finally { setBusy(''); setTurnstileReset((x) => x + 1); }
   };
+
+  const busyLabel = busy === 'key' ? 'Signing seller key...'
+    : busy === 'chain' ? 'Sign create campaign in Varial...'
+      : busy === 'save' ? 'Saving campaign page...' : '';
   return (
     <section className="section narrow dash-page">
       <PageHead eyebrow="Create" title="Start a preorder" sub="Preview the whole form first. Connect only when you save." />
@@ -144,43 +226,40 @@ export default function Create() {
         ))}
       </ol>
       <form className="panel wizard-panel" onSubmit={(e) => { e.preventDefault(); if (step < 3) { if (valid) setStep(step + 1); } else void submit(); }}>
+        <fieldset className="wizard-fieldset" disabled={Boolean(onChain) || Boolean(busy)}>
         {step === 0 && (<>
           <h3>What are you making?</h3>
           <div className="form-grid">
             {field('Product name', 'title', 'text', 'Your product name')}
             <label className="wide">Description<textarea value={f.description} placeholder="What buyers get, in plain words." onChange={(e) => set('description', e.target.value)} /></label>
           </div>
-          <div className="variant-editor">
-            <div className="variant-editor-head">
-              <strong>Variants</strong>
-              <span>Any color, size, or edition. Buyers can mix them in one order.</span>
-            </div>
-            {variants.map((row, i) => (
-              <div className="variant-row" key={i}>
-                <label>Variant name<input type="text" maxLength={80} value={row.name}
-                  placeholder="Midnight Navy, size M" aria-label={`Variant ${i + 1} name`}
-                  onChange={(e) => setVariant(i, 'name', e.target.value)} /></label>
-                <label>Price (XLM)<input type="number" min={0} step="any" inputMode="decimal" value={row.price}
-                  placeholder="42" aria-label={`Variant ${i + 1} price`}
+          <h4>Variants, up to {MAX_VARIANTS}</h4>
+          <p className="muted small">Free colour and size text, each with its own price and stock. Leave one blank if it does not apply, for example size only.</p>
+          {variants.map((v, i) => (
+            <div className="variant-editor" key={i}>
+              <div className="form-grid">
+                <label>Colour<input type="text" maxLength={40} value={v.color} placeholder="Midnight navy"
+                  onChange={(e) => setVariant(i, 'color', e.target.value)} /></label>
+                <label>Size<input type="text" maxLength={40} value={v.size} placeholder="M, paperback, 500 ml..."
+                  onChange={(e) => setVariant(i, 'size', e.target.value)} /></label>
+                <label>Price (XLM)<input type="number" min={0} step="any" inputMode="decimal" value={v.price} placeholder="42"
                   onChange={(e) => setVariant(i, 'price', e.target.value)} /></label>
-                <label>Stock<input type="number" min={1} step={1} inputMode="numeric" value={row.quota}
-                  placeholder="40" aria-label={`Variant ${i + 1} stock`}
-                  onChange={(e) => setVariant(i, 'quota', e.target.value)} /></label>
+                <label>Stock<input type="number" min={1} step={1} inputMode="numeric" value={v.stock} placeholder="50"
+                  onChange={(e) => setVariant(i, 'stock', e.target.value)} /></label>
+              </div>
+              <div className="variant-editor-row">
+                <span className="muted small">{variantName(v) || `Variant ${i + 1}`}{v.price ? `, ${v.price} XLM` : ''}{v.stock ? `, stock ${v.stock}` : ''}</span>
                 {variants.length > 1 && (
-                  <button type="button" className="btn btn-small variant-remove"
-                    aria-label={`Remove variant ${row.name || i + 1}`}
-                    onClick={() => setVariants((prev) => prev.filter((_, x) => x !== i))}>Remove</button>
+                  <button type="button" className="btn btn-small" onClick={() => setVariants((p) => p.filter((_, x) => x !== i))}>Remove variant</button>
                 )}
               </div>
-            ))}
-            {variants.length < 8 && (
-              <button type="button" className="btn variant-add"
-                onClick={() => setVariants((prev) => [...prev, { name: '', price: '', quota: '' }])}>
-                Add another variant
-              </button>
-            )}
-            <p className="muted small">{variants.length} of 8 variants, {stockTotal} units of stock in total.</p>
-          </div>
+            </div>
+          ))}
+          {variants.length < MAX_VARIANTS && (
+            <button type="button" className="btn" onClick={() => setVariants((p) => [...p, emptyVariant()])}>
+              Add variant ({variants.length} of {MAX_VARIANTS})
+            </button>
+          )}
           <div className="photo-upload">
             {photos.length < 3 ? (
               <label className="btn photo-pick">
@@ -215,38 +294,45 @@ export default function Create() {
             {field('Maximum units', 'hardUnits', 'number', '100')}
             {field('Order deadline', 'deadline', 'date')}
           </div>
-          <Note>Miss the minimum and buyers get 100% back. Vavia takes no fee on a failed campaign.</Note>
+          <Note>Total stock across variants is {totalStock}. The minimum and maximum cannot pass it, and the deadline is at most 45 days out. Miss the minimum and buyers get 100% back. Vavia takes no fee on a failed campaign.</Note>
         </>)}
         {step === 2 && (<>
           <h3>Delivery</h3>
           <div className="form-grid">
-            <label className="wide shipping-toggle"><input type="checkbox" checked={f.shippingOn} onChange={(e) => set('shippingOn', e.target.checked)} /> Charge one flat shipping price for every buyer. Leave off for digital goods or pickup.</label>
-            {f.shippingOn && field('Flat shipping (XLM)', 'shipFlat', 'number', '5')}
+            <label className="wide shipping-toggle"><input type="checkbox" checked={f.shippingOn} onChange={(e) => set('shippingOn', e.target.checked)} /> Charge one flat shipping price per order, whatever the quantity or variants. Leave off for digital goods or pickup.</label>
+            {f.shippingOn && field('Flat shipping per order (XLM)', 'shipFlat', 'number', '5')}
           </div>
-          <Note>Buyer addresses are encrypted in the buyer browser for you only.</Note>
+          <Note>Shipping locks in the contract with the order, charged once per buyer. Buyer addresses are encrypted in the buyer browser for you only.</Note>
         </>)}
         {step === 3 && (<>
           <h3>Review</h3>
           <div className="review-list">
             <div className="row"><span>Product</span><strong>{f.title || 'Not set'}</strong></div>
-            <div className="row"><span>Variants</span><strong>{cleanVariants.map((r) => `${r.name || 'unnamed'} ${r.price || 0} XLM, stock ${r.quota || 0}`).join(' / ')}</strong></div>
+            {parsed.map((v, i) => (
+              <div className="row" key={i}><span>Variant {i + 1}</span><strong>{v.name || 'Not set'}, {v.price || '0'} XLM, stock {v.stock || '0'}</strong></div>
+            ))}
             <div className="row"><span>Photos</span><strong>{photos.length} of 3</strong></div>
-            <div className="row"><span>Shipping</span><strong>{f.shippingOn ? `${f.shipFlat || 0} XLM flat once per order` : 'Off'}</strong></div>
+            <div className="row"><span>Shipping</span><strong>{f.shippingOn ? `${f.shipFlat || 0} XLM flat per order` : 'Off'}</strong></div>
             <div className="row"><span>Target</span><strong>{f.softUnits || 0} to {f.hardUnits || 0} units</strong></div>
             <div className="row"><span>Deadline</span><strong>{f.deadline || 'Not set'}</strong></div>
+            <div className="row"><span>Release</span><strong>60% production, rest after delivery, 7 day review, ship within 14 days</strong></div>
             <div className="row"><span>Fee</span><strong>2% on success, paid by seller</strong></div>
+            {onChain && <div className="row"><span>On Stellar</span><strong>Contract campaign {onChain.contractCampaignId}</strong></div>}
           </div>
-          {!connected && <><WalletButton stay /><Note>Connect to save. Your entries and photos stay on this page.</Note></>}
-          <Turnstile action="create" onToken={setTurnstileToken} resetKey={turnstileReset} />
-          <Note>Saving creates your campaign page. Technical details are filled in automatically.</Note>
+          <Note>{onChain
+            ? 'This campaign is already created on Stellar and the form is locked. Saving again only retries the campaign page.'
+            : 'Saving signs create campaign in Varial first, then saves your campaign page with its contract campaign id. Price, stock, target, deadline, and shipping lock on-chain and cannot be edited after.'}</Note>
         </>)}
+        </fieldset>
+        {step === 3 && !connected && <><WalletButton stay /><Note>Connect to save. Your entries and photos stay on this page.</Note></>}
+        {step === 3 && <Turnstile action="create" onToken={setTurnstileToken} resetKey={turnstileReset} />}
         {!valid && missing.length > 0 && (
           <p className="wizard-hint" aria-live="polite">Still needed: {missing.join(', ')}.</p>
         )}
         <div className="wizard-actions">
-          {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>Back</button>}
-          <button className="btn btn-primary" type="submit" disabled={busy || !valid}>
-            {busy ? 'Saving...' : step < 3 ? `Continue to ${steps[step + 1]}` : 'Save campaign page'}
+          {step > 0 && <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => setStep(step - 1)}>Back</button>}
+          <button className="btn btn-primary" type="submit" disabled={Boolean(busy) || !valid}>
+            {busyLabel || (step < 3 ? `Continue to ${steps[step + 1]}` : onChain ? 'Retry saving campaign page' : 'Create on Stellar and save')}
           </button>
         </div>
       </form>

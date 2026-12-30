@@ -49,10 +49,10 @@ We do not integrate with carriers and hold no shipping money.
 
 ## Testnet proof
 
-Contract `CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T` on
+Contract `CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA` on
 Stellar testnet, using the XLM SAC as token.
 
-- Explorer: https://stellar.expert/explorer/testnet/contract/CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T
+- Explorer: https://stellar.expert/explorer/testnet/contract/CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA
 - Wasm hash: `82d867100ea60eb36b2a74cecbfcc559f39c6e3d1f5d208834f5a3fd5c194bb3`
 - Upload: `37ea1dfcf7c0a994e9da63665a7285a4537f1cb99934df53abeadff62ef4c3b4`
 - Deploy: `df5539c5ab1db91bdc83ba3599c88e5ffcb76ed13033b4a48e08728703bcd8f2`
@@ -82,7 +82,7 @@ stellar contract build --package vavia-preorder
 Read the successful proof campaign:
 
 ```sh
-VAVIA_PREORDER_CONTRACT_ID=CAE2TVROC6A5XT7AN3DFTMYZYUSMRIX2W74NLYACPM4WGTSO4EWQXE6T \
+VAVIA_PREORDER_CONTRACT_ID=CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA \
 .venv-demo/bin/python scripts/preorder.py status --id 2 --source <any-funded-testnet-account>
 ```
 
