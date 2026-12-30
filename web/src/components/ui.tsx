@@ -272,7 +272,7 @@ function Toast() {
 }
 
 export function Layout({ route, children }: { route: string; children: ReactNode }) {
-  const { roles, say, setBackendToken, profile, saveProfile, restoredAddress, backendToken } = useStore();
+  const { roles, say, setBackendToken, profile, restoredAddress, backendToken } = useStore();
   useEffect(() => {
     if (restoredAddress && !walletCache) setWalletGlobal({ address: restoredAddress, network: 'TESTNET' });
   }, [restoredAddress]);
@@ -280,10 +280,6 @@ export function Layout({ route, children }: { route: string; children: ReactNode
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
-  const [nameDraft, setNameDraft] = useState('');
-  const [colorDraft, setColorDraft] = useState(AVATAR_COLORS[0]);
-  const [profileBusy, setProfileBusy] = useState(false);
-  useEffect(() => { setNameDraft(profile.displayName); setColorDraft(profile.avatarColor); }, [profile.displayName, profile.avatarColor]);
   const shownName = profile.displayName || (wallet ? shortAddress(wallet.address) : '');
   const headerRightRef = useRef<HTMLDivElement>(null);
   const dashboard = Boolean(wallet) && route !== '/';
@@ -331,15 +327,6 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             <div className="dash-crumb"><NavIcon route={route} /><strong>{routes.find(([r]) => r === route)?.[1] || (route === '/creator' ? 'Creator' : 'Dashboard')}</strong></div>
             <div className="dash-header-right" ref={headerRightRef}>
               <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Testnet</span>
-              <button type="button" className="header-icon-btn glass-btn" aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}
-                title={theme === 'light' ? 'Dark theme' : 'Light theme'} aria-pressed={theme === 'dark'}
-                onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
-                {theme === 'light' ? (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20.6 14.2A8.6 8.6 0 1 1 9.8 3.4a7 7 0 0 0 10.8 10.8Z" /></svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3 19 19M19 5l-1.7 1.7M6.7 17.3 5 19" /></svg>
-                )}
-              </button>
               <button type="button" className="profile-btn glass-btn" aria-label="Profile menu" aria-haspopup="menu"
                 aria-expanded={profileOpen} onClick={() => setProfileOpen(!profileOpen)}>
                 <Avatar name={shownName} color={profile.avatarColor} image={profile.avatarImage} className="profile-avatar" />
@@ -347,57 +334,17 @@ export function Layout({ route, children }: { route: string; children: ReactNode
                 <svg className="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
               {profileOpen && (
-                <div className="header-panel glass-panel" role="menu" aria-label="Profile">
-                  <div className="glass-panel-head">
-                    <Avatar name={nameDraft || shownName} color={colorDraft} image={profile.avatarImage} className="profile-avatar-lg" />
-                    <div>
-                      <strong>{profile.displayName || 'Set your name'}</strong>
-                      <span>{wallet ? shortAddress(wallet.address) : ''}, Stellar Testnet</span>
-                    </div>
-                    <span className="net-pill"><span className="wallet-dot" aria-hidden="true" />Live</span>
-                  </div>
-                  <form className="profile-edit" onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!nameDraft.trim()) { say('Write a display name first.'); return; }
-                    setProfileBusy(true);
-                    try { await saveProfile({ displayName: nameDraft, avatarColor: colorDraft, avatarImage: profile.avatarImage }); say('Profile saved.'); }
-                    catch (err) { say(err instanceof Error ? err.message : 'Profile could not be saved.'); }
-                    finally { setProfileBusy(false); }
-                  }}>
-                    <label>Display name
-                      <input value={nameDraft} maxLength={40} placeholder="Your name or studio" onChange={(e) => setNameDraft(e.target.value)} />
-                    </label>
-                    <span className="glass-label">Avatar color</span>
-                    <span className="color-swatches" role="group" aria-label="Avatar color">
-                      {AVATAR_COLORS.map((color) => (
-                        <button key={color} type="button" aria-label={`Avatar color ${color}`} aria-pressed={colorDraft === color}
-                          className={colorDraft === color ? 'selected' : ''} style={{ background: color }} onClick={() => setColorDraft(color)} />
-                      ))}
-                    </span>
-                    <button type="submit" className="btn btn-primary btn-small" disabled={profileBusy}>{profileBusy ? 'Saving...' : 'Save profile'}</button>
-                  </form>
-                  <p className="header-panel-wallet">{wallet?.address}</p>
-                  <p className="muted small">{roles.length ? `Roles: ${[...new Set(roles.map((r) => r.role))].join(', ')}` : 'Buyer and seller by activity. No special role.'}</p>
-                  <div className="glass-divider" />
+                <div className="header-panel glass-panel profile-menu" role="menu" aria-label="Profile">
                   <p className="glass-label">Appearance</p>
                   <div className="theme-switch" role="group" aria-label="Theme">
                     <button type="button" aria-pressed={theme === 'light'} className={theme === 'light' ? 'active' : ''} onClick={() => setTheme('light')}>Light</button>
                     <button type="button" aria-pressed={theme === 'dark'} className={theme === 'dark' ? 'active' : ''} onClick={() => setTheme('dark')}>Dark</button>
                   </div>
-                  <p className="glass-label">Settings</p>
-                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/settings'); }}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6" /><path d="M5 20c1.4-3.2 4-4.8 7-4.8s5.6 1.6 7 4.8" /></svg>
-                    Profile settings
-                  </button>
-                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/overlay'); }}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M9 20h6" /></svg>
-                    Live stream card
-                  </button>
-                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/how'); }}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9h.01" /></svg>
-                    How Vavia works
-                  </button>
                   <div className="glass-divider" />
+                  <button type="button" role="menuitem" className="header-panel-link" onClick={() => { setProfileOpen(false); go('/settings'); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1Z" /></svg>
+                    Settings
+                  </button>
                   <button type="button" role="menuitem" className="header-panel-link glass-logout" onClick={logout}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3M16 17l5-5-5-5M21 12H9" /></svg>
                     Log out

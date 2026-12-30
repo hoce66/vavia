@@ -47,8 +47,8 @@
 .dashboard-shell .profile-avatar{width:28px;height:28px}
 .dashboard-shell .profile-chevron{width:16px;height:16px;transition:transform .18s ease}
 .dashboard-shell .profile-btn[aria-expanded="true"] .profile-chevron{transform:rotate(180deg)}
-.dashboard-shell .header-panel.glass-panel{position:absolute;top:46px;right:0;z-index:70;width:min(330px,calc(100vw - 32px));
-  display:grid;gap:8px;padding:16px;border:1px solid var(--d-line);border-radius:16px;background:var(--d-surface);
+.dashboard-shell .header-panel.glass-panel{position:absolute;top:46px;right:0;z-index:70;width:min(248px,calc(100vw - 32px));
+  display:grid;gap:6px;padding:12px;border:1px solid var(--d-line);border-radius:16px;background:var(--d-surface);
   box-shadow:0 18px 44px rgba(32,23,19,.16)}
 .dashboard-shell .glass-panel-head{display:flex;align-items:center;gap:11px}
 .dashboard-shell .profile-avatar-lg{width:44px;height:44px;font-size:17px}
@@ -56,7 +56,7 @@
 .dashboard-shell .glass-panel-head span{color:var(--d-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dashboard-shell .header-panel-wallet{font-family:ui-monospace,Menlo,monospace;font-size:11px;overflow-wrap:anywhere;
   background:var(--d-soft);padding:8px 10px;border-radius:10px;margin:0}
-.dashboard-shell .glass-label{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--d-muted);margin:6px 0 0}
+.dashboard-shell .glass-label{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--d-muted);margin:2px 2px 0}
 .dashboard-shell .glass-divider{height:1px;background:var(--d-line);margin:4px 0}
 .dashboard-shell .header-panel-link{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;
   border-radius:10px;background:none;color:var(--d-ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
