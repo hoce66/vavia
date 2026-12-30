@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AuthPanel, Note, PageHead } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
+import Turnstile, { turnstileConfigured } from '../components/Turnstile';
 import { useStore } from '../lib/state';
 
 const roles = [
@@ -25,6 +26,8 @@ export default function Support() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [reply, setReply] = useState('');
   const [busy, setBusy] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const connected = backendStatus === 'ready' && Boolean(backendToken);
   const load = async () => { if (backendToken) setTickets((await apiGet('/tickets', backendToken)).tickets || []); };
   const openTicket = async (id: string) => {
@@ -47,21 +50,23 @@ export default function Support() {
           <form onSubmit={async (e) => {
             e.preventDefault();
             if (!connected) { say('Connect Varial first. Your message stays on this page.'); return; }
+            if (turnstileConfigured && !turnstileToken) { say('Finish the anti-bot check first.'); return; }
             setBusy(true);
             try {
-              const r = await apiPost('/tickets', backendToken, { subject, message });
+              const r = await apiPost('/tickets', backendToken, { subject, message, turnstile_token: turnstileToken });
               setSubject(''); setMessage(''); await load();
               say('Message sent. Support will reply here.');
               if (r.ticket_id) await openTicket(r.ticket_id);
             } catch (err) { say(err instanceof Error ? err.message : 'Could not save ticket.'); }
-            finally { setBusy(false); }
+            finally { setBusy(false); setTurnstileReset((x) => x + 1); }
           }}>
             <h3>Open a ticket</h3>
             <div className="form-grid">
               <label className="wide">Subject<input value={subject} onChange={(e) => setSubject(e.target.value)} required placeholder="My order has not shipped" /></label>
               <label className="wide">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} required placeholder="Campaign, order, and what happened. Do not paste your home address." /></label>
             </div>
-            <button className="btn btn-primary" type="submit" disabled={busy || !connected}>{busy ? 'Saving...' : 'Send to support'}</button>
+            <button className="btn btn-primary" type="submit" disabled={busy || !connected || (turnstileConfigured && !turnstileToken)}>{busy ? 'Saving...' : 'Send to support'}</button>
+            <Turnstile action="support" onToken={setTurnstileToken} resetKey={turnstileReset} />
             <Note>Do not paste your home address. Addresses stay encrypted for the seller.</Note>
           </form>
           <h3>Your tickets</h3>
@@ -83,16 +88,18 @@ export default function Support() {
                 </article>
               )) : <p className="muted">Loading messages...</p>}
               <form onSubmit={async (e) => {
-                e.preventDefault(); setBusy(true);
+                e.preventDefault();
+                if (turnstileConfigured && !turnstileToken) { say('Finish the anti-bot check above first.'); return; }
+                setBusy(true);
                 try {
-                  await apiPost('/tickets/reply', backendToken, { ticket_id: selectedId, message: reply });
+                  await apiPost('/tickets/reply', backendToken, { ticket_id: selectedId, message: reply, turnstile_token: turnstileToken });
                   setReply(''); await openTicket(selectedId); await load();
                   say('Reply sent.');
                 } catch (err) { say(err instanceof Error ? err.message : 'Could not send reply.'); }
-                finally { setBusy(false); }
+                finally { setBusy(false); setTurnstileReset((x) => x + 1); }
               }}>
                 <label>Reply<textarea value={reply} onChange={(e) => setReply(e.target.value)} required placeholder="Write your reply" /></label>
-                <button className="btn btn-primary" type="submit" disabled={busy || !reply.trim()}>{busy ? 'Sending...' : 'Send reply'}</button>
+                <button className="btn btn-primary" type="submit" disabled={busy || !reply.trim() || (turnstileConfigured && !turnstileToken)}>{busy ? 'Sending...' : 'Send reply'}</button>
               </form>
             </div>
           )}

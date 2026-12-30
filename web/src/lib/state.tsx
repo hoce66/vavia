@@ -49,7 +49,7 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     shippingZones: Array.isArray(raw.shipping_zones) ? raw.shipping_zones.map((z: any) => ({ name: String(z.name || 'Flat'), price: Number(z.price || 0) })) : [],
     images: (Array.isArray(raw.image_urls) ? raw.image_urls : raw.image_url ? [raw.image_url] : []).filter((x: unknown) => typeof x === 'string').slice(0, 3),
     sellerName: String(raw.seller_name || ''), sellerAvatarColor: String(raw.seller_avatar_color || ''), sellerAvatarImage: String(raw.seller_avatar_image || ''),
-    sellerIdentities: Array.isArray(raw.seller_identities) ? raw.seller_identities.map((x: any) => ({ provider: String(x.provider || ''), handle: String(x.handle || ''), displayName: String(x.display_name || '') })) : [],
+    sellerIdentities: Array.isArray(raw.seller_identities) ? raw.seller_identities.filter((x: any) => x.provider === 'x' || x.provider === 'youtube').map((x: any) => ({ provider: String(x.provider || ''), handle: String(x.handle || ''), displayName: String(x.display_name || '') })) : [],
     identityVerified: Boolean(raw.identity_verified), officialLinkUrl: String(raw.official_link_url || ''), officialLinkStatus: String(raw.official_link_status || 'not_submitted'),
   };
 }

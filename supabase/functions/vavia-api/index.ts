@@ -231,6 +231,54 @@ async function rateLimit(
   return !error && data === true;
 }
 
+async function rateLimitMany(
+  checks: Array<[string, string, number, number]>,
+): Promise<boolean> {
+  for (const [bucket, key, limit, windowSeconds] of checks) {
+    if (!await rateLimit(bucket, key, limit, windowSeconds)) return false;
+  }
+  return true;
+}
+
+// Cloudflare Turnstile is enforced as soon as its secret is installed.
+// Before that, wallet login and the rate limits below are the live gate,
+// so turning the widget on cannot lock everyone out by accident.
+async function verifyTurnstile(
+  req: Request,
+  body: Json,
+  action: string,
+): Promise<boolean> {
+  const secret = env("VAVIA_TURNSTILE_SECRET_KEY");
+  if (!secret) return true;
+  const token = typeof body.turnstile_token === "string"
+    ? body.turnstile_token
+    : "";
+  if (!token || token.length > 4096) return false;
+  try {
+    const form = new URLSearchParams({
+      secret,
+      response: token,
+      remoteip: clientIp(req),
+    });
+    const response = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      { method: "POST", body: form },
+    );
+    if (!response.ok) return false;
+    const result = await response.json() as Json;
+    if (result.success !== true) return false;
+    if (result.action && result.action !== action) return false;
+    const allowedHosts = new Set(
+      (env("VAVIA_TURNSTILE_HOSTNAMES") || "hoce66.github.io,localhost")
+        .split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
+    );
+    return typeof result.hostname === "string" &&
+      allowedHosts.has(result.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 async function audit(
   actorId: string | null,
   action: string,
@@ -908,10 +956,17 @@ async function handlePublicIdentity(
   return json(req, 200, {
     campaign_id: data.campaign_id,
     seller: data.seller_address,
-    seller_identities: data.seller_identities ?? [],
+    seller_identities: Array.isArray(data.seller_identities)
+      ? data.seller_identities.filter((x: any) =>
+        x.provider === "x" || x.provider === "youtube")
+      : [],
     identity_verified: Boolean(data.identity_verified),
-    official_link_provider: data.official_link_provider,
-    official_link_url: data.official_link_url,
+    official_link_provider: data.official_link_status === "confirmed"
+      ? data.official_link_provider
+      : null,
+    official_link_url: data.official_link_status === "confirmed"
+      ? data.official_link_url
+      : null,
     official_link_status: data.official_link_status,
     official_link_checked_at: data.official_link_checked_at,
     badge_meaning:
@@ -1248,9 +1303,14 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       final_paid_stroops: Number(row.final_paid_stroops || 0),
       refunded_stroops: Number(row.refunded_stroops || 0),
       review_days: row.review_days,
-      seller_identities: badge?.seller_identities ?? [],
+      seller_identities: Array.isArray(badge?.seller_identities)
+        ? badge.seller_identities.filter((x: any) =>
+          x.provider === "x" || x.provider === "youtube")
+        : [],
       identity_verified: Boolean(badge?.identity_verified),
-      official_link_url: row.official_link_url,
+      official_link_url: row.official_link_status === "confirmed"
+        ? row.official_link_url
+        : null,
       official_link_status: row.official_link_status || "not_submitted",
       official_link_checked_at: epochSeconds(row.official_link_checked_at),
       source: "backend-database",
@@ -1375,10 +1435,16 @@ async function handleEncryptionKey(req: Request): Promise<Response> {
 async function handleCampaignUpsert(req: Request): Promise<Response> {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
-  if (!await rateLimit("campaign-write", session.wallet, 30, 60)) {
+  const body = await readJson(req);
+  if (!await verifyTurnstile(req, body, "create")) {
+    return fail(req, 403, "Anti-bot check failed. Try again.");
+  }
+  if (!await rateLimitMany([
+    ["campaign-write", session.wallet, 10, 60],
+    ["campaign-write-ip", clientIp(req), 20, 60],
+  ])) {
     return fail(req, 429, "Too many campaign writes. Try again shortly.");
   }
-  const body = await readJson(req);
   const requestedCampaignId = body.campaign_id === undefined || body.campaign_id === null
     ? null
     : asInt(body.campaign_id, 1, 9_007_199_254_740_991);
@@ -1425,7 +1491,11 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     body.shipping_flat ?? firstVariant.shipping_flat ??
       suppliedShippingZones[0]?.price ?? 0,
   );
-  const shippingZones = Number.isFinite(shippingFlat) && shippingFlat > 0
+  if (!Number.isFinite(shippingFlat) || shippingFlat < 0 ||
+    shippingFlat > 1_000_000) {
+    return fail(req, 400, "Flat shipping must be between 0 and 1000000 XLM.");
+  }
+  const shippingZones = shippingFlat > 0
     ? [{ name: "Flat", price: shippingFlat }]
     : [];
   const shippingEnabled = typeof body.shipping_enabled === "boolean"
@@ -1449,13 +1519,32 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
   if (imageUrl && !imageUrl.startsWith("https://")) {
     return fail(req, 400, "Image URL must be https.");
   }
+  const softUnits = asInt(body.soft_units, 1, 1_000_000);
+  const hardUnits = asInt(body.hard_units, 1, 1_000_000);
+  const softFunds = asInt(body.soft_funds_stroops, 1, 9_007_199_254_740_991);
+  const hardFunds = asInt(body.hard_funds_stroops, 1, 9_007_199_254_740_991);
+  const variantPrice = Number(firstVariant.price);
+  const variantQuota = asInt(firstVariant.quota, 1, 1_000_000);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const existingDeadline = existing ? epochSeconds(existing.deadline) : null;
+  if (!softUnits || !hardUnits || hardUnits < softUnits || !softFunds ||
+    !hardFunds || hardFunds < softFunds || !Number.isFinite(variantPrice) ||
+    variantPrice <= 0 || variantPrice > 1_000_000 || !variantQuota ||
+    !deadlineSeconds ||
+    (deadlineSeconds <= nowSeconds && deadlineSeconds !== existingDeadline)) {
+    return fail(
+      req,
+      400,
+      "Use whole units, a maximum at or above the minimum, a positive price, and a future deadline.",
+    );
+  }
   const termsHash = suppliedTermsHash ?? await sha256(JSON.stringify({
     seller: session.wallet,
     title,
     description: asText(body.description, 4000) ?? "",
     variants,
-    soft_units: asInt(body.soft_units, 0, 10_000_000),
-    hard_units: asInt(body.hard_units, 0, 10_000_000),
+    soft_units: softUnits,
+    hard_units: hardUnits,
     deadline: deadlineSeconds,
     shipping_enabled: shippingEnabled,
     shipping_zones: shippingZones,
@@ -1481,9 +1570,9 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     image_urls_json: imageUrls.length ? imageUrls : existing?.image_urls_json ?? [],
     terms_hash: byteaHex(termsHash),
     soft_units: asInt(body.soft_units, 0, 10_000_000),
-    soft_funds_stroops: asInt(body.soft_funds_stroops, 0, 9_007_199_254_740_991),
+    soft_funds_stroops: softFunds,
     hard_units: asInt(body.hard_units, 0, 10_000_000),
-    hard_funds_stroops: asInt(body.hard_funds_stroops, 0, 9_007_199_254_740_991),
+    hard_funds_stroops: hardFunds,
     deadline: deadlineSeconds
       ? new Date(deadlineSeconds * 1000).toISOString()
       : existing?.deadline ?? null,
@@ -1502,12 +1591,8 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     refunded_stroops: paid("refunded_stroops", existing?.refunded_stroops),
     review_days: asInt(body.review_days, 0, 90) ?? 7,
   };
-  // A sync never resets a confirmed official link or fakes one. The link
-  // fields only move through the official-link submit and review routes.
-  if (!existing && asText(body.official_link_url, 500)) {
-    row.official_link_url = asText(body.official_link_url, 500);
-    row.official_link_status = "pending";
-  }
+  // Official link fields only move through the submit and review routes.
+  // Accepting one here would let an unreviewed link reach buyers.
   let saveError: unknown = null;
   if (requestedCampaignId !== null) {
     const { error } = await db.from("campaign_metadata").upsert(row, {
@@ -1861,10 +1946,8 @@ async function handleOrderReceived(req: Request): Promise<Response> {
   const body = await readJson(req);
   const order = await fetchOrder(String(body.order_id ?? ""));
   if (!order) return fail(req, 404, "Order not found.");
-  const campaign = await fetchCampaign(order.campaign_id);
-  if (order.buyer_id !== session.userId &&
-    campaign?.seller_id !== session.userId) {
-    return fail(req, 403, "Buyer or seller only.");
+  if (order.buyer_id !== session.userId) {
+    return fail(req, 403, "Only the buyer can confirm receipt.");
   }
   const deadline = await markReceived(order);
   return json(req, 200, {
@@ -2255,10 +2338,16 @@ async function handleTicketsList(req: Request): Promise<Response> {
 async function handleTicketCreate(req: Request): Promise<Response> {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
-  if (!await rateLimit("ticket-write", session.wallet, 20, 60)) {
+  const body = await readJson(req);
+  if (!await verifyTurnstile(req, body, "support")) {
+    return fail(req, 403, "Anti-bot check failed. Try again.");
+  }
+  if (!await rateLimitMany([
+    ["ticket-write", session.wallet, 5, 600],
+    ["ticket-write-ip", clientIp(req), 10, 600],
+  ])) {
     return fail(req, 429, "Too many tickets. Try again shortly.");
   }
-  const body = await readJson(req);
   const subject = asText(body.subject, 200);
   const message = asText(body.message, 4000);
   if (!subject || !message) {
@@ -2293,6 +2382,15 @@ async function handleTicketReply(req: Request): Promise<Response> {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
   const body = await readJson(req);
+  if (!await verifyTurnstile(req, body, "support")) {
+    return fail(req, 403, "Anti-bot check failed. Try again.");
+  }
+  if (!await rateLimitMany([
+    ["ticket-reply", session.wallet, 20, 60],
+    ["ticket-reply-ip", clientIp(req), 40, 60],
+  ])) {
+    return fail(req, 429, "Too many replies. Try again shortly.");
+  }
   const ticketId = String(body.ticket_id ?? "");
   if (!/^[0-9a-fA-F-]{36}$/.test(ticketId)) {
     return fail(req, 404, "Ticket not found.");
@@ -2439,10 +2537,16 @@ async function handleCommentsList(req: Request, campaignId: number) {
 async function handleCommentCreate(req: Request, campaignId: number) {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
-  if (!await rateLimit("comment-write", session.wallet, 30, 60)) {
+  const body = await readJson(req);
+  if (!await verifyTurnstile(req, body, "comment")) {
+    return fail(req, 403, "Anti-bot check failed. Try again.");
+  }
+  if (!await rateLimitMany([
+    ["comment-write", session.wallet, 10, 60],
+    ["comment-write-ip", clientIp(req), 30, 60],
+  ])) {
     return fail(req, 429, "Too many comments. Wait a minute and try again.");
   }
-  const body = await readJson(req);
   const text = typeof body.body === "string" ? body.body.trim() : "";
   if (!text || text.length > 1000) return fail(req, 400, "Write 1 to 1000 characters.");
   const parentId = typeof body.parent_id === "string" && body.parent_id ? body.parent_id : null;

@@ -27,6 +27,13 @@ export default function Seller() {
       .catch(() => { if (live) setSellerOrders([]); });
     return () => { live = false; };
   }, [c?.id, backendToken]);
+  useEffect(() => {
+    setOrderId(''); setSurvey(null); setCourier(''); setTracking('');
+    setUrl(''); setPickupCode(''); setTxHashes('');
+  }, [selectedId]);
+  useEffect(() => {
+    setSurvey(null); setCourier(''); setTracking(''); setUrl(''); setPickupCode('');
+  }, [orderId]);
   if (backendStatus !== 'ready' || !backendToken) return (
     <section className="section dash-page"><PageHead eyebrow="Selling" title="Your campaigns" sub="Releases, orders, and delivery." /><BackendRequired title="Connect to see your campaigns" /></section>
   );

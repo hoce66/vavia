@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Avatar, BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, Guard, LivePanel, Note, PageHead, Progress, WalletButton, go, useWallet } from '../components/ui';
 import { fmt, useStore, type Campaign as CampaignType } from '../lib/state';
 import { apiGet, apiPost } from '../lib/api';
+import Turnstile, { turnstileConfigured } from '../components/Turnstile';
 
 function campaignIdFromHash() {
   const query = window.location.hash.split('?')[1] || '';
@@ -21,6 +22,8 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let live = true;
@@ -33,15 +36,16 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
   const post = async (body: string, parentId: string | null) => {
     if (!wallet || !backendToken) { say('Connect Varial first to comment.'); return; }
     if (!body.trim()) return;
+    if (turnstileConfigured && !turnstileToken) { say('Finish the anti-bot check first.'); return; }
     setBusy(true);
     try {
       const d = await apiPost(`/campaigns/${campaignId}/comments`, backendToken,
-        { body: body.trim(), parent_id: parentId });
+        { body: body.trim(), parent_id: parentId, turnstile_token: turnstileToken });
       setComments(d.comments || []);
       if (parentId) { setReplyDraft(''); setReplyTo(null); } else setDraft('');
       say(parentId ? 'Reply posted.' : 'Comment posted.');
     } catch (e) { say(e instanceof Error ? e.message : 'Comment could not be posted.'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setTurnstileReset((x) => x + 1); }
   };
   const roots = comments.filter((x) => !x.parent_id);
   const replies = (id: string) => comments.filter((x) => x.parent_id === id);
@@ -69,7 +73,7 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
           <textarea aria-label={`Reply to ${x.author_name}`} maxLength={1000} rows={2}
             placeholder={`Reply to ${x.author_name}...`} value={replyDraft}
             onChange={(e) => setReplyDraft(e.target.value)} />
-          <button className="btn btn-primary btn-small" disabled={busy || !replyDraft.trim()}>Post reply</button>
+          <button className="btn btn-primary btn-small" disabled={busy || !replyDraft.trim() || (turnstileConfigured && !turnstileToken)}>Post reply</button>
         </form>)}
     </div>
   );
@@ -80,9 +84,10 @@ function CampaignComments({ campaignId }: { campaignId: number }) {
         <textarea aria-label="Write a comment" maxLength={1000} rows={2} disabled={!wallet || busy}
           placeholder={wallet ? 'Ask the creator or talk with other buyers...' : 'Connect Varial to join the conversation.'}
           value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <button className="btn btn-primary btn-small" disabled={busy || !draft.trim() || !wallet}>
+        <button className="btn btn-primary btn-small" disabled={busy || !draft.trim() || !wallet || (turnstileConfigured && !turnstileToken)}>
           {wallet ? 'Post comment' : 'Connect in the join panel to comment'}</button>
       </form>
+      <Turnstile action="comment" onToken={setTurnstileToken} resetKey={turnstileReset} />
       <div className="comment-list">
         {roots.length ? roots.map((x) => thread(x))
           : <p className="muted">{loaded ? 'No comments yet. Ask about sizing, delivery, or the batch.' : 'Loading comments...'}</p>}
@@ -218,9 +223,10 @@ export default function Campaign() {
                 <div className="join-summary" aria-label="Order total">
                   <span>Product <strong>{fmt(productTotal)} XLM</strong></span>
                   <span>Shipping, flat <strong>{shippingTotal ? `${fmt(shippingTotal)} XLM` : 'No charge'}</strong></span>
-                  <span className="join-total">Total <strong>{fmt(grandTotal)} XLM</strong></span>
+                  <span className="join-total">Total shown <strong>{fmt(grandTotal)} XLM</strong></span>
                 </div>
               </div>
+              {shippingTotal > 0 && <Note>Shipping is recorded with your order, but it is not locked in the Stellar contract yet. The amount you sign now is the product price, {fmt(productTotal)} XLM.</Note>}
             </>) : <Note>No variant is available for this campaign yet.</Note>}
             {!joinable && <Note>This campaign is {selected.phase}. Joining is closed.</Note>}
             {joinable && !wallet && <><WalletButton stay /><Note>Pick your variant and total first. Connect only when you are ready to sign.</Note></>}
@@ -228,7 +234,7 @@ export default function Campaign() {
               shippingPerUnit={shippingPerUnit} context="campaign" embedded />}
             <p className="official-link-note">
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
-              {selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
+              {selected.officialLinkStatus === 'confirmed' && selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
             </p>
             <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia. Miss the minimum and buyers get 100% back. Money released for production cannot be pulled back.</span></div>
           </div>

@@ -60,3 +60,15 @@ unavailable in the build environment), rate and abuse limits
 on any hosted API, incident response, legal review of escrow and
 consumer-protection duties in each market, and a funded TTL keeper.
 No mainnet claim before all of these pass.
+
+## Anti-bot checks
+
+Comments, support tickets and replies, and campaign creation are
+wallet-authenticated and rate limited per wallet and per IP in the
+backend. Cloudflare Turnstile is wired into those three forms. To turn
+it on, create a Turnstile widget for the Vavia hostname in Cloudflare,
+put its public site key in the web build as `VITE_TURNSTILE_SITE_KEY`,
+and put its secret key in Supabase Edge Function secrets as
+`VAVIA_TURNSTILE_SECRET_KEY`. The backend verifies every token with
+Cloudflare and fails closed once that secret exists. Never commit the
+secret key.

@@ -684,7 +684,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
   const [confirmed, setConfirmed] = useState(false);
   const [ticket, setTicket] = useState<PreorderTicketData | null>(null);
   const [lockError, setLockError] = useState('');
-  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); } }, [campaignId]);
+  const [orderWarning, setOrderWarning] = useState('');
+  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); } }, [campaignId]);
   useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); setLockError(''); } }, [variantId]);
   useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); setLockError(''); } }, [quantity]);
   useEffect(() => { setConfirmed(false); }, [shippingPerUnit]);
@@ -733,7 +734,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
     { id: 'dispute', label: 'Open dispute', show: (isBuyer || isSeller) && disputeOpenPhase && !(phase === 'open' && isSeller) },
     { id: 'release_final', label: 'Release final money', show: phase === 'shipped' },
   ];
-  const visibleActions = actions.filter((a) => a.show);
+  const visibleActions = actions.filter((a) => a.show && !(ticket && a.id === 'contribute'));
 
   const friendlyError = (e: unknown) => {
     const raw = e instanceof Error ? e.message : String(e || '');
@@ -775,15 +776,22 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
           ? Number(r.result) : Math.round(productTotal * 10_000_000);
         const shippingStroops = Math.round(shippingTotal * 10_000_000);
         if (backendToken && locked > 0) {
-          const order = await apiPost('/orders', backendToken, {
-            campaign_id: id, variant_id: variant, qty,
-            amount_stroops: locked + shippingStroops,
-            shipping_zone: shippingTotal ? 'Flat' : undefined,
-            shipping_stroops: shippingStroops,
-          });
-          await loadOrders(); await refresh();
-          if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: String(order.receipt || 'recorded'), tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
-          say(`Order recorded. Receipt ${order.receipt}. Total ${fmt(grandTotal)} XLM.`);
+          try {
+            const order = await apiPost('/orders', backendToken, {
+              campaign_id: id, variant_id: variant, qty,
+              amount_stroops: locked + shippingStroops,
+              shipping_zone: shippingTotal ? 'Flat' : undefined,
+              shipping_stroops: shippingStroops,
+            });
+            await loadOrders(); await refresh();
+            if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: String(order.receipt || 'recorded'), tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
+            say(`Order recorded. Receipt ${order.receipt}. Total shown ${fmt(grandTotal)} XLM.`);
+          } catch {
+            const warning = `Your preorder is locked on Stellar, but the order record did not save. Do not lock again. Keep this transaction hash and contact support: ${r.hash}`;
+            setOrderWarning(warning);
+            if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
+            say(warning);
+          }
           return;
         }
         if (campaign) setTicket({ campaign, variantName: campaign.variants[variant]?.name || `Variant ${variant + 1}`, qty, total: grandTotal, receipt: 'on-chain', tx: r.hash, buyerName: profile.displayName || shortAddress(wallet.address) });
@@ -807,6 +815,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
       </>}
       {context === 'campaign' && !embedded && <div className="creator-alert" role="note"><strong>Before you lock</strong><span>Only join if you trust this creator or have seen this campaign in their official post or bio. Vavia provides the contract and tools. Vavia is not responsible for the creator, product, production, delivery, or promises made outside Vavia.</span></div>}
       {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
+      {orderWarning && <div className="lock-error" role="alert"><strong>Locked on Stellar, order record missing</strong><span>{orderWarning}</span>{lastTx && <a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a>}</div>}
       {busy && <CourierLoader pct={busy === 'review' ? 35 : 70} label={busy === 'review' ? 'Checking the campaign on Stellar Testnet...' : 'Waiting for your Varial signature...'} />}
       {!campaign && (
         <div className="form-grid">
@@ -831,8 +840,9 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, shippingP
           {line('Dispute referee', review.arbiter)}
           {line('Supplier', review.supplier || 'seller')}
           {line('Product', price ? `${fmt(productTotal)} XLM for ${qty}` : 'unknown variant')}
-          {line('Shipping, flat', shippingTotal ? `${fmt(shippingTotal)} XLM, included in total` : 'No shipping charge')}
-          {line('Total order', price ? `${fmt(grandTotal)} XLM` : 'unknown')}
+          {line('Shipping, flat', shippingTotal ? `${fmt(shippingTotal)} XLM, recorded with the order, not locked in the contract yet` : 'No shipping charge')}
+          {line('Total shown', price ? `${fmt(grandTotal)} XLM` : 'unknown')}
+          {line('You sign now', price ? `${fmt(productTotal)} XLM product price` : 'unknown')}
           {line('Minimum', `${String(review.min_units)} units, ${fmt(Number(review.min_raised) / 10_000_000)} XLM`)}
           {line('Maximum', `${String(review.max_units)} units`)}
           {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleString() : 'not set')}

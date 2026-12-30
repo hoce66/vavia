@@ -13,6 +13,10 @@ export default function Buyer() {
   const [form, setForm] = useState({ name: '', phone: '', address: '', city: '', postcode: '', country: '' });
   const set = (k: string, v: string) => setForm((p) => ({ ...p, [k]: v }));
   useEffect(() => { if (backendToken) loadOrders().catch(() => undefined); }, [backendToken, loadOrders]);
+  useEffect(() => {
+    setMode('delivery'); setPickupCode(''); setTracking('');
+    setForm({ name: '', phone: '', address: '', city: '', postcode: '', country: '' });
+  }, [orderId]);
   if (backendStatus !== 'ready' || !backendToken) return (
     <section className="section dash-page"><PageHead eyebrow="My orders" title="Your orders" sub="Delivery, refunds, and receipts." /><BackendRequired title="Connect to see your orders" /></section>
   );

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Note, PageHead, WalletButton, go, useWallet } from '../components/ui';
 import { apiPost } from '../lib/api';
+import Turnstile, { turnstileConfigured } from '../components/Turnstile';
 import { deriveSellerKey } from '../lib/crypto';
 import { useStore } from '../lib/state';
 
@@ -25,6 +26,8 @@ export default function Create() {
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(0);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [f, setF] = useState({
     title: '', description: '', price: '',
     softUnits: '', hardUnits: '', variant: '', deadline: '',
@@ -33,15 +36,26 @@ export default function Create() {
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
   const num = (v: string) => Number(v) || 0;
   const field = (label: string, k: keyof typeof f, type = 'text', placeholder = '') => (
-    <label>{label}<input type={type} min={type === 'number' ? 0 : undefined} value={f[k] as string}
+    <label>{label}<input type={type} min={type === 'number' ? 0 : undefined}
+      step={k === 'softUnits' || k === 'hardUnits' ? 1 : type === 'number' ? 'any' : undefined}
+      value={f[k] as string}
       placeholder={placeholder} onChange={(e) => set(k, e.target.value)} /></label>
   );
+  const price = num(f.price);
+  const softUnits = num(f.softUnits);
+  const hardUnits = num(f.hardUnits);
+  const shipFlat = num(f.shipFlat);
+  const deadlineTime = f.deadline ? new Date(`${f.deadline}T23:59:59`).getTime() : 0;
+  const tomorrow = new Date(); tomorrow.setHours(0, 0, 0, 0); tomorrow.setDate(tomorrow.getDate() + 1);
   const connected = backendStatus === 'ready' && Boolean(backendToken && wallet);
   const valid = [
-    Boolean(f.title.trim() && f.variant.trim() && num(f.price) > 0),
-    Boolean(num(f.softUnits) >= 1 && num(f.hardUnits) >= num(f.softUnits) && f.deadline),
-    Boolean(!f.shippingOn || f.shipFlat !== ''),
-    connected,
+    Boolean(f.title.trim() && f.title.trim().length <= 200 && f.variant.trim() && f.variant.trim().length <= 80
+      && Number.isFinite(price) && price > 0 && price <= 1_000_000),
+    Boolean(Number.isInteger(softUnits) && softUnits >= 1 && softUnits <= 1_000_000
+      && Number.isInteger(hardUnits) && hardUnits >= softUnits && hardUnits <= 1_000_000
+      && deadlineTime >= tomorrow.getTime()),
+    Boolean(!f.shippingOn || (f.shipFlat !== '' && Number.isFinite(shipFlat) && shipFlat >= 0 && shipFlat <= 1_000_000)),
+    connected && (!turnstileConfigured || Boolean(turnstileToken)),
   ][step];
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -58,15 +72,13 @@ export default function Create() {
   };
   const submit = async () => {
     if (!wallet || !connected) { say('Connect Varial first. Your draft stays on this page.'); return; }
+    if (!valid) { say('Check the price, whole-unit target, future deadline, and shipping amount first.'); return; }
     setBusy(true);
     try {
       const stellar = await import('../lib/stellar');
       const signed = await stellar.signWalletMessage('Vavia seller survey encryption key v1', wallet.address);
       const sellerKey = deriveSellerKey(signed.bytes, wallet.address);
       await apiPost('/me/encryption-key', backendToken, { public_key: sellerKey.publicKey, fingerprint: sellerKey.fingerprint });
-      const price = num(f.price);
-      const softUnits = num(f.softUnits);
-      const hardUnits = num(f.hardUnits);
       const saved = await apiPost('/campaigns', backendToken, {
         title: f.title.trim(), description: f.description.trim(),
         soft_units: softUnits, soft_funds_stroops: Math.round(softUnits * price * 10_000_000),
@@ -83,12 +95,13 @@ export default function Create() {
         shipping_enabled: f.shippingOn,
         shipping_flat: f.shippingOn ? num(f.shipFlat) : 0,
         shipping_zones: f.shippingOn ? [{ name: 'Flat', price: num(f.shipFlat) }] : [],
+        turnstile_token: turnstileToken,
       });
       await refresh();
       say('Campaign page saved. Share its link with your buyers.');
       go(`/campaign?id=${Number(saved.campaign_id)}`);
     } catch (err) { say(err instanceof Error ? err.message : 'Could not save this campaign page.'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setTurnstileReset((x) => x + 1); }
   };
   return (
     <section className="section narrow dash-page">
@@ -170,6 +183,7 @@ export default function Create() {
             <div className="row"><span>Fee</span><strong>2% on success, paid by seller</strong></div>
           </div>
           {!connected && <><WalletButton stay /><Note>Connect to save. Your entries and photos stay on this page.</Note></>}
+          <Turnstile action="create" onToken={setTurnstileToken} resetKey={turnstileReset} />
           <Note>Saving creates your campaign page. Technical details are filled in automatically.</Note>
         </>)}
         <div className="wizard-actions">

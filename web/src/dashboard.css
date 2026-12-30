@@ -583,3 +583,7 @@
 .dash-page .pp-letter{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;color:#fff;font-size:19px;font-weight:850}
 .dash-page .social-off-note{margin:0;padding:11px 13px;border:1px solid #f3cf9f;border-radius:12px;background:#fff7e8;color:#7a4a12;font-size:13.5px;line-height:1.5}
 .dash-page .stream-chat-pp{width:26px;height:26px;font-size:12px}
+
+/* Cloudflare Turnstile anti-bot check */
+.dash-page .turnstile-box{margin:10px 0;max-width:100%;overflow:hidden}
+.dash-page .turnstile-box iframe{max-width:100%}
