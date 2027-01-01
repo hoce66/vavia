@@ -30,7 +30,8 @@ export default function Buyer() {
   useEffect(() => {
     setMode('delivery'); setPickupCode(''); setTracking(''); setDigital(null); setDigitalError('');
     setForm({ name: '', phone: '', address: '', city: '', postcode: '', country: '' });
-  }, [orderId]);
+  }, [orderId, backendToken]);
+  useEffect(() => { setOrderId(''); }, [backendToken]);
   const order = orders.find((o) => o.id === orderId);
   const c = order ? campaigns.find((x) => x.id === order.campaign_id) : undefined;
   const kind = c && order ? orderProductKind(c, order) : 'physical';
@@ -96,7 +97,7 @@ export default function Buyer() {
   const canConfirm = ['shipped', 'ready_for_pickup', 'digital_ready'].includes(status) && !order.received_at;
   const canDispute = ['in_production', 'shipped', 'digital_ready', 'delivered'].includes(status);
   const statusNote: Record<string, string> = {
-    open: `Waiting for the minimum. Progress is ${c.units} of ${c.softUnits} units. If the minimum is missed, you get 100% back.`,
+    open: `Waiting for the minimum. Progress is ${c.units} of ${c.softUnits} units. If the minimum is missed, you can claim back 100% of product money plus shipping locked; the Stellar network fee is not refunded.`,
     minimum_reached: kind === 'digital'
       ? 'The minimum is reached. The creator prepares your digital delivery next.'
       : 'The minimum is reached. Address and pickup open when the creator starts production.',

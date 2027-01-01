@@ -2,7 +2,7 @@ import { Mascot, Note, PageHead, WalletButton, go, useWallet } from '../componen
 const steps = [
   ['Seller opens a preorder', 'Price, choices, minimum, maximum, deadline. Terms lock when the first buyer joins.'],
   ['Buyers chip in', 'Funds lock in the Soroban contract, not the seller account. Progress is public.'],
-  ['Target missed', 'Every buyer claims back 100% of principal. Vavia fee: zero.'],
+  ['Target missed', 'Every buyer claims back 100% of product money plus shipping locked. Vavia fee: zero. The Stellar network fee is not refunded.'],
   ['Target reached', 'Production share is released to the maker. Fee 2% comes from the seller side.'],
   ['Shipped and confirmed', 'Private tracking per buyer. Final release on confirmation or review expiry.'],
   ['Something wrong', 'A dispute freezes what is still locked. The named referee decides the rest.'],

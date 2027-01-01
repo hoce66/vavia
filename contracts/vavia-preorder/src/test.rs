@@ -478,7 +478,7 @@ fn ship_deadline_timeout_returns_remainder_pro_rata() {
 }
 
 #[test]
-fn seller_dispute_after_production_and_arbiter_timeout() {
+fn seller_dispute_only_after_shipped_and_arbiter_timeout() {
     let f = setup();
     let id = create(&f);
     for b in &f.buyers {
@@ -486,6 +486,9 @@ fn seller_dispute_after_production_and_arbiter_timeout() {
     }
     f.env.ledger().set_timestamp(2_001);
     f.client.release_production(&f.seller, &id);
+    // Production is the seller's own stage; no seller dispute yet.
+    assert!(f.client.try_dispute(&f.seller, &id).is_err());
+    f.client.mark_shipped(&f.seller, &id, &hash(&f.env, 6));
     f.client.dispute(&f.seller, &id);
     assert!(f.client.try_finalize_dispute_timeout(&id).is_err());
     f.env.ledger().set_timestamp(2_001 + 30 * 86_400);
@@ -1186,4 +1189,100 @@ fn shipping_dispute_and_ship_timeout_paths() {
         assert_eq!(k.client.claim_dispute_share(b, &id), 750_000);
     }
     assert_eq!(k.token.balance(&k.client.address), 0);
+}
+
+
+#[test]
+fn confirmed_buyers_excluded_from_dispute_pool_snapshot() {
+    let f = setup();
+    let id = create(&f);
+    for b in &f.buyers {
+        f.client.contribute(b, &id, &0, &1);
+    }
+    f.env.ledger().set_timestamp(2_001);
+    f.client.release_production(&f.seller, &id);
+    f.client.mark_shipped(&f.seller, &id, &hash(&f.env, 8));
+    f.client.confirm_received(&f.buyers[0], &id);
+    f.client.dispute(&f.buyers[1], &id);
+    let c = f.client.get_campaign(&id);
+    // Buyer 0 confirmed, so only buyers 1 and 2 are in the snapshot.
+    assert_eq!(c.dispute_eligible_total, 2_000_000);
+    assert_eq!(f.client.resolve_dispute(&f.arbiter, &id, &0), 0);
+    assert_eq!(f.client.get_campaign(&id).dispute_buyer_pool, 1_176_000);
+    assert!(f.client.try_claim_dispute_share(&f.buyers[0], &id).is_err());
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[1], &id), 588_000);
+    assert_eq!(f.client.claim_dispute_share(&f.buyers[2], &id), 588_000);
+    assert_eq!(f.token.balance(&f.client.address), 0);
+}
+
+#[test]
+fn dispute_closes_at_review_expiry_boundary() {
+    let f = setup();
+    let id = create(&f);
+    for b in &f.buyers {
+        f.client.contribute(b, &id, &0, &1);
+    }
+    f.env.ledger().set_timestamp(2_001);
+    f.client.release_production(&f.seller, &id);
+    f.client.mark_shipped(&f.seller, &id, &hash(&f.env, 9));
+    // One second before expiry a buyer dispute still freezes.
+    f.env.ledger().set_timestamp(2_001 + 86_400 - 1);
+    f.client.dispute(&f.buyers[0], &id);
+    assert_eq!(f.client.get_campaign(&id).status, Status::Disputed);
+
+    let g = setup();
+    let id = create(&g);
+    for b in &g.buyers {
+        g.client.contribute(b, &id, &0, &1);
+    }
+    g.env.ledger().set_timestamp(2_001);
+    g.client.release_production(&g.seller, &id);
+    g.client.mark_shipped(&g.seller, &id, &hash(&g.env, 9));
+    // At expiry final release is due; neither side can dispute.
+    g.env.ledger().set_timestamp(2_001 + 86_400);
+    assert!(g.client.try_dispute(&g.buyers[0], &id).is_err());
+    assert!(g.client.try_dispute(&g.seller, &id).is_err());
+    assert_eq!(g.client.release_final(&id), 1_176_000);
+    assert_eq!(g.client.get_campaign(&id).status, Status::Completed);
+}
+
+#[test]
+fn impossible_campaign_terms_rejected() {
+    let f = setup();
+    let h = hash(&f.env, 1);
+    // Variant capacity 2 cannot reach min_units 3.
+    assert!(f.client.try_create_campaign(
+        &f.seller, &f.arbiter, &None,
+        &vec![&f.env, variant(&f.env, 1_000_000, 2)],
+        &3, &3_000_000, &5, &0, &2_000, &6_000, &86_400, &604_800, &h, &0,
+    ).is_err());
+    // Priciest allocation within max_units is 5_000_000 < min_raised.
+    assert!(f.client.try_create_campaign(
+        &f.seller, &f.arbiter, &None,
+        &vec![&f.env, variant(&f.env, 1_000_000, 5)],
+        &3, &6_000_000, &5, &0, &2_000, &6_000, &86_400, &604_800, &h, &0,
+    ).is_err());
+    // Cheapest 3 units cost 3_000_000, already above max_raised.
+    assert!(f.client.try_create_campaign(
+        &f.seller, &f.arbiter, &None,
+        &vec![&f.env, variant(&f.env, 1_000_000, 5)],
+        &3, &2_000_000, &5, &2_500_000, &2_000, &6_000, &86_400, &604_800, &h, &0,
+    ).is_err());
+    // Mixed prices: priciest 2 units are 2 x 2_000_000, so a
+    // 4_500_000 target is impossible even though capacity is ample.
+    assert!(f.client.try_create_campaign(
+        &f.seller, &f.arbiter, &None,
+        &vec![
+            &f.env,
+            variant(&f.env, 1_000_000, 5),
+            variant(&f.env, 2_000_000, 5),
+        ],
+        &1, &4_500_000, &2, &0, &2_000, &6_000, &86_400, &604_800, &h, &0,
+    ).is_err());
+    // Boundary-feasible terms still create.
+    assert!(f.client.try_create_campaign(
+        &f.seller, &f.arbiter, &None,
+        &vec![&f.env, variant(&f.env, 1_000_000, 3)],
+        &3, &3_000_000, &3, &3_000_000, &2_000, &6_000, &86_400, &604_800, &h, &0,
+    ).is_ok());
 }

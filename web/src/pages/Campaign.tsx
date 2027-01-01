@@ -347,7 +347,7 @@ export default function Campaign() {
               {selected.officialLinkStatus === 'confirmed' ? '✓ Campaign link confirmed in the creator official bio/post.' : 'Campaign link not confirmed in an official bio/post yet.'}
               {selected.officialLinkStatus === 'confirmed' && selected.officialLinkUrl && <> <a href={selected.officialLinkUrl} target="_blank" rel="noreferrer">Open it</a></>}
             </p>
-            <div className="creator-alert checked-alert" role="note"><strong>Before you lock</strong><ul><li>Trust this creator, or saw this campaign in their official post or bio.</li><li>Vavia gives the contract and tools, and is not responsible for the creator, product, production, or delivery.</li><li>Miss the minimum: 100% back. Production money released cannot be pulled back.</li></ul></div>
+            <div className="creator-alert checked-alert" role="note"><strong>Before you lock</strong><ul><li>Trust this creator, or saw this campaign in their official post or bio.</li><li>Vavia gives the contract and tools, and is not responsible for the creator, product, production, or delivery.</li><li>Miss the minimum: claim back 100% of product money plus shipping locked; the Stellar network fee is not refunded. Production money released cannot be pulled back.</li></ul></div>
           </div>
         </div>
       </div>

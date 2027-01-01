@@ -157,7 +157,7 @@ function Simulator() {
           </div>
           <p className="sim-verdict"><i />{reached
             ? `Minimum reached: production can start, the rest stays locked until delivery.`
-            : `Minimum missed by ${minimum - units} units: every buyer is refunded 100%, automatically. Fee: zero.`}</p>
+            : `Minimum missed by ${minimum - units} units: every buyer can claim back 100% of product money plus shipping locked. Fee: zero. Network fees are not refunded.`}</p>
         </div>
       </div>
     </section>

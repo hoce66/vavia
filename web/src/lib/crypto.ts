@@ -21,10 +21,28 @@ export type EncryptedSurvey = {
   pickup_hash?: string;
 };
 
+export const SELLER_KEY_VERSION = 2;
+// Domain-separated signing message: a signature made for another
+// origin, network, wallet, or key version cannot derive this key.
+// Backward compatibility: surveys encrypted to a v1 public key need
+// the legacy v1 message/key until the seller rotates the stored
+// public key; new campaigns register the v2 key.
+export function sellerKeyMessage(sellerAddress: string, origin = window.location.origin): string {
+  return [
+    'Vavia seller survey encryption key',
+    `version: ${SELLER_KEY_VERSION}`,
+    `origin: ${origin}`,
+    'network: Stellar Testnet (Test SDF Network ; September 2015)',
+    `address: ${sellerAddress}`,
+    'purpose: derive the seller survey decryption key in this browser only',
+  ].join('\n');
+}
+export const LEGACY_SELLER_KEY_MESSAGE = 'Vavia seller survey encryption key v1';
+
 // Key lives in memory only, derived from a Freighter signature.
 // The backend sees the X25519 public key, never the private key.
-export function deriveSellerKey(signature: Uint8Array, sellerAddress: string): SellerKey {
-  const privateKey = hkdf(sha256, signature, enc.encode('vavia-seller-survey-v1'), enc.encode(sellerAddress), 32);
+export function deriveSellerKey(signature: Uint8Array, sellerAddress: string, version = SELLER_KEY_VERSION): SellerKey {
+  const privateKey = hkdf(sha256, signature, enc.encode(`vavia-seller-survey-v${version}`), enc.encode(sellerAddress), 32);
   const publicBytes = x25519.getPublicKey(privateKey);
   return {
     privateKey,

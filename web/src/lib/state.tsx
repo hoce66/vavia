@@ -27,7 +27,7 @@ export const statusLabel = (status?: string | null): string => {
 export type Campaign = {
   id: number; contractCampaignId: number | null; contractAddress: string; variantCategory: VariantCategory; title: string; seller: string; supplier: string; arbiter: string; description: string;
   variants: Variant[]; softUnits: number; softFunds: number; hardUnits: number; hardFunds: number;
-  raised: number; units: number; buyers: number; phase: Phase;
+  raised: number; productRaised: number; shippingTotal: number; units: number; buyers: number; phase: Phase;
   productKind: ProductKind; fulfillmentStatus: FulfillmentStatus | '';
   feePaid: number; productionPaid: number; finalPaid: number; refunded: number;
   shipsBy: string; deadlineDays: number; deadlineEpoch: number; reviewDays: number;
@@ -59,7 +59,7 @@ export function effectiveStatus(campaign: Campaign, order?: BackendOrder | null)
     case 'disputed': return 'disputed';
     case 'completed': case 'resolved': return 'completed';
     default:
-      return campaign.softUnits > 0 && campaign.units >= campaign.softUnits ? 'minimum_reached' : 'open';
+      return campaign.softUnits > 0 && campaign.units >= campaign.softUnits && campaign.productRaised >= campaign.softFunds ? 'minimum_reached' : 'open';
   }
 }
 export const orderProductKind = (campaign: Campaign, order?: BackendOrder | null): ProductKind =>
@@ -96,7 +96,17 @@ function mapCampaign(raw: Record<string, any>): Campaign {
     })),
     softUnits: Number(raw.soft_units || 0), softFunds: stroops(raw.soft_funds_stroops),
     hardUnits: Number(raw.hard_units || 0), hardFunds: stroops(raw.hard_funds_stroops),
-    raised: stroops(raw.raised_stroops), units: Number(raw.units || 0), buyers: Number(raw.buyers || 0),
+    raised: stroops(raw.raised_stroops),
+    // Minimum, fee, and production are product-money only. Prefer the
+    // backend shipping total; legacy rows estimate one flat shipping
+    // charge per buyer and cap it at total locked.
+    shippingTotal: Math.min(stroops(raw.raised_stroops), raw.shipping_total_stroops != null
+      ? stroops(raw.shipping_total_stroops)
+      : Number(raw.buyers || 0) * Number(raw.shipping_flat ?? raw.shipping_zones?.[0]?.price ?? 0)),
+    productRaised: Math.max(0, stroops(raw.raised_stroops) - Math.min(stroops(raw.raised_stroops), raw.shipping_total_stroops != null
+      ? stroops(raw.shipping_total_stroops)
+      : Number(raw.buyers || 0) * Number(raw.shipping_flat ?? raw.shipping_zones?.[0]?.price ?? 0))),
+    units: Number(raw.units || 0), buyers: Number(raw.buyers || 0),
     phase: (['open','cancelled','failed','production','shipped','disputed','resolved','completed'][Number(raw.phase)] || String(raw.phase || 'open').toLowerCase()) as Phase,
     productKind: String(raw.product_kind || '').toLowerCase() === 'digital' ? 'digital' : 'physical',
     fulfillmentStatus: (FULFILLMENT_STATUSES as string[]).includes(String(raw.fulfillment_status || '').toLowerCase())
@@ -206,10 +216,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [backendToken]);
 
   const setBackendToken = useCallback((token: string) => {
+    // Any account/context change clears private rows first, so a new
+    // wallet never briefly renders the previous account's orders,
+    // profile, or roles while fresh data loads.
     setBackendTokenState(token);
     setRoles([]);
     setRolesLoaded(false);
-    if (!token) { setRestoredAddress(''); setOrders([]); setProfile({ displayName: '', avatarColor: AVATAR_COLORS[0], avatarImage: '' }); }
+    setOrders([]);
+    setProfile({ displayName: '', avatarColor: AVATAR_COLORS[0], avatarImage: '' });
+    if (!token) setRestoredAddress('');
   }, []);
 
   useEffect(() => {

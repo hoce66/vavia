@@ -35,7 +35,10 @@ export default function Support() {
     try { setMessages((await apiGet(`/tickets/${id}/messages`, backendToken)).messages || []); }
     catch (err) { say(err instanceof Error ? err.message : 'Could not open that ticket.'); }
   };
-  useEffect(() => { load().catch(() => undefined); }, [backendToken]);
+  useEffect(() => {
+    setTickets([]); setSelectedId(''); setMessages([]); setReply(''); setSubject(''); setMessage('');
+    load().catch(() => undefined);
+  }, [backendToken]);
   return (
     <section className="section dash-page">
       <PageHead eyebrow="Support" title="Need a hand?" sub="Preview help first. Connect only to send or read your tickets." />

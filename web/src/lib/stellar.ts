@@ -8,7 +8,7 @@ import {
 // before it keep their locked funds on the legacy contract; each
 // campaign row names its own contract address and chain calls use it.
 export const LEGACY_CONTRACT_ID = 'CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA';
-export const CONTRACT_ID = 'CBKE6DH5LCHIHCW7ZIORHEVDDTOFMIBINDAYP2YQPM4EV32G2Y4OCAJ6';
+export const CONTRACT_ID = 'CBHUEQVUBMTWMPFB2RWWVBMPNNP55K6NNRGYQ7E4Q76TCQB4VXBRH6UO';
 // Testnet dispute referee for website-created campaigns. Must match the
 // backend default so the page and the contract name the same arbiter.
 export const DEFAULT_ARBITER = 'GCO6ULXBOCAKW2WCOXLWE5CHMJIRGWAV5O3JAUHEFYACY4KG6KSH2C6O';
@@ -34,6 +34,13 @@ export function fmtStroops(stroops: bigint): string {
 export const RPC_URL = 'https://soroban-testnet.stellar.org';
 export const PASSPHRASE = Networks.TESTNET;
 const server = new rpc.Server(RPC_URL);
+
+// Thrown only after a signed transaction may have reached the
+// network. Callers must not retry the money action blindly.
+export class UnknownTransactionOutcomeError extends Error {
+  hash?: string;
+  constructor(message: string, hash?: string) { super(message); this.name = 'UnknownTransactionOutcomeError'; this.hash = hash; }
+}
 
 export type WalletState = { address: string; network: string } | null;
 
@@ -138,17 +145,28 @@ async function invokeContract(
       || Number(signedTx.fee) > MAX_FEE_STROOPS) {
     throw new Error('Signed transaction does not match the reviewed transaction. Nothing was submitted.');
   }
-  const sent = await server.sendTransaction(signedTx);
+  let sent;
+  try { sent = await server.sendTransaction(signedTx); }
+  catch { throw new UnknownTransactionOutcomeError('The signed transaction may have reached Stellar, but the network reply was lost. Do not sign again until its status is checked.'); }
   if (sent.status === 'ERROR') throw new Error('The network rejected the transaction. Nothing was settled.');
   for (let i = 0; i < 30; i += 1) {
-    const got = await server.getTransaction(sent.hash);
+    let got;
+    try { got = await server.getTransaction(sent.hash); }
+    catch { throw new UnknownTransactionOutcomeError(`Submitted, but confirmation could not be read. Do not sign again until this hash is checked: ${sent.hash}`, sent.hash); }
     if (got.status === 'SUCCESS') {
       return { hash: sent.hash, result: got.returnValue ? scValToNative(got.returnValue) : null };
     }
     if (got.status === 'FAILED') throw new Error('The transaction failed on testnet. Check the hash on the explorer.');
     await new Promise((r) => setTimeout(r, 2000));
   }
-  throw new Error(`Submitted but not confirmed yet. Hash: ${sent.hash}`);
+  throw new UnknownTransactionOutcomeError(`Submitted but not confirmed yet. Do not sign again until this hash is checked: ${sent.hash}`, sent.hash);
+}
+
+export async function readTransactionStatus(hash: string): Promise<'SUCCESS' | 'FAILED' | 'NOT_FOUND' | 'UNKNOWN'> {
+  try {
+    const got = await server.getTransaction(hash);
+    return got.status === 'SUCCESS' || got.status === 'FAILED' || got.status === 'NOT_FOUND' ? got.status : 'UNKNOWN';
+  } catch { return 'UNKNOWN'; }
 }
 
 export async function invokeLive(

@@ -172,7 +172,7 @@ export default function Overlay() {
             </div>
             <CourierLoader pct={pct}
               label={reached ? 'Minimum reached. The batch is real.'
-                : `${Math.max(0, c.softUnits - c.units)} more units to the minimum. Miss it, claim 100% back.`} />
+                : `${Math.max(0, c.softUnits - c.units)} more units to the minimum. Miss it, claim back product money plus shipping locked.`} />
           </div>
 
           <div className="stream-qr">
@@ -205,7 +205,7 @@ export default function Overlay() {
       <div className="stream-steps">
         <article><span className="box-tab">1 · Pick</span><p>Search and pick the campaign above. The card, QR, and chat follow it.</p></article>
         <article><span className="box-tab">2 · Show</span><p>Copy the overlay link into OBS as a Browser Source. Transparent fits OBS scenes, and you can drag its corners to resize it.</p></article>
-        <article><span className="box-tab">3 · Watch</span><p>Every join moves the courier. Miss the minimum, buyers claim 100% back.</p></article>
+        <article><span className="box-tab">3 · Watch</span><p>Every join moves the courier. Miss the minimum, buyers claim back product money plus shipping locked.</p></article>
       </div>
       <Note>No private order data on the stream card. Comments shown are already public on the campaign page.</Note>
     </section>

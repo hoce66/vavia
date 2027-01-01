@@ -7,7 +7,7 @@ percent of successful campaigns, paid by the seller. Not a marketplace,
 not a token presale.
 
 Testnet proof contract:
-`CBKE6DH5LCHIHCW7ZIORHEVDDTOFMIBINDAYP2YQPM4EV32G2Y4OCAJ6` (30 variant combinations). Legacy campaigns keep locked funds on
+`CBHUEQVUBMTWMPFB2RWWVBMPNNP55K6NNRGYQ7E4Q76TCQB4VXBRH6UO` (30 variant combinations). Previous campaigns keep locked funds on CBKE6DH5LCHIHCW7ZIORHEVDDTOFMIBINDAYP2YQPM4EV32G2Y4OCAJ6; older legacy campaigns on
 `CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA`; each campaign row
 names its contract and chain calls must use that address.
 

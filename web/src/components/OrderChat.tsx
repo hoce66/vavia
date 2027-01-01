@@ -51,7 +51,7 @@ export default function OrderChat({ orderId, role, otherLabel }: {
     } finally { setLoaded(true); }
   }, [orderId, backendToken, role, otherLabel]);
 
-  useEffect(() => { setLoaded(false); setMessages([]); setDraft(''); setReportingId(''); setConfirmBlock(false); void load(); }, [load]);
+  useEffect(() => { setLoaded(false); setMessages([]); setDraft(''); setError(''); setBlocked(false); setReportingId(''); setReportReason(''); setConfirmBlock(false); void load(); }, [load]);
 
   const send = async () => {
     const body = draft.trim();

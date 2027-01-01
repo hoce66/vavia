@@ -1002,7 +1002,10 @@ async function handlePublicIdentity(
     .eq("campaign_id", campaignId)
     .maybeSingle();
   if (error) return fail(req, 503, "Creator identity is unavailable.");
-  if (!data) return fail(req, 404, "Campaign not found.");
+  const campaign = await fetchCampaign(campaignId);
+  if (!data || !campaign?.on_chain_verified) {
+    return fail(req, 404, "Campaign not found.");
+  }
   return json(req, 200, {
     campaign_id: data.campaign_id,
     seller: data.seller_address,
@@ -1163,6 +1166,8 @@ async function handleOfficialLinkReview(
 const LEGACY_CONTRACT_ID =
   "CD7IMYVQFPSHZHR3URCO6A6GPBB6DZRZA5VVKL6DJO4APVWCSLHMFOLA";
 const DEFAULT_CONTRACT_ID =
+  "CBHUEQVUBMTWMPFB2RWWVBMPNNP55K6NNRGYQ7E4Q76TCQB4VXBRH6UO";
+const PREVIOUS_CONTRACT_ID =
   "CBKE6DH5LCHIHCW7ZIORHEVDDTOFMIBINDAYP2YQPM4EV32G2Y4OCAJ6";
 const MAX_VARIANTS = 30;
 
@@ -1382,7 +1387,7 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       // on-chain contribution. An unverified row must not move units,
       // buyers, or raised totals.
       db.from("orders")
-        .select("campaign_id, buyer_id, variant_id, qty, amount_stroops, items_json")
+        .select("campaign_id, buyer_id, variant_id, qty, amount_stroops, shipping_stroops, items_json")
         .eq("on_chain_verified", true)
         .in("campaign_id", ids),
       db.from("campaign_identity_badges").select("*").in("campaign_id", ids),
@@ -1451,7 +1456,13 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       fulfillment_status: deriveFulfillment(
         row,
         own.reduce((sum: number, order: any) => sum + order.qty, 0),
-        own.reduce((sum: number, order: any) => sum + Number(order.amount_stroops), 0),
+        // Minimum is product money only. Shipping is locked for delivery,
+        // but it must not make an underfunded product look funded.
+        own.reduce(
+          (sum: number, order: any) =>
+            sum + Math.max(0, Number(order.amount_stroops) - Number(order.shipping_stroops || 0)),
+          0,
+        ),
       ),
       shipping_enabled: row.shipping_enabled,
       shipping_flat: Array.isArray(row.shipping_zones_json)
@@ -1464,6 +1475,11 @@ async function campaignPublic(rows: CampaignRow[]): Promise<Json[]> {
       buyers: new Set(own.map((order: any) => order.buyer_id)).size,
       raised_stroops: own.reduce(
         (sum: number, order: any) => sum + Number(order.amount_stroops),
+        0,
+      ),
+      product_raised_stroops: own.reduce(
+        (sum: number, order: any) =>
+          sum + Math.max(0, Number(order.amount_stroops) - Number(order.shipping_stroops || 0)),
         0,
       ),
       fee_paid_stroops: Number(row.fee_paid_stroops || 0),
@@ -1584,14 +1600,14 @@ async function verifiedOrderTotals(
   const totals = new Map<number, { units: number; raised: number }>();
   if (!campaignIds.length) return totals;
   const { data, error } = await db.from("orders")
-    .select("campaign_id, qty, amount_stroops")
+    .select("campaign_id, qty, amount_stroops, shipping_stroops")
     .eq("on_chain_verified", true)
     .in("campaign_id", campaignIds);
   if (error) throw new Error("verified order totals unavailable");
   for (const order of data ?? []) {
     const entry = totals.get(order.campaign_id) ?? { units: 0, raised: 0 };
     entry.units += Number(order.qty || 0);
-    entry.raised += Number(order.amount_stroops || 0);
+    entry.raised += Math.max(0, Number(order.amount_stroops || 0) - Number(order.shipping_stroops || 0));
     totals.set(order.campaign_id, entry);
   }
   return totals;
@@ -1705,10 +1721,13 @@ async function handlePublicCampaigns(req: Request): Promise<Response> {
   const { data, error } = await db
     .from("campaign_metadata")
     .select("*")
+    .eq("on_chain_verified", true)
     .order("campaign_id");
   if (error) return fail(req, 503, "Campaigns are unavailable.");
+  const campaigns = (await campaignPublic(data ?? []))
+    .filter((campaign) => campaign.on_chain_verified);
   return json(req, 200, {
-    campaigns: await campaignPublic(data ?? []),
+    campaigns,
     data_source: "backend-database",
   });
 }
@@ -1717,10 +1736,12 @@ async function handleFeatured(req: Request): Promise<Response> {
   const { data, error } = await db
     .from("campaign_metadata")
     .select("*")
+    .eq("on_chain_verified", true)
     .order("created_at", { ascending: false })
-    .limit(1);
+    .limit(20);
   if (error) return fail(req, 503, "Campaigns are unavailable.");
-  const campaigns = await campaignPublic(data ?? []);
+  const campaigns = (await campaignPublic(data ?? []))
+    .filter((campaign) => campaign.on_chain_verified);
   return json(req, 200, {
     campaign: campaigns[0] ?? null,
     backend: "supabase",
@@ -1733,7 +1754,9 @@ async function handleSellerKey(
   campaignId: number,
 ): Promise<Response> {
   const campaign = await fetchCampaign(campaignId);
-  if (!campaign) return fail(req, 404, "Campaign not found.");
+  if (!campaign?.on_chain_verified) {
+    return fail(req, 404, "Campaign not found.");
+  }
   const { data: seller } = await db
     .from("users")
     .select("stellar_address, encryption_public_key, encryption_fingerprint")
@@ -1760,7 +1783,10 @@ async function handleAggregate(
     .select("*")
     .eq("campaign_id", campaignId)
     .maybeSingle();
-  if (!data) return fail(req, 404, "Aggregate proof not found.");
+  const campaign = await fetchCampaign(campaignId);
+  if (!data || !campaign?.on_chain_verified) {
+    return fail(req, 404, "Aggregate proof not found.");
+  }
   const digest = byteaToBytes(data.aggregate_hash);
   return json(req, 200, {
     campaign_id: data.campaign_id,
@@ -1815,7 +1841,7 @@ function expectedContractId(): string {
 function allowedContractIds(): Set<string> {
   const extra = (env("VAVIA_LEGACY_CONTRACT_IDS") || "")
     .split(",").map((x) => x.trim()).filter(Boolean);
-  return new Set([expectedContractId(), LEGACY_CONTRACT_ID, ...extra]);
+  return new Set([expectedContractId(), PREVIOUS_CONTRACT_ID, LEGACY_CONTRACT_ID, ...extra]);
 }
 
 function isAllowedContractId(value: unknown): boolean {
@@ -2551,6 +2577,47 @@ async function handleCampaignUpsert(req: Request): Promise<Response> {
     shipping_flat: shippingEnabled ? shippingFlatStroops / STROOPS_PER_XLM : 0,
     shipping_zones: shippingZones,
   }));
+  // Display metadata is part of what buyers relied on. Once a verified
+  // order exists, title, description, photos, shipping estimate, and
+  // variant labels/photos freeze; locked money terms already freeze above.
+  if (existing && !replacing) {
+    const { count: verifiedOrders } = await db.from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("campaign_id", existing.campaign_id)
+      .eq("on_chain_verified", true);
+    if ((verifiedOrders ?? 0) > 0) {
+      const proposedDescription = typeof body.description === "string"
+        ? body.description.trim().slice(0, 4000)
+        : existing.description ?? "";
+      const proposedImages = imageUrls.length
+        ? imageUrls
+        : existing.image_urls_json ?? [];
+      const proposedShipsBy = asText(body.ships_by, 100) ?? existing.ships_by ??
+        "14 days after target";
+      const displayOf = (variants: any[]) => variants.map((v: any) => [
+        v?.name ?? "", v?.category ?? "", v?.color ?? "", v?.size ?? "",
+        v?.image ?? "",
+      ]);
+      const frozenMismatch =
+        title !== existing.title ||
+        proposedDescription !== (existing.description ?? "") ||
+        (imageUrl ?? null) !== (existing.image_url ?? null) ||
+        JSON.stringify(proposedImages) !==
+          JSON.stringify(existing.image_urls_json ?? []) ||
+        proposedShipsBy !== (existing.ships_by ?? "14 days after target") ||
+        JSON.stringify(displayOf(variantsJson)) !==
+          JSON.stringify(displayOf(
+            Array.isArray(existing.variants_json) ? existing.variants_json : [],
+          ));
+      if (frozenMismatch) {
+        return fail(
+          req,
+          409,
+          "A buyer has already joined, so campaign display details are frozen.",
+        );
+      }
+    }
+  }
   const row: Json = {
     contract_id: contractId,
     contract_campaign_id: contractCampaignId,
@@ -2869,6 +2936,89 @@ async function handleMyRoles(req: Request): Promise<Response> {
   return json(req, 200, { address: session.wallet, roles: data ?? [] });
 }
 
+
+// A separate order is one lock transaction. The cumulative contribution
+// proves the total, but only the transaction proves which cart this order
+// was, so its envelope must invoke contribute/contribute_cart on this
+// campaign contract with this buyer and exactly these items.
+async function verifyLockTransaction(
+  txHash: string,
+  contractId: string,
+  contractCampaignId: number,
+  buyer: string,
+  items: { variant_id: number; qty: number }[],
+): Promise<void> {
+  const server = new rpc.Server(
+    env("VAVIA_SOROBAN_RPC_URL") || "https://soroban-testnet.stellar.org",
+  );
+  let tx: any;
+  try {
+    tx = await server.getTransaction(txHash);
+  } catch {
+    throw new OnChainError("unavailable", "Stellar RPC is unreachable.");
+  }
+  if (!tx || tx.status === "NOT_FOUND") {
+    throw new OnChainError("not_found", "Lock transaction was not found.");
+  }
+  if (tx.status !== "SUCCESS" || !tx.envelopeXdr) {
+    throw new OnChainError("not_found", "Lock transaction did not succeed.");
+  }
+  let envelope: any;
+  try {
+    envelope = xdr.TransactionEnvelope.fromXDR(tx.envelopeXdr, "base64");
+  } catch {
+    throw new OnChainError("unavailable", "Lock transaction is unreadable.");
+  }
+  const unwrap = (env: any): any =>
+    env.switch().name === "envelopeTypeTxV0" ? env.v0().tx() : env.v1().tx();
+  const inner = envelope.switch().name === "envelopeTypeTxFeeBump"
+    ? unwrap(envelope.feeBump().tx().innerTx())
+    : unwrap(envelope);
+  const wanted = JSON.stringify(items.map((i) => [i.variant_id, i.qty]));
+  for (const operation of inner.operations()) {
+    if (operation.body().switch().name !== "invokeHostFunction") continue;
+    const hostFunction = operation.body().invokeHostFunctionOp().hostFunction();
+    if (hostFunction.switch().name !== "hostFunctionTypeInvokeContract") {
+      continue;
+    }
+    const invoke = hostFunction.invokeContract();
+    const invokedContract = Address.fromScAddress(invoke.contractAddress())
+      .toString();
+    const fn = invoke.functionName().toString();
+    const args = invoke.args().map((arg: any) => scValToNative(arg));
+    if (
+      invokedContract !== contractId ||
+      String(args[0] ?? "") !== buyer ||
+      Number(args[1]) !== contractCampaignId
+    ) continue;
+    const txItems = fn === "contribute"
+      ? [[Number(args[2]), Number(args[3])]]
+      : fn === "contribute_cart" && Array.isArray(args[2])
+      ? args[2].map((item: any) => [Number(item[0]), Number(item[1])])
+      : null;
+    if (txItems && JSON.stringify(txItems) === wanted) return;
+  }
+  throw new OnChainError(
+    "not_found",
+    "Lock transaction does not match this order.",
+  );
+}
+
+async function verifySuccessfulTransaction(txHash: string): Promise<void> {
+  const server = new rpc.Server(
+    env("VAVIA_SOROBAN_RPC_URL") || "https://soroban-testnet.stellar.org",
+  );
+  let tx: any;
+  try {
+    tx = await server.getTransaction(txHash);
+  } catch {
+    throw new OnChainError("unavailable", "Stellar RPC is unreachable.");
+  }
+  if (!tx || tx.status !== "SUCCESS") {
+    throw new OnChainError("not_found", "Transaction was not successful.");
+  }
+}
+
 async function handleOrderCreate(req: Request): Promise<Response> {
   const session = await requireSession(req);
   if (!session) return fail(req, 401, "Wallet login required.");
@@ -3015,6 +3165,42 @@ async function handleOrderCreate(req: Request): Promise<Response> {
       mismatched_fields: campaignMismatched,
       on_chain_verified: false,
     });
+  }
+
+  const suppliedTxHashEarly = typeof body.tx_hash === "string" &&
+      /^[0-9a-fA-F]{64}$/.test(body.tx_hash.trim())
+    ? body.tx_hash.trim().toLowerCase()
+    : null;
+  if (separateOrder && !suppliedTxHashEarly) {
+    return fail(req, 400, "Separate orders require the lock tx_hash.");
+  }
+  // New locks only record while the contract campaign is open and before
+  // its deadline. Replaying an already-recorded lock stays idempotent
+  // below even after the phase moves on.
+  const { data: replayRows } = suppliedTxHashEarly
+    ? await db.from("orders").select("id")
+      .eq("campaign_id", campaignId)
+      .eq("buyer_id", session.userId)
+      .eq("tx_hash", suppliedTxHashEarly)
+      .eq("on_chain_verified", true)
+      .limit(1)
+    : { data: [] };
+  if (!replayRows?.length &&
+    (chain.status !== "open" || Math.floor(Date.now() / 1000) >= chain.deadline)) {
+    return fail(req, 409, "This campaign is no longer open for new orders.");
+  }
+  if (separateOrder && suppliedTxHashEarly && !replayRows?.length) {
+    try {
+      await verifyLockTransaction(
+        suppliedTxHashEarly,
+        campaign.contract_id,
+        contractCampaignId,
+        session.wallet,
+        items,
+      );
+    } catch (error) {
+      return onChainFailure(req, error, "Lock transaction");
+    }
   }
 
   // The contract contribution is cumulative per buyer, but each lock
@@ -3165,12 +3351,20 @@ async function handleOrderCreate(req: Request): Promise<Response> {
       .select("id, receipt_code")
       .single();
     if (!error) saved = data;
-  } else {
-    const { data, error } = await db.from("orders").insert(payload)
-      .select("id, receipt_code")
-      .single();
-    if (!error) {
-      saved = data;
+  } else if (separateOrder) {
+    // Atomic in Postgres: advisory lock per campaign+buyer, prior verified
+    // totals rechecked inside the transaction, then insert. Two concurrent
+    // copies of one delta cannot both pass the prior-total check.
+    const priorItemsJson = [...priorItems.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([variant_id, qty]) => ({ variant_id, qty }));
+    const { data, error } = await db.rpc("vavia_insert_separate_order", {
+      p_payload: payload,
+      p_expected_prior_amount: priorAmount,
+      p_expected_prior_items: priorItemsJson,
+    });
+    if (!error && data) {
+      saved = data as Record<string, any>;
     } else if (suppliedTxHash) {
       // Lost a race with the same lock transaction; return the winner.
       const { data: winner } = await db.from("orders").select("*")
@@ -3180,8 +3374,13 @@ async function handleOrderCreate(req: Request): Promise<Response> {
         .maybeSingle();
       if (winner) saved = { id: winner.id, receipt_code: winner.receipt_code };
     }
+  } else {
+    const { data, error } = await db.from("orders").insert(payload)
+      .select("id, receipt_code")
+      .single();
+    if (!error) saved = data;
   }
-  if (!saved) return fail(req, 503, "Order could not be saved.");
+  if (!saved) return fail(req, 409, "Order could not be saved or was already recorded.");
   const changed = separateOrder || !existing || existing.qty !== totalQty ||
     Number(existing.amount_stroops) !== amount ||
     JSON.stringify(existing.items_json ?? []) !== JSON.stringify(items);
@@ -3341,15 +3540,29 @@ async function handleSurveyRead(req: Request): Promise<Response> {
 async function markReceived(
   order: Record<string, any>,
 ): Promise<number> {
+  // Receipt starts the dispute clock exactly once. Replays return the
+  // original deadline instead of extending it.
+  if (order.received_at && order.dispute_deadline) {
+    return Math.floor(new Date(order.dispute_deadline).getTime() / 1000);
+  }
   const campaign = await fetchCampaign(order.campaign_id);
   const reviewDays = Number(campaign?.review_days ?? 7);
   const now = new Date();
   const deadline = new Date(now.getTime() + reviewDays * 86_400_000);
-  await db.from("orders").update({
+  const { data: updated, error } = await db.from("orders").update({
     received_at: now.toISOString(),
     dispute_deadline: deadline.toISOString(),
     status: "received",
-  }).eq("id", order.id);
+  }).eq("id", order.id).is("received_at", null)
+    .select("dispute_deadline").maybeSingle();
+  if (error) throw new Error("receipt could not be saved");
+  if (!updated) {
+    const current = await fetchOrder(order.id);
+    if (current?.dispute_deadline) {
+      return Math.floor(new Date(current.dispute_deadline).getTime() / 1000);
+    }
+    throw new Error("receipt could not be saved");
+  }
   await db.from("encrypted_surveys").update({
     delete_after: deadline.toISOString(),
   }).eq("order_id", order.id);
@@ -3414,6 +3627,21 @@ async function handleOrderReceived(req: Request): Promise<Response> {
   if (!order) return fail(req, 404, "Order not found.");
   if (order.buyer_id !== session.userId || !order.on_chain_verified) {
     return fail(req, 403, "Only the buyer of a verified order can confirm receipt.");
+  }
+  const campaign = await fetchCampaign(order.campaign_id);
+  if (!campaign) return fail(req, 404, "Campaign not found.");
+  const state = await campaignState(campaign, true);
+  const receivable = order.received_at ||
+    (state.phase !== "unknown" && state.minimum_reached &&
+      (["shipped", "ready_for_pickup", "digital_ready"].includes(
+        state.fulfillment_status,
+      ) || order.status === "shipped"));
+  if (!receivable) {
+    return fail(
+      req,
+      409,
+      "Receipt can be confirmed after the order ships or is ready for pickup or digital delivery.",
+    );
   }
   const deadline = await markReceived(order);
   return json(req, 200, {
@@ -4361,12 +4589,49 @@ async function handleDisputeResolve(req: Request): Promise<Response> {
   if (!await hasCampaignRole(session.userId, "arbiter", dispute.campaign_id)) {
     return fail(req, 403, "Arbiter only.");
   }
-  const txHash = asText(body.tx_hash, 64);
-  await db.from("disputes").update({
+  if (dispute.status !== "open") {
+    return fail(req, 409, "Dispute is already resolved.");
+  }
+  const txHash = typeof body.tx_hash === "string" &&
+      /^[0-9a-fA-F]{64}$/.test(body.tx_hash.trim())
+    ? body.tx_hash.trim().toLowerCase()
+    : null;
+  if (!txHash) return fail(req, 400, "tx_hash must be a 64 character hex hash.");
+  const campaign = await fetchCampaign(dispute.campaign_id);
+  if (!campaign?.on_chain_verified || !campaign.contract_campaign_id) {
+    return fail(req, 409, "Campaign is not verified on-chain.");
+  }
+  const arbiterAddress = await userAddress(campaign.arbiter_id);
+  if (arbiterAddress !== session.wallet) {
+    return fail(req, 403, "Only the campaign arbiter wallet can resolve.");
+  }
+  let chain: OnChainCampaign;
+  try {
+    chain = await fetchOnChainCampaign(
+      Number(campaign.contract_campaign_id),
+      session.wallet,
+      campaign.contract_id,
+    );
+    await verifySuccessfulTransaction(txHash);
+  } catch (error) {
+    return onChainFailure(req, error, "Dispute resolution");
+  }
+  if (!["resolved", "completed"].includes(chain.status)) {
+    return fail(
+      req,
+      409,
+      "Resolve the dispute on-chain first; the contract is not resolved yet.",
+    );
+  }
+  const { data: resolved, error: resolveError } = await db.from("disputes").update({
     status: "resolved",
     resolved_at: new Date().toISOString(),
     resolution_tx_hash: txHash,
-  }).eq("order_id", order.id);
+  }).eq("order_id", order.id).eq("status", "open")
+    .select("order_id").maybeSingle();
+  if (resolveError || !resolved) {
+    return fail(req, 409, "Dispute is already resolved.");
+  }
   await db.from("encrypted_surveys").delete().eq("order_id", order.id);
   await db.from("private_tracking").delete().eq("order_id", order.id);
   await audit(session.userId, "dispute_resolved", dispute.campaign_id, {
@@ -4426,9 +4691,32 @@ async function handleCampaignComplete(req: Request): Promise<Response> {
     return fail(req, 403, "Seller or owner only.");
   }
   const hashes = Array.isArray(body.tx_hashes) ? body.tx_hashes : null;
-  if (!hashes || hashes.some((hash: unknown) =>
+  if (!hashes || !hashes.length || hashes.some((hash: unknown) =>
     typeof hash !== "string" || !/^[0-9a-fA-F]{64}$/.test(hash))) {
     return fail(req, 400, "tx_hashes must be 64 character hex hashes.");
+  }
+  if (!campaign.on_chain_verified || !campaign.contract_campaign_id) {
+    return fail(req, 409, "Campaign is not verified on-chain.");
+  }
+  let chain: OnChainCampaign;
+  try {
+    chain = await fetchOnChainCampaign(
+      Number(campaign.contract_campaign_id),
+      session.wallet,
+      campaign.contract_id,
+    );
+    for (const hash of hashes as string[]) {
+      await verifySuccessfulTransaction(hash.toLowerCase());
+    }
+  } catch (error) {
+    return onChainFailure(req, error, "Campaign completion");
+  }
+  if (chain.status !== "completed") {
+    return fail(
+      req,
+      409,
+      "Complete the campaign on-chain first; the contract is not completed yet.",
+    );
   }
   const { data: orders } = await db.from("orders")
     .select("buyer_id, qty, amount_stroops")
@@ -4711,8 +4999,8 @@ async function handleOwnerCampaigns(req: Request): Promise<Response> {
 
 async function commentRows(campaignId: number) {
   const { data: campaign } = await db.from("campaign_metadata")
-    .select("campaign_id, seller_id").eq("campaign_id", campaignId).maybeSingle();
-  if (!campaign) return null;
+    .select("campaign_id, seller_id, on_chain_verified").eq("campaign_id", campaignId).maybeSingle();
+  if (!campaign?.on_chain_verified) return null;
   const { data, error } = await db.from("campaign_comments")
     .select("id, campaign_id, author_id, parent_id, body, created_at")
     .eq("campaign_id", campaignId).order("created_at", { ascending: true }).limit(300);
@@ -4768,8 +5056,8 @@ async function handleCommentCreate(req: Request, campaignId: number) {
   const parentId = typeof body.parent_id === "string" && body.parent_id ? body.parent_id : null;
   if (parentId && !/^[0-9a-fA-F-]{36}$/.test(parentId)) return fail(req, 400, "Reply target is invalid.");
   const { data: campaign } = await db.from("campaign_metadata")
-    .select("campaign_id").eq("campaign_id", campaignId).maybeSingle();
-  if (!campaign) return fail(req, 404, "Campaign not found.");
+    .select("campaign_id, on_chain_verified").eq("campaign_id", campaignId).maybeSingle();
+  if (!campaign?.on_chain_verified) return fail(req, 404, "Campaign not found.");
   if (parentId) {
     const { data: parent } = await db.from("campaign_comments")
       .select("id, campaign_id, parent_id").eq("id", parentId).maybeSingle();

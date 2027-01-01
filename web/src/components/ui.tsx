@@ -406,7 +406,7 @@ export function Layout({ route, children }: { route: string; children: ReactNode
             <img src={wordmark} alt="Vavia" className="footer-mark" />
             <p className="footer-intro">Group preorders on Stellar for creators and communities.</p>
             <ul className="footer-terms" aria-label="Vavia terms">
-              <li><strong>100%</strong><span>refund if missed</span></li>
+              <li><strong>100%</strong><span>product plus shipping back if missed</span></li>
               <li><strong>60 / 40</strong><span>staged release</span></li>
               <li><strong>2%</strong><span>seller-paid fee</span></li>
             </ul>
@@ -485,7 +485,7 @@ const exampleCampaign: Campaign = {
   softFunds: 5040,
   hardUnits: 180,
   hardFunds: 7560,
-  raised: 4032,
+  raised: 4032, productRaised: 4032, shippingTotal: 0,
   units: 96,
   buyers: 81,
   phase: 'open',
@@ -675,7 +675,7 @@ export function PreorderTicket({ data }: { data: PreorderTicketData }) {
               <h3>{c.title}</h3>
               <span>{data.qty} x {data.variantName} by {creatorName(c)}</span>
               <div className="ticket-progress"><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
-              <small>{pct}% of minimum. Miss it and buyers get 100% back.</small>
+              <small>{pct}% of minimum. Miss it and buyers claim back product money plus shipping locked.</small>
             </div>
             <img src={st.pose} alt="" className="ticket-mascot" aria-hidden="true" />
           </div>
@@ -764,7 +764,16 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
   const [popupStep, setPopupStep] = useState<'summary' | 'warning'>('summary');
   const [ticketOpen, setTicketOpen] = useState(false);
   const [spendable, setSpendable] = useState<bigint | null>(null);
-  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); setAlreadyBuyer(false); setReceiptOpen(false); setTicketOpen(false); setPopupStep('summary'); setSpendable(null); } }, [campaignId]);
+  const [unknownOutcome, setUnknownOutcome] = useState<{ message: string; hash?: string } | null>(null);
+  const inFlight = useRef(false);
+  useEffect(() => { if (campaignId) { setId(campaignId); setReview(null); setConfirmed(false); setLockError(''); setOrderWarning(''); setTicket(null); setLastTx(''); setAlreadyBuyer(false); setReceiptOpen(false); setTicketOpen(false); setPopupStep('summary'); setSpendable(null); setUnknownOutcome(null); } }, [campaignId]);
+  // Account change clears every private or money-action surface from
+  // the previous wallet before the new wallet can act.
+  useEffect(() => {
+    setReview(null); setConfirmed(false); setLockError(''); setOrderWarning('');
+    setTicket(null); setLastTx(''); setAlreadyBuyer(false); setReceiptOpen(false);
+    setTicketOpen(false); setPopupStep('summary'); setSpendable(null); setUnknownOutcome(null);
+  }, [wallet?.address, backendToken]);
   useEffect(() => { if (variantId !== undefined) { setVariant(variantId); setConfirmed(false); setLockError(''); } }, [variantId]);
   useEffect(() => { if (quantity) { setQty(quantity); setConfirmed(false); setLockError(''); } }, [quantity]);
   useEffect(() => { setConfirmed(false); setReview(null); }, [shippingFlat, cart?.join(',')]);
@@ -837,10 +846,15 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
   const deadline = Number(review?.deadline || 0);
   const now = Math.floor(Date.now() / 1000);
   const afterDeadline = deadline ? now > deadline : (campaign ? campaign.deadlineDays === 0 : false);
+  // Canonical minimum: units plus product money only. Shipping is
+  // locked and refundable, but it never helps meet the minimum.
+  const productRaisedStroops = review
+    ? BigInt(String(review.total_raised || 0)) - BigInt(String(review.shipping_total || 0))
+    : null;
   const targetMet = review
     ? Number(review.total_units || 0) >= Number(review.min_units || 0)
-      && Number(review.total_raised || 0) >= Number(review.min_raised || 0)
-    : campaign ? campaign.units >= campaign.softUnits && campaign.raised >= campaign.softFunds : false;
+      && (productRaisedStroops ?? 0n) >= BigInt(String(review.min_raised || 0))
+    : campaign ? campaign.units >= campaign.softUnits && campaign.productRaised >= campaign.softFunds : false;
   const address = wallet?.address || '';
   const sellerAddress = String(review?.seller || campaign?.seller || '');
   const arbiterAddress = String(review?.arbiter || campaign?.arbiter || '');
@@ -882,6 +896,8 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
               ? 'Nothing needs your signature yet. Release opens after the deadline when the minimum is met, and refunds are claimed by buyers themselves.'
               : 'Nothing needs your signature at this stage. Refund, delivery confirmation, and dispute buttons appear here when the campaign reaches that stage.';
   const fail = (m: string) => { setLockError(m); say(m, 'error'); };
+  const isUnknownOutcome = (e: unknown): e is Error & { hash?: string } =>
+    e instanceof Error && e.name === 'UnknownTransactionOutcomeError';
 
   const friendlyError = (e: unknown) => {
     const raw = e instanceof Error ? e.message : String(e || '');
@@ -898,9 +914,10 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
     return raw || 'Locking failed. Nothing was submitted. Tap Check campaign and read the reason shown here.';
   };
   const reviewLive = async () => {
+    if (inFlight.current) return;
     if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; fail(m); return; }
     if (!valid) { const m='Pick a campaign and at least one variant quantity first.'; fail(m); return; }
-    setLockError(''); setBusy('review'); setConfirmed(false); setPopupStep('summary');
+    inFlight.current = true; setLockError(''); setBusy('review'); setConfirmed(false); setPopupStep('summary');
     try {
       const { readCampaign, readContribution, readSpendableBalance } = await import('../lib/stellar');
       const [checked, mine, balance] = await Promise.all([
@@ -914,14 +931,18 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
       setReceiptOpen(true);
       say('Campaign checked. Agree to the Terms, then tap Continue preorder.', 'success');
     } catch (e) { setReview(null); fail(friendlyError(e)); }
-    finally { setBusy(''); }
+    finally { inFlight.current = false; setBusy(''); }
   };
   const run = async (action: LiveAction) => {
+    // Synchronous ref guard: React state alone cannot stop a fast
+    // double-click from starting two signing flows.
+    if (inFlight.current) return;
+    if (unknownOutcome) { fail('A previous signed transaction may still settle. Check its status before signing anything else.'); return; }
     if (!wallet) { const m='Connect Varial on Stellar Testnet first.'; fail(m); return; }
     if (!valid) { const m='Pick at least one variant quantity first.'; fail(m); return; }
     if (!review) { const m='Lock is not ready yet. Tap Check campaign first, read the summary, then tick the confirmation.'; fail(m); return; }
     if (!confirmed) { const m='Tick the Terms box first, then continue.'; fail(m); return; }
-    setLockError(''); setBusy(action);
+    inFlight.current = true; setLockError(''); setBusy(action);
     try {
       const stellar = await import('../lib/stellar');
       if (action === 'contribute') {
@@ -977,8 +998,14 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
       setLastTx(r.hash); setReceiptOpen(false);
       await refresh();
       say('Done on testnet.', 'success');
-    } catch (e) { fail(friendlyError(e)); }
-    finally { setBusy(''); }
+    } catch (e) {
+      if (isUnknownOutcome(e)) {
+        setUnknownOutcome({ message: e.message, hash: e.hash });
+        if (e.hash) setLastTx(e.hash);
+        setReceiptOpen(false);
+        fail(e.message);
+      } else fail(friendlyError(e));
+    } finally { inFlight.current = false; setBusy(''); }
   };
   const line = (label: string, v: unknown) => (
     <div className="receipt-line" key={label}><span>{label}</span><i aria-hidden="true" /><strong>{String(v ?? 'none')}</strong></div>
@@ -994,6 +1021,24 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
       {context === 'campaign' && !embedded && <div className="creator-alert checked-alert" role="note"><strong>Before you lock</strong><ul><li>Trust this creator, or saw this campaign in their official post or bio.</li><li>Vavia gives the contract and tools, and is not responsible for the creator, product, production, or delivery.</li></ul></div>}
       {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
       {orderWarning && <div className="lock-error" role="alert"><strong>Locked on Stellar, order record missing</strong><span>{orderWarning}</span>{lastTx && <a href={explorerTx(lastTx)} target="_blank" rel="noreferrer">View transaction</a>}</div>}
+      {unknownOutcome && <div className="lock-error" role="alert"><strong>Transaction status unknown, do not sign again</strong><span>{unknownOutcome.message}</span>{unknownOutcome.hash && <a href={explorerTx(unknownOutcome.hash)} target="_blank" rel="noreferrer">Check transaction</a>}<button type="button" className="btn btn-small" disabled={!!busy} onClick={async () => {
+        await loadOrders().catch(() => undefined); await refresh().catch(() => undefined);
+        if (unknownOutcome.hash) {
+          const stellar = await import('../lib/stellar');
+          const status = await stellar.readTransactionStatus(unknownOutcome.hash);
+          if (status === 'SUCCESS') {
+            setUnknownOutcome(null); setAlreadyBuyer(true);
+            say('That transaction succeeded on Stellar. Do not lock again for this purchase; open My orders.', 'success');
+            return;
+          }
+          if (status === 'FAILED') {
+            setUnknownOutcome(null);
+            say('That transaction failed, so nothing settled from it. Check the campaign again before signing.', 'error');
+            return;
+          }
+        }
+        say('Still no confirmed contribution found. Keep waiting and check the transaction before signing again.', 'error');
+      }}>Check status</button></div>}
       {busy && <CourierLoader pct={busy === 'review' ? 35 : 70} label={busy === 'review' ? 'Checking the campaign on Stellar Testnet...' : 'Waiting for your Varial signature...'} />}
       {!campaign && (
         <div className="form-grid">
@@ -1005,13 +1050,13 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
       <div className="btn-row lock-actions">
         {review && primaryAction ? (
           <>
-            <button className="btn btn-primary lock-main" disabled={!!busy} onClick={openReceipt}>
+            <button className="btn btn-primary lock-main" disabled={!!busy || Boolean(unknownOutcome)} onClick={openReceipt}>
               {primaryAction.label}
             </button>
-            <button className="btn lock-secondary" disabled={!!busy || !valid} onClick={openReceipt}>View checked receipt</button>
+            <button className="btn lock-secondary" disabled={!!busy || !valid || Boolean(unknownOutcome)} onClick={openReceipt}>View checked receipt</button>
           </>
         ) : (
-          <button className="btn btn-primary lock-main" disabled={!!busy || !valid} onClick={openReceipt}>
+          <button className="btn btn-primary lock-main" disabled={!!busy || !valid || Boolean(unknownOutcome)} onClick={openReceipt}>
             {busy === 'review' ? 'Checking...' : 'Check campaign'}
           </button>
         )}
@@ -1043,7 +1088,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                   ))}
                   {line('Product subtotal', `${fmtStroops(productStroops)} XLM`)}
                   {line('Shipping, flat once', shippingStroops ? `${fmtStroops(shippingStroops)} XLM` : alreadyBuyer ? 'Already paid on your first order' : 'Free')}
-                  {line('Minimum', `${String(review.min_units)} units`)}
+                  {line('Minimum, product only', `${String(review.min_units)} units and ${fmtStroops(BigInt(String(review.min_raised || 0)))} XLM product money; shipping excluded`)}
                   {line('Deadline', deadline ? new Date(deadline * 1000).toLocaleDateString() : 'not set')}
                   {primaryAction?.id === 'contribute' && spendable !== null
                     && line('Stellar Testnet balance', `${fmtStroops(spendable)} XLM`)}
@@ -1087,7 +1132,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                   <ul>
                     <li>Trust this creator, or saw this campaign in their official post or bio.</li>
                     <li>Vavia gives the contract and tools, and is not responsible for the creator, product, production, or delivery.</li>
-                    <li>Miss the minimum: 100% back. Production money released cannot be pulled back.</li>
+                    <li>Miss the minimum: claim back 100% of product money plus shipping locked. The small Stellar network fee is not refunded. Production money released cannot be pulled back.</li>
                   </ul>
                 </div>
                 <div className="receipt-total receipt-total-compact">
@@ -1098,7 +1143,7 @@ export function LivePanel({ campaignId, variantId, quantity, campaign, cart, shi
                 {lockError && <div className="lock-error" role="alert"><strong>Lock could not continue</strong><span>{lockError}</span></div>}
                 {busy && busy !== 'review' && <CourierLoader pct={70} label="Waiting for your Varial signature..." />}
                 <div className="receipt-actions">
-                  <button className="btn btn-primary receipt-main" disabled={!!busy || insufficient} onClick={() => run('contribute')}>
+                  <button className="btn btn-primary receipt-main" disabled={!!busy || insufficient || Boolean(unknownOutcome)} onClick={() => run('contribute')}>
                     {busy === 'contribute' ? 'Signing in Varial...' : 'Lock my preorder'}
                   </button>
                   <button type="button" className="receipt-back" disabled={!!busy} onClick={() => setPopupStep('summary')}>Back</button>

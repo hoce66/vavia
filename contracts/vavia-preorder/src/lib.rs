@@ -128,6 +128,9 @@ pub struct Campaign {
     pub disputed_by: Option<Address>,
     pub disputed_at: u64,
     pub dispute_buyer_pool: i128,
+    // Snapshot of active, unconfirmed buyer amounts when the pool is
+    // frozen. Confirmed buyers neither claim nor dilute the pool.
+    pub dispute_eligible_total: i128,
     pub dispute_seller_paid: i128,
     pub buyer_count: u32,
     pub last_update_hash: Option<BytesN<32>>,
@@ -391,6 +394,59 @@ impl VaviaPreorder {
                 sold_units: 0,
             });
         }
+        // Reject campaigns that can never meet their own target:
+        // variant capacity below min_units, the priciest allocation
+        // within max_units below min_raised, or the cheapest way to
+        // reach min_units already above a nonzero max_raised.
+        let capacity: u32 = clean_variants.iter().map(|v| v.max_units).sum();
+        if capacity < min_units {
+            return Err(Error::InvalidUnits);
+        }
+        let mut by_price: Vec<Variant> = clean_variants.clone();
+        // Insertion sort: at most MAX_VARIANTS entries.
+        for i in 1..by_price.len() {
+            let mut j = i;
+            while j > 0
+                && by_price.get(j - 1).unwrap().price > by_price.get(j).unwrap().price
+            {
+                let a = by_price.get(j - 1).unwrap();
+                let b = by_price.get(j).unwrap();
+                by_price.set(j - 1, b);
+                by_price.set(j, a);
+                j -= 1;
+            }
+        }
+        let mut remaining = min_units;
+        let mut cheapest_min: i128 = 0;
+        for variant in by_price.iter() {
+            let take = variant.max_units.min(remaining);
+            cheapest_min = cheapest_min
+                .checked_add(variant.price.checked_mul(take as i128).ok_or(Error::Overflow)?)
+                .ok_or(Error::Overflow)?;
+            remaining -= take;
+            if remaining == 0 {
+                break;
+            }
+        }
+        if max_raised > 0 && cheapest_min > max_raised {
+            return Err(Error::InvalidSoftCap);
+        }
+        let mut remaining = max_units;
+        let mut priciest_max: i128 = 0;
+        for i in (0..by_price.len()).rev() {
+            let variant = by_price.get(i).unwrap();
+            let take = variant.max_units.min(remaining);
+            priciest_max = priciest_max
+                .checked_add(variant.price.checked_mul(take as i128).ok_or(Error::Overflow)?)
+                .ok_or(Error::Overflow)?;
+            remaining -= take;
+            if remaining == 0 {
+                break;
+            }
+        }
+        if priciest_max < min_raised {
+            return Err(Error::InvalidSoftCap);
+        }
         if deadline <= now || deadline > now + MAX_DEADLINE_SECS {
             return Err(Error::InvalidDeadline);
         }
@@ -459,6 +515,7 @@ impl VaviaPreorder {
             disputed_by: None,
             disputed_at: 0,
             dispute_buyer_pool: 0,
+            dispute_eligible_total: 0,
             dispute_seller_paid: 0,
             buyer_count: 0,
             last_update_hash: None,
@@ -1047,6 +1104,7 @@ impl VaviaPreorder {
             return Err(Error::TooEarly);
         }
         let buyer_pool = campaign.remaining_locked;
+        campaign.dispute_eligible_total = Self::eligible_total(&env, id, &campaign);
         campaign.remaining_locked = 0;
         campaign.dispute_buyer_pool = buyer_pool;
         campaign.dispute_seller_paid = 0;
@@ -1121,12 +1179,25 @@ impl VaviaPreorder {
         if !is_seller && !is_buyer {
             return Err(Error::NotBuyer);
         }
+        // The seller may dispute only once shipped: earlier, the
+        // seller controls production and shipment, so a seller
+        // dispute would freeze buyer funds over the seller's own
+        // inaction. Buyer dispute timing is unchanged. After the
+        // review window expires final release is due, so dispute
+        // closes at that exact boundary instead of racing it.
+        if is_seller && campaign.status != Status::Shipped {
+            return Err(Error::SellerCannotDispute);
+        }
         match campaign.status {
-            Status::Production | Status::Shipped => {}
-            Status::Open => {
-                if is_seller {
-                    return Err(Error::SellerCannotDispute);
+            Status::Production => {}
+            Status::Shipped => {
+                if env.ledger().timestamp()
+                    >= campaign.shipped_at + campaign.review_secs
+                {
+                    return Err(Error::TooLate);
                 }
+            }
+            Status::Open => {
                 if env.ledger().timestamp()
                     <= campaign.deadline + PRODUCTION_RELEASE_WINDOW_SECS
                 {
@@ -1141,6 +1212,7 @@ impl VaviaPreorder {
             }
             _ => return Err(Error::WrongStatus),
         }
+        campaign.dispute_eligible_total = Self::eligible_total(&env, id, &campaign);
         campaign.status = Status::Disputed;
         campaign.disputed_at = env.ledger().timestamp();
         if is_buyer {
@@ -1257,20 +1329,25 @@ impl VaviaPreorder {
         if contribution.qty == 0 || contribution.cancelled {
             return Err(Error::NotBuyer);
         }
+        if contribution.confirmed {
+            return Err(Error::AlreadyConfirmed);
+        }
         if contribution.dispute_claimed {
             return Err(Error::AlreadyClaimed);
         }
+        if campaign.dispute_eligible_total <= 0 {
+            return Err(Error::WrongStatus);
+        }
         // Pro-rata by money paid, not units: variants have different
         // prices, so a per-unit split would let cheap-variant buyers
-        // take from expensive-variant buyers. amount and total_raised
-        // both include shipping, so shipping in the pool returns in
-        // the same proportion it was paid. total_raised excludes
-        // cancelled contributions.
-        let share = campaign.dispute_buyer_pool / campaign.total_raised
-            * contribution.amount
-            + campaign.dispute_buyer_pool % campaign.total_raised
-                * contribution.amount
-                / campaign.total_raised;
+        // take from expensive-variant buyers. The denominator is the
+        // snapshot of unconfirmed amounts taken when the pool froze,
+        // so confirmed buyers do not dilute unconfirmed claims.
+        // Amounts include shipping, so shipping in the pool returns
+        // in the same proportion it was paid.
+        let eligible = campaign.dispute_eligible_total;
+        let share = campaign.dispute_buyer_pool / eligible * contribution.amount
+            + campaign.dispute_buyer_pool % eligible * contribution.amount / eligible;
         contribution.dispute_claimed = true;
         env.storage().persistent().set(&key, &contribution);
         env.storage()
@@ -1327,6 +1404,29 @@ impl VaviaPreorder {
     // delivery, never part of the raise the target measures.
     fn product_raised(campaign: &Campaign) -> i128 {
         campaign.total_raised - campaign.shipping_total
+    }
+
+    fn eligible_total(env: &Env, id: u64, campaign: &Campaign) -> i128 {
+        let mut total: i128 = 0;
+        for index in 0..campaign.buyer_count {
+            let Some(buyer) = env
+                .storage()
+                .persistent()
+                .get::<DataKey, Address>(&DataKey::BuyerAt(id, index))
+            else {
+                continue;
+            };
+            if let Some(contribution) = env
+                .storage()
+                .persistent()
+                .get::<DataKey, Contribution>(&DataKey::Contribution(id, buyer))
+            {
+                if contribution.qty > 0 && !contribution.cancelled && !contribution.confirmed {
+                    total += contribution.amount;
+                }
+            }
+        }
+        total
     }
 
     fn target_met(campaign: &Campaign) -> bool {

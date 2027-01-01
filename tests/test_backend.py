@@ -5,7 +5,7 @@ class Backend(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp=tempfile.mkdtemp(); cls.db=os.path.join(cls.tmp,'v.db')
-        env={**os.environ,'VAVIA_DB':cls.db,'VAVIA_DATA_KEY':'11'*32,'PORT':'18787'}
+        env={**os.environ,'VAVIA_DB':cls.db,'VAVIA_DATA_KEY':'11'*32,'PORT':'18787','VAVIA_ENABLE_LEGACY_BACKEND':'1'}
         cls.proc=subprocess.Popen([sys.executable,os.path.join(ROOT,'server/app.py')],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         cls.base='http://127.0.0.1:18787'; cls.kp={r:Keypair.random() for r in ['buyer','seller','supplier','arbiter','owner','support','agent','stranger']}
         for _ in range(50):

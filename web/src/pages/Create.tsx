@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { Note, PageHead, WalletButton, go, useWallet } from '../components/ui';
 import { apiPost } from '../lib/api';
 import Turnstile, { turnstileConfigured } from '../components/Turnstile';
-import { deriveSellerKey, toHex } from '../lib/crypto';
+import { deriveSellerKey, sellerKeyMessage, toHex } from '../lib/crypto';
 import { useStore } from '../lib/state';
 
 const steps = ['Product', 'Target', 'Delivery', 'Review'];
@@ -226,7 +226,7 @@ export default function Create() {
       }
       if (!created) {
         setBusy('key');
-        const signed = await stellar.signWalletMessage('Vavia seller survey encryption key v1', wallet.address);
+        const signed = await stellar.signWalletMessage(sellerKeyMessage(wallet.address), wallet.address);
         const sellerKey = deriveSellerKey(signed.bytes, wallet.address);
         await apiPost('/me/encryption-key', backendToken, { public_key: sellerKey.publicKey, fingerprint: sellerKey.fingerprint });
         // Terms hash binds the page text to the locked contract terms.
@@ -471,7 +471,7 @@ export default function Create() {
             {field('Maximum units', 'hardUnits', 'number', '100')}
             {field('Order deadline', 'deadline', 'date')}
           </div>
-          <Note>Total stock across variants is {totalStock}. The minimum and maximum cannot pass it, and the deadline is at most 45 days out. Miss the minimum and buyers get 100% back. Vavia takes no fee on a failed campaign.</Note>
+          <Note>Total stock across variants is {totalStock}. The minimum and maximum cannot pass it, and the deadline is at most 45 days out. The minimum counts product money only, never shipping. Miss it and buyers can claim back 100% of product money plus shipping locked; network fees are not refunded. Vavia takes no fee on a failed campaign.</Note>
         </>)}
         {step === 2 && (<>
           <h3>Delivery</h3>

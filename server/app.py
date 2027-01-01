@@ -4,6 +4,9 @@ Auth: wallet signs a one-time challenge. Private survey/tracking data is
 AES-GCM encrypted with a per-order key wrapped by VAVIA_DATA_KEY (32 bytes hex).
 Production must put the wrapping key in KMS and run behind HTTPS.
 """
+import os as _os
+if __name__ == '__main__' and _os.environ.get('VAVIA_ENABLE_LEGACY_BACKEND') != '1':
+    raise SystemExit('Legacy Vavia backend disabled; deploy supabase/functions/vavia-api instead.')
 import base64, hashlib, hmac, json, os, secrets, sqlite3, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, urlencode
@@ -450,4 +453,5 @@ class Api(BaseHTTPRequestHandler):
         return self.send_json(404, {'error':'not found'})
 
 if __name__=='__main__':
-    init(); ThreadingHTTPServer((os.environ.get('HOST','0.0.0.0'),int(os.environ.get('PORT','8787'))),Api).serve_forever()
+    # Local legacy tests only; the guard at the top fails hosted starts.
+    init(); ThreadingHTTPServer((os.environ.get('HOST','127.0.0.1'),int(os.environ.get('PORT','8787'))),Api).serve_forever()

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BackButton, BackendRequired, CampaignCard, CampaignGallery, CreatorIdentity, LivePanel, Note, PageHead, Stat, go, useWallet } from '../components/ui';
 import { apiGet, apiPost } from '../lib/api';
-import { decryptSurveyAsSeller, deriveSellerKey } from '../lib/crypto';
+import { LEGACY_SELLER_KEY_MESSAGE, decryptSurveyAsSeller, deriveSellerKey, sellerKeyMessage } from '../lib/crypto';
 import OrderChat from '../components/OrderChat';
 import { effectiveStatus, feeOf, fmt, orderProductKind, productionOf, statusLabel, useStore, type BackendOrder } from '../lib/state';
 import { safeHttps, toCsv } from '../lib/csv';
@@ -33,10 +33,10 @@ export default function Seller() {
   }, [c?.id, backendToken]);
   useEffect(() => {
     setOrderId(''); setSurvey(null); setCourier(''); setTracking('');
-    setUrl(''); setPickupCode(''); setTxHashes('');
+    setUrl(''); setPickupCode(''); setTxHashes(''); setSellerOrders([]);
     setDigitalSaved(null);
     setDigitalForm({ method: 'link', title: '', instructions: '', secret: '', codes: '' });
-  }, [selectedId]);
+  }, [selectedId, backendToken, wallet?.address]);
   useEffect(() => {
     if (!c || c.productKind !== 'digital' || !backendToken) return;
     let live = true;
@@ -99,7 +99,7 @@ export default function Seller() {
       <div className="stats">
         <Stat label="Status" value={statusLabel(status)} /><Stat label="Raised" value={`${fmt(c.raised)} XLM`} />
         <Stat label="Units" value={`${c.units} / ${c.softUnits} minimum`} /><Stat label="Buyers" value={String(c.buyers)} />
-        <Stat label="Fee if funded" value={`${fmt(feeOf(c.raised))} XLM`} /><Stat label="Production" value={`${fmt(productionOf(c.raised))} XLM`} />
+        <Stat label="Fee if funded" value={`${fmt(feeOf(c.productRaised))} XLM`} /><Stat label="Production" value={`${fmt(productionOf(c.productRaised))} XLM`} />
         <Stat label="Locked remainder" value={`${fmt(Math.max(0, c.raised - c.feePaid - c.productionPaid - c.finalPaid))} XLM`} />
         <Stat label="Ships by" value={c.shipsBy} />
       </div>
@@ -238,10 +238,19 @@ export default function Seller() {
               if (!wallet) return;
               try {
                 const stellar = await import('../lib/stellar');
-                const signed = await stellar.signWalletMessage('Vavia seller survey encryption key v1', wallet.address);
-                const key = deriveSellerKey(signed.bytes, wallet.address);
                 const r = await apiGet(`/survey?order_id=${encodeURIComponent(orderId)}`, backendToken);
-                const plain = await decryptSurveyAsSeller(r.encrypted, key, `vavia-order:${orderId}:campaign:${c.id}`);
+                const context = `vavia-order:${orderId}:campaign:${c.id}`;
+                let plain: Record<string, unknown>;
+                try {
+                  const signed = await stellar.signWalletMessage(sellerKeyMessage(wallet.address), wallet.address);
+                  plain = await decryptSurveyAsSeller(r.encrypted, deriveSellerKey(signed.bytes, wallet.address), context);
+                } catch (first) {
+                  // Backward compatibility for surveys encrypted to the
+                  // legacy v1 seller key before domain separation.
+                  if (!(first instanceof Error) || !first.message.includes('different seller key')) throw first;
+                  const legacy = await stellar.signWalletMessage(LEGACY_SELLER_KEY_MESSAGE, wallet.address);
+                  plain = await decryptSurveyAsSeller(r.encrypted, deriveSellerKey(legacy.bytes, wallet.address, 1), context);
+                }
                 setSurvey(plain);
                 say('Survey decrypted in your browser only.');
               } catch (e) { setSurvey(null); say(e instanceof Error ? e.message : 'Could not decrypt survey.'); }
